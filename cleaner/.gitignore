@@ -1,0 +1,29 @@
+# Build / dist
+build/
+dist/
+*.egg-info/
+
+# Virtualenvs (uv sync produces .venv/)
+.venv/
+venv/
+
+# Caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+.coverage*
+
+# Output of ETL runs (regenerable, not source).
+# Anchored to the project root so it ignores ./data/ only — NOT packaged
+# resources like src/jobclean/data/ (e.g. skills_seed.txt, which is source).
+/data/
+
+# IDE / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store

@@ -1,0 +1,41 @@
+# Run in CentOS7 VM:
+# Flume agent template: VM local clean JSONL -> spooldir source -> HDFS sink.
+# The run script replaces TODO_LOCAL_PROJECT_ROOT and TODO_HDFS_CLEAN_DIR.
+
+a1.sources = r1
+a1.channels = c1
+a1.sinks = k1
+
+a1.sources.r1.type = spooldir
+a1.sources.r1.channels = c1
+a1.sources.r1.spoolDir = TODO_LOCAL_PROJECT_ROOT/runtime/flume/spool/clean_jobs
+a1.sources.r1.trackerDir = TODO_LOCAL_PROJECT_ROOT/runtime/flume/tracker/clean_jobs
+a1.sources.r1.fileSuffix = .COMPLETED
+a1.sources.r1.deletePolicy = never
+a1.sources.r1.fileHeader = true
+a1.sources.r1.basenameHeader = true
+a1.sources.r1.basenameHeaderKey = file_name
+a1.sources.r1.inputCharset = UTF-8
+a1.sources.r1.deserializer = LINE
+a1.sources.r1.deserializer.maxLineLength = 1048576
+a1.sources.r1.ignorePattern = ^.*\\.tmp$|^\\..*$
+a1.sources.r1.batchSize = 100
+
+a1.channels.c1.type = file
+a1.channels.c1.checkpointDir = TODO_LOCAL_PROJECT_ROOT/runtime/flume/checkpoint/clean_jobs
+a1.channels.c1.dataDirs = TODO_LOCAL_PROJECT_ROOT/runtime/flume/data/clean_jobs
+a1.channels.c1.capacity = 100000
+a1.channels.c1.transactionCapacity = 1000
+
+a1.sinks.k1.type = hdfs
+a1.sinks.k1.channel = c1
+a1.sinks.k1.hdfs.path = TODO_HDFS_CLEAN_DIR
+a1.sinks.k1.hdfs.filePrefix = clean_jobs
+a1.sinks.k1.hdfs.fileSuffix = .jsonl
+a1.sinks.k1.hdfs.fileType = DataStream
+a1.sinks.k1.hdfs.writeFormat = Text
+a1.sinks.k1.hdfs.rollInterval = 30
+a1.sinks.k1.hdfs.rollSize = 0
+a1.sinks.k1.hdfs.rollCount = 0
+a1.sinks.k1.hdfs.batchSize = 1000
+a1.sinks.k1.hdfs.useLocalTimeStamp = true

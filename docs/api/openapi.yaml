@@ -1,0 +1,823 @@
+openapi: 3.0.3
+info:
+  title: Smart Job Insight API
+  version: 0.2.0
+  description: API contract for the productized AI job insight platform.
+servers:
+  - url: http://localhost:8080
+    description: Local backend
+security:
+  - bearerAuth: []
+paths:
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Login and return access token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Login result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+  /api/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Logout current user
+      responses:
+        "200":
+          description: Logout result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+  /api/auth/me:
+    get:
+      tags: [Auth]
+      summary: Get current user profile and roles
+      responses:
+        "200":
+          description: Current user
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/UserProfile"
+  /api/overview:
+    get:
+      tags: [Analysis]
+      summary: Get dashboard overview metrics from analysis_run_summary
+      responses:
+        "200":
+          description: Overview metrics
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/OverviewMetrics"
+  /api/data-quality/summary:
+    get:
+      tags: [Analysis]
+      summary: Get data quality metrics for the quality center
+      description: Reads analysis_data_quality_summary and returns stable quality metrics for frontend KPI cards and agent answers.
+      responses:
+        "200":
+          description: Data quality metrics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataQualitySummaryResponse"
+  /api/jobs/category:
+    get:
+      tags: [Analysis]
+      summary: Get job category summary
+      responses:
+        "200":
+          description: Job category summary list
+  /api/jobs/city:
+    get:
+      tags: [Analysis]
+      summary: Get city heat and salary analysis
+      parameters:
+        - $ref: "#/components/parameters/LimitParam"
+      responses:
+        "200":
+          description: City analysis results
+  /api/jobs/skills:
+    get:
+      tags: [Analysis]
+      summary: Get skill frequency analysis
+      parameters:
+        - $ref: "#/components/parameters/LimitParam"
+      responses:
+        "200":
+          description: Skill analysis results
+  /api/jobs/education:
+    get:
+      tags: [Analysis]
+      summary: Get education requirement analysis
+      responses:
+        "200":
+          description: Education analysis results
+  /api/jobs/experience:
+    get:
+      tags: [Analysis]
+      summary: Get experience requirement analysis
+      responses:
+        "200":
+          description: Experience analysis results
+  /api/jobs/source:
+    get:
+      tags: [Analysis]
+      summary: Get source dataset summary
+      responses:
+        "200":
+          description: Source analysis results
+  /api/jobs/details:
+    get:
+      tags: [Analysis]
+      summary: Query clean job detail records for drill-down pages
+      description: Reads clean_jobs as the canonical detail layer. All filters are optional and combined with AND semantics.
+      parameters:
+        - $ref: "#/components/parameters/PageParam"
+        - $ref: "#/components/parameters/PageSizeParam"
+        - name: keyword
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Fuzzy search over job title, company name, and skills.
+        - name: province
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: city
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: jobCategory
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: educationLevel
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: experienceMin
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+        - name: experienceMax
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+        - name: salaryMin
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+        - name: salaryMax
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+        - name: aiRelated
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - name: llmRelated
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - name: freshGraduateFriendly
+          in: query
+          required: false
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: Paged clean job detail records
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobDetailPageResponse"
+  /api/jobs/salary-distribution:
+    get:
+      tags: [Analysis]
+      summary: Get salary bucket distribution
+      responses:
+        "200":
+          description: Salary distribution list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SalaryDistributionResponse"
+  /api/jobs/skill-cooccurrence:
+    get:
+      tags: [Analysis]
+      summary: Get skill co-occurrence pairs
+      parameters:
+        - $ref: "#/components/parameters/LimitParam"
+      responses:
+        "200":
+          description: Skill co-occurrence list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SkillCooccurrenceResponse"
+  /api/compare:
+    post:
+      tags: [Analysis]
+      summary: Compare metrics across cities, categories, education levels, or experience buckets
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompareRequest"
+      responses:
+        "200":
+          description: Comparison result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CompareResponse"
+  /api/saved-views:
+    get:
+      tags: [User]
+      summary: List current user's saved dashboard views
+      responses:
+        "200":
+          description: Saved views
+    post:
+      tags: [User]
+      summary: Save current dashboard filters or chart view
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SavedViewRequest"
+      responses:
+        "200":
+          description: Saved view
+  /api/users:
+    get:
+      tags: [Admin]
+      summary: List users, admin only
+      responses:
+        "200":
+          description: User list
+    post:
+      tags: [Admin]
+      summary: Create user, admin only
+      responses:
+        "200":
+          description: Created user
+  /api/users/{userId}/status:
+    patch:
+      tags: [Admin]
+      summary: Enable or disable user, admin only
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Updated status
+  /api/roles:
+    get:
+      tags: [Admin]
+      summary: List roles
+      responses:
+        "200":
+          description: Role list
+  /api/logs/login:
+    get:
+      tags: [Logs]
+      summary: Query login logs
+      parameters:
+        - $ref: "#/components/parameters/PageParam"
+        - $ref: "#/components/parameters/PageSizeParam"
+      responses:
+        "200":
+          description: Login logs
+  /api/logs/operation:
+    get:
+      tags: [Logs]
+      summary: Query operation logs
+      parameters:
+        - $ref: "#/components/parameters/PageParam"
+        - $ref: "#/components/parameters/PageSizeParam"
+      responses:
+        "200":
+          description: Operation logs
+  /api/pipeline/runs:
+    get:
+      tags: [Pipeline]
+      summary: Query Flume/Spark/DataX run logs
+      parameters:
+        - $ref: "#/components/parameters/PageParam"
+        - $ref: "#/components/parameters/PageSizeParam"
+      responses:
+        "200":
+          description: Pipeline run logs
+  /api/pipeline/latest:
+    get:
+      tags: [Pipeline]
+      summary: Get latest full-chain run summary
+      responses:
+        "200":
+          description: Latest pipeline summary
+  /api/agent/chat:
+    post:
+      tags: [Agent]
+      summary: Ask the job insight agent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AgentChatRequest"
+      responses:
+        "200":
+          description: Agent answer with cited metrics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentChatResponse"
+  /api/agent/sessions:
+    get:
+      tags: [Agent]
+      summary: List current user's agent chat sessions
+      responses:
+        "200":
+          description: Agent sessions
+  /api/agent/sessions/{sessionId}/messages:
+    get:
+      tags: [Agent]
+      summary: List messages in one agent chat session
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Agent messages
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    LimitParam:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        default: 20
+        minimum: 1
+        maximum: 100
+    PageParam:
+      name: page
+      in: query
+      required: false
+      schema:
+        type: integer
+        default: 1
+        minimum: 1
+    PageSizeParam:
+      name: pageSize
+      in: query
+      required: false
+      schema:
+        type: integer
+        default: 20
+        minimum: 1
+        maximum: 100
+  schemas:
+    ApiResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          example: 0
+        message:
+          type: string
+          example: ok
+        data:
+          nullable: true
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          example: admin
+        password:
+          type: string
+          format: password
+    LoginResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          example: 0
+        message:
+          type: string
+          example: ok
+        data:
+          type: object
+          properties:
+            token:
+              type: string
+            user:
+              $ref: "#/components/schemas/UserProfile"
+    UserProfile:
+      type: object
+      properties:
+        userId:
+          type: integer
+          format: int64
+        username:
+          type: string
+        displayName:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+          example: [admin]
+    OverviewMetrics:
+      type: object
+      properties:
+        totalRows:
+          type: integer
+          format: int64
+          example: 550
+        distinctJobIds:
+          type: integer
+          format: int64
+          example: 550
+        salaryRecordCount:
+          type: integer
+          format: int64
+          example: 438
+        aiRelatedCount:
+          type: integer
+          format: int64
+          example: 140
+        llmRelatedCount:
+          type: integer
+          format: int64
+          example: 51
+        freshGraduateFriendlyCount:
+          type: integer
+          format: int64
+          example: 112
+        syncedAt:
+          type: string
+          format: date-time
+    DataQualitySummaryResponse:
+      allOf:
+        - $ref: "#/components/schemas/ApiResponse"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/DataQualitySummary"
+    DataQualitySummary:
+      type: object
+      properties:
+        totalRows:
+          type: integer
+          format: int64
+          example: 550
+        distinctJobIds:
+          type: integer
+          format: int64
+          example: 550
+        duplicateCount:
+          type: integer
+          format: int64
+          example: 0
+        salaryParseSuccessRate:
+          type: number
+          format: double
+          example: 0.7964
+        cityMissingCount:
+          type: integer
+          format: int64
+        educationMissingCount:
+          type: integer
+          format: int64
+        experienceMissingCount:
+          type: integer
+          format: int64
+        skillsEmptyCount:
+          type: integer
+          format: int64
+        aiRelatedCount:
+          type: integer
+          format: int64
+        llmRelatedCount:
+          type: integer
+          format: int64
+        qualityScore:
+          type: number
+          format: double
+          description: Optional backend-calculated score from 0 to 100.
+        syncedAt:
+          type: string
+          format: date-time
+    JobDetailPageResponse:
+      allOf:
+        - $ref: "#/components/schemas/ApiResponse"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/JobDetailPage"
+    JobDetailPage:
+      type: object
+      properties:
+        page:
+          type: integer
+          example: 1
+        pageSize:
+          type: integer
+          example: 20
+        total:
+          type: integer
+          format: int64
+        records:
+          type: array
+          items:
+            $ref: "#/components/schemas/JobDetail"
+    JobDetail:
+      type: object
+      properties:
+        jobId:
+          type: string
+        source:
+          type: string
+        sourceJobId:
+          type: string
+        jobUrl:
+          type: string
+        jobTitle:
+          type: string
+        jobCategory:
+          type: string
+        companyName:
+          type: string
+        province:
+          type: string
+        city:
+          type: string
+        district:
+          type: string
+        salaryText:
+          type: string
+        salaryMin:
+          type: integer
+        salaryMax:
+          type: integer
+        salaryAvg:
+          type: integer
+        experienceText:
+          type: string
+        experienceMin:
+          type: integer
+        experienceMax:
+          type: integer
+        educationLevel:
+          type: string
+        companySize:
+          type: string
+        industry:
+          type: string
+        skills:
+          type: array
+          items:
+            type: string
+          description: Backend should parse clean_jobs.skills into array when possible.
+        isAiRelated:
+          type: boolean
+        isLlmRelated:
+          type: boolean
+        isFreshGraduateFriendly:
+          type: boolean
+        postedDate:
+          type: string
+        crawlDate:
+          type: string
+          format: date
+    SalaryDistributionResponse:
+      allOf:
+        - $ref: "#/components/schemas/ApiResponse"
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: "#/components/schemas/SalaryDistributionItem"
+    SalaryDistributionItem:
+      type: object
+      properties:
+        salaryBucket:
+          type: string
+          example: 10-20k
+        bucketOrder:
+          type: integer
+        jobCount:
+          type: integer
+          format: int64
+        aiRelatedCount:
+          type: integer
+          format: int64
+        llmRelatedCount:
+          type: integer
+          format: int64
+        freshGraduateFriendlyCount:
+          type: integer
+          format: int64
+        syncedAt:
+          type: string
+          format: date-time
+    SkillCooccurrenceResponse:
+      allOf:
+        - $ref: "#/components/schemas/ApiResponse"
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: "#/components/schemas/SkillCooccurrenceItem"
+    SkillCooccurrenceItem:
+      type: object
+      properties:
+        skillA:
+          type: string
+          example: Python
+        skillB:
+          type: string
+          example: Spark
+        pairCount:
+          type: integer
+          format: int64
+        syncedAt:
+          type: string
+          format: date-time
+    CompareRequest:
+      type: object
+      required: [dimension, items]
+      properties:
+        dimension:
+          type: string
+          enum: [city, jobCategory, educationLevel, experienceBucket]
+        items:
+          type: array
+          minItems: 1
+          maxItems: 6
+          items:
+            type: string
+          example: [北京, 深圳]
+    CompareResponse:
+      allOf:
+        - $ref: "#/components/schemas/ApiResponse"
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: "#/components/schemas/CompareItem"
+    CompareItem:
+      type: object
+      properties:
+        item:
+          type: string
+        jobCount:
+          type: integer
+          format: int64
+        salaryRecordCount:
+          type: integer
+          format: int64
+        salaryAvgMean:
+          type: number
+          format: double
+        salaryAvgMedian:
+          type: integer
+          format: int64
+        aiRelatedCount:
+          type: integer
+          format: int64
+        llmRelatedCount:
+          type: integer
+          format: int64
+        freshGraduateFriendlyCount:
+          type: integer
+          format: int64
+        topSkills:
+          type: array
+          items:
+            type: string
+          description: Optional backend enrichment.
+    SavedViewRequest:
+      type: object
+      required: [viewName, pageKey]
+      properties:
+        viewName:
+          type: string
+        pageKey:
+          type: string
+          example: city
+        filters:
+          type: object
+          additionalProperties: true
+        chartConfig:
+          type: object
+          additionalProperties: true
+    AgentChatRequest:
+      type: object
+      required: [question]
+      properties:
+        question:
+          type: string
+          example: 哪个城市 AI 岗位最多？
+        sessionId:
+          type: integer
+          format: int64
+          nullable: true
+        filters:
+          type: object
+          additionalProperties: true
+    AgentChatResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          example: 0
+        message:
+          type: string
+          example: ok
+        data:
+          type: object
+          properties:
+            sessionId:
+              type: integer
+              format: int64
+            answer:
+              type: string
+            intent:
+              type: string
+            dataAvailable:
+              type: boolean
+            citedMetrics:
+              type: array
+              items:
+                type: object
+                additionalProperties: true
+            chartSuggestion:
+              type: string
+              description: Backward-compatible human-readable chart recommendation.
+            chartTarget:
+              $ref: "#/components/schemas/ChartTarget"
+    ChartTarget:
+      type: object
+      description: Structured frontend navigation target suggested by the agent.
+      properties:
+        route:
+          type: string
+          description: Vue route path.
+          enum: [/dashboard, /analysis, /quality, /jobs, /compare, /agent]
+          example: /analysis
+        tab:
+          type: string
+          nullable: true
+          description: Optional tab key on the target page.
+          example: skills
+        label:
+          type: string
+          description: Human-readable action text.
+          example: 查看技能画像
+        filters:
+          type: object
+          nullable: true
+          additionalProperties: true
+          description: Optional filters that frontend may map into query params or page state.
+          example:
+            skill: Python

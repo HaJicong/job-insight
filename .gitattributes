@@ -1,0 +1,23 @@
+# Normalize line endings across platforms
+* text=auto
+
+# Shell scripts must stay LF
+*.sh text eol=lf
+*.py text eol=lf
+
+# Windows scripts keep CRLF
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary assets
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.svg text
+*.docx binary
+*.pptx binary
+*.sqlite3 binary
+*.jar binary

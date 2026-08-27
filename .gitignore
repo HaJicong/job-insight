@@ -1,0 +1,64 @@
+# ============================================================
+# crawler/ is excluded from this open-source distribution for
+# compliance reasons (site scraping / anti-bot details).
+# The directory may exist locally but is never committed.
+# ============================================================
+crawler/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# Large data and generated outputs (keep data/sample/ tracked)
+data/raw/*
+data/clean/*
+data/analysis/*
+!data/raw/.gitkeep
+!data/clean/.gitkeep
+!data/analysis/.gitkeep
+cleaner/data/*
+cleaner/output/*
+frontend/output/
+output/
+backend/uploads/
+runtime/datax/jobs/
+runtime/**/*.log
+*.log
+
+# Python
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+*.py[cod]
+.venv/
+venv/
+
+# Node
+node_modules/
+dist/
+build/
+.playwright-cli/
+
+# Java / Maven / Spark
+target/
+*.class
+*.jar
+
+# IDE / OS
+.idea/
+.vscode/
+*.swp
+Thumbs.db
+.DS_Store
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+.zcode/

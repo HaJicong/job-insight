@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1300" viewBox="0 0 2400 1300">
+  <rect width="2400" height="1300" fill="#FAFBFC"/>
+  <text x="1200" y="82" text-anchor="middle" font-family="Microsoft YaHei, SimHei, Arial" font-size="56" font-weight="700" fill="#172033">智岗洞察系统总体流程架构图</text>
+  <text x="1200" y="132" text-anchor="middle" font-family="Microsoft YaHei, SimHei, Arial" font-size="30" fill="#5F6B7A">crawler → cleaner → Flume/HDFS → Spark → DataX → MariaDB → Spring Boot API → Vue + ECharts → Agent</text>
+  <text x="1200" y="1245" text-anchor="middle" font-family="Microsoft YaHei, SimHei, Arial" font-size="28" font-weight="700" fill="#5F6B7A">图 2-1 系统总体架构图</text>
+</svg>

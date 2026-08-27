@@ -1,0 +1,44 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  application:
+    name: job-insight-backend
+  datasource:
+    driver-class-name: org.mariadb.jdbc.Driver
+    url: jdbc:mariadb://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:job_insight}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+    username: ${MYSQL_USER:job_insight_user}
+    password: ${MYSQL_PASSWORD:}
+    hikari:
+      initialization-fail-timeout: -1
+      connection-timeout: ${MYSQL_CONNECTION_TIMEOUT_MS:5000}
+      validation-timeout: ${MYSQL_VALIDATION_TIMEOUT_MS:3000}
+      maximum-pool-size: ${MYSQL_POOL_SIZE:8}
+      minimum-idle: ${MYSQL_MIN_IDLE:0}
+
+mybatis:
+  configuration:
+    map-underscore-to-camel-case: true
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:}
+    expiration-minutes: ${JWT_EXPIRES_MINUTES:${JWT_EXPIRATION_MINUTES:720}}
+  mock:
+    enabled: ${APP_MOCK_ENABLED:false}
+    on-database-error: ${APP_MOCK_ON_DB_ERROR:false}
+    admin-password: ${MOCK_ADMIN_PASSWORD:}
+    analyst-password: ${MOCK_ANALYST_PASSWORD:}
+  llm:
+    enabled: ${AGENT_LLM_ENABLED:false}
+    base-url: ${LLM_API_BASE:}
+    api-key: ${LLM_API_KEY:}
+    model: ${LLM_MODEL:}
+    timeout-ms: ${LLM_TIMEOUT_MS:60000}
+  upload:
+    avatar-dir: ${AVATAR_UPLOAD_DIR:uploads/avatars}
+    max-avatar-bytes: ${AVATAR_MAX_BYTES:2097152}
+
+logging:
+  level:
+    com.jobinsight.backend: INFO
