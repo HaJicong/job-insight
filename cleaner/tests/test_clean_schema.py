@@ -86,9 +86,18 @@ def test_classify_job_category_handles_controls():
         "desc_requirement": "",
         "skill_candidates": [],
     }
-    assert classify_job_category(_enriched(title_normalized="Java后端开发工程师", **neutral)) == "backend_dev"
-    assert classify_job_category(_enriched(title_normalized="Vue前端开发工程师", **neutral)) == "frontend_dev"
-    assert classify_job_category(_enriched(title_normalized="销售经理", **neutral)) == "sales_marketing_support"
+    assert (
+        classify_job_category(_enriched(title_normalized="Java后端开发工程师", **neutral))
+        == "backend_dev"
+    )
+    assert (
+        classify_job_category(_enriched(title_normalized="Vue前端开发工程师", **neutral))
+        == "frontend_dev"
+    )
+    assert (
+        classify_job_category(_enriched(title_normalized="销售经理", **neutral))
+        == "sales_marketing_support"
+    )
 
 
 def test_fresh_graduate_flag_from_experience_unlimited():

@@ -158,8 +158,29 @@ TECH_CATEGORIES = {
 _KEYWORD_MAP = dict(CATEGORY_KEYWORDS)
 LLM_KEYWORDS = _KEYWORD_MAP["llm_aigc"]
 AI_KEYWORDS = _KEYWORD_MAP["llm_aigc"] + _KEYWORD_MAP["ai_algorithm"]
-FRESH_HINTS = ("应届", "校招", "校园招聘", "毕业生", "实习", "管培生", "trainee", "intern", "junior")
-SENIOR_HINTS = ("高级", "资深", "专家", "负责人", "经理", "总监", "架构", "leader", "principal", "senior")
+FRESH_HINTS = (
+    "应届",
+    "校招",
+    "校园招聘",
+    "毕业生",
+    "实习",
+    "管培生",
+    "trainee",
+    "intern",
+    "junior",
+)
+SENIOR_HINTS = (
+    "高级",
+    "资深",
+    "专家",
+    "负责人",
+    "经理",
+    "总监",
+    "架构",
+    "leader",
+    "principal",
+    "senior",
+)
 
 
 def _text(value: Any) -> str:
@@ -279,7 +300,10 @@ def make_job_id(record: dict[str, Any]) -> str:
 
 
 def _is_ai_related(record: dict[str, Any], category: str) -> int:
-    return int(category in {"llm_aigc", "ai_algorithm"} or _contains_any(_combined_text(record), AI_KEYWORDS))
+    return int(
+        category in {"llm_aigc", "ai_algorithm"}
+        or _contains_any(_combined_text(record), AI_KEYWORDS)
+    )
 
 
 def _is_llm_related(record: dict[str, Any], category: str) -> int:

@@ -26,7 +26,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "app.mock.admin-password=admin-test-password",
         "app.mock.analyst-password=analyst-test-password",
         "app.upload.avatar-dir=target/test-avatars",
-        "app.llm.enabled=false"
+        "app.llm.enabled=false",
+        "app.llm.model=test-model"
 })
 @AutoConfigureMockMvc
 class BackendSecurityIntegrationTest {
@@ -333,7 +334,7 @@ class BackendSecurityIntegrationTest {
                 .andExpect(jsonPath("$.data.dataAvailable").value(false))
                 .andExpect(jsonPath("$.data.answer").value(containsString("城市机会")))
                 .andExpect(jsonPath("$.data.answer").value(containsString("薪资区间")))
-                .andExpect(jsonPath("$.data.answer").value(containsString("未配置")))
+                .andExpect(jsonPath("$.data.answer").value(containsString("test-model")))
                 .andExpect(jsonPath("$.data.chartSuggestion").value(""))
                 .andExpect(jsonPath("$.data.chartTarget").doesNotExist());
 
@@ -345,7 +346,7 @@ class BackendSecurityIntegrationTest {
                 .andExpect(jsonPath("$.data.intent").value("agent_help"))
                 .andExpect(jsonPath("$.data.dataAvailable").value(false))
                 .andExpect(jsonPath("$.data.answer").value(containsString("岗位数据分析助手")))
-                .andExpect(jsonPath("$.data.answer").value(containsString("未配置")))
+                .andExpect(jsonPath("$.data.answer").value(containsString("test-model")))
                 .andExpect(jsonPath("$.data.chartSuggestion").value(""))
                 .andExpect(jsonPath("$.data.chartTarget").doesNotExist());
 

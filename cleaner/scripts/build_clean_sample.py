@@ -68,7 +68,9 @@ def fetch_rows(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     return rows
 
 
-def write_profile(records: list[dict[str, Any]], raw_rows: list[dict[str, Any]], db_path: Path) -> None:
+def write_profile(
+    records: list[dict[str, Any]], raw_rows: list[dict[str, Any]], db_path: Path
+) -> None:
     profile = {
         "input_db": str(db_path),
         "output_csv": str(CSV_PATH),

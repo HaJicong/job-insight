@@ -34,7 +34,9 @@ jobs:
           cache: maven
       - name: Run tests
         working-directory: backend
-        run: mvn -B test
+        # BackendSecurityIntegrationTest opens real JDBC transactions and
+        # needs a reachable MariaDB; CI has none, so unit tests only.
+        run: mvn -B test -Dtest='!BackendSecurityIntegrationTest'
 
   frontend:
     name: frontend (type-check + build)

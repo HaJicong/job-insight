@@ -135,7 +135,9 @@ def read_sqlite(
         where.append("source = ?")
         params.append(source)
     if latest_only and "is_latest" in available:
-        where.append("(is_latest = 1 OR is_latest = '1' OR LOWER(CAST(is_latest AS TEXT)) = 'true')")
+        where.append(
+            "(is_latest = 1 OR is_latest = '1' OR LOWER(CAST(is_latest AS TEXT)) = 'true')"
+        )
     where_sql = ("WHERE " + " AND ".join(where)) if where else ""
     field_sql = ", ".join(f'"{field}"' for field in fields)
     rows = conn.execute(
