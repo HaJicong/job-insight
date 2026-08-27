@@ -333,7 +333,7 @@ class BackendSecurityIntegrationTest {
                 .andExpect(jsonPath("$.data.dataAvailable").value(false))
                 .andExpect(jsonPath("$.data.answer").value(containsString("城市机会")))
                 .andExpect(jsonPath("$.data.answer").value(containsString("薪资区间")))
-                .andExpect(jsonPath("$.data.answer").value(containsString("gpt-5.5")))
+                .andExpect(jsonPath("$.data.answer").value(containsString("未配置")))
                 .andExpect(jsonPath("$.data.chartSuggestion").value(""))
                 .andExpect(jsonPath("$.data.chartTarget").doesNotExist());
 
@@ -345,7 +345,7 @@ class BackendSecurityIntegrationTest {
                 .andExpect(jsonPath("$.data.intent").value("agent_help"))
                 .andExpect(jsonPath("$.data.dataAvailable").value(false))
                 .andExpect(jsonPath("$.data.answer").value(containsString("岗位数据分析助手")))
-                .andExpect(jsonPath("$.data.answer").value(containsString("gpt-5.5")))
+                .andExpect(jsonPath("$.data.answer").value(containsString("未配置")))
                 .andExpect(jsonPath("$.data.chartSuggestion").value(""))
                 .andExpect(jsonPath("$.data.chartTarget").doesNotExist());
 

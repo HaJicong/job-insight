@@ -23,7 +23,7 @@ docs/env/
 ## 输入 raw
 
 ```text
-G:\Projection\BigData\大二下实训\job-insight-local-data\raw\jobs_mixed_sample_20000.sqlite3
+<local-data-dir>/raw/jobs_mixed_sample_20000.sqlite3
 ```
 
 SQLite 表：
@@ -118,7 +118,7 @@ Run in Windows PowerShell:
 @'
 import sqlite3
 from pathlib import Path
-path = Path(r"G:\Projection\BigData\大二下实训\job-insight-local-data\raw\jobs_mixed_sample_20000.sqlite3")
+path = Path(r"<local-data-dir>/raw/jobs_mixed_sample_20000.sqlite3")
 conn = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)
 conn.row_factory = sqlite3.Row
 print(conn.execute("select count(*) from job_records").fetchone()[0])
@@ -134,7 +134,7 @@ conn.close()
 Run in Windows PowerShell:
 $env:PYTHONIOENCODING='utf-8'
 .\cleaner\.venv\Scripts\python.exe -m jobclean clean `
-  --db "G:\Projection\BigData\大二下实训\job-insight-local-data\raw\jobs_mixed_sample_20000.sqlite3" `
+  --db "<local-data-dir>/raw/jobs_mixed_sample_20000.sqlite3" `
   --output "data\clean\enriched_jobs_mixed_20000.json" `
   --clean-schema-output "data\clean\clean_jobs_mixed_20000.jsonl" `
   --report "data\clean\clean_jobs_mixed_20000_report.json"

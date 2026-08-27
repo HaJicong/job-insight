@@ -56,10 +56,10 @@ const stageCodeCatalog: Record<string, StageCodeInfo> = {
         title: '清洗任务入口',
         language: 'powershell',
         file: 'cleaner/README.md',
-        code: `cd G:\\Projection\\BigData\\大二下实训\\job-insight\\cleaner
+        code: `cd cleaner
 $env:PYTHONPATH = "src"
 python -m jobclean clean \`
-  --db G:\\Projection\\BigData\\大二下实训\\job-insight-local-data\\raw\\jobs_mixed_sample_20000.sqlite3 \`
+  --db <local-data-dir>\\raw\\jobs_mixed_sample_20000.sqlite3 \`
   --output output\\enriched_jobs.json \`
   --clean-schema-output output\\clean_jobs.jsonl \`
   --report output\\clean_report.json`,

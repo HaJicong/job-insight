@@ -85,7 +85,7 @@ Run in Windows PowerShell:
 $VmUser = "hadoop"
 $VmHost = "<VM_IP>"
 $VmProjectRoot = "/home/hadoop/job-insight"
-$LocalProjectRoot = "G:\Projection\BigData\大二下实训\job-insight"
+$LocalProjectRoot = "<本地项目根目录>"
 ssh "$VmUser@$VmHost" "mkdir -p '$VmProjectRoot/data/clean'"
 scp "$LocalProjectRoot\data\clean\clean_jobs_mixed_20000.jsonl" "$VmUser@$VmHost`:$VmProjectRoot/data/clean/"
 ```
@@ -112,7 +112,7 @@ WinSCP 操作：
 
 1. 打开 WinSCP，连接 `hadoop@<VM_IP>`。
 2. 在 VM 中创建目录：`/home/hadoop/job-insight/data/clean/`。
-3. 从 Windows 上传：`G:\Projection\BigData\大二下实训\job-insight\data\clean\clean_jobs_mixed_20000.jsonl`。
+3. 从 Windows 上传：`<本地项目根目录>\data\clean\clean_jobs_mixed_20000.jsonl`。
 4. CSV 可选上传，仅用于人工查看，不作为主链路输入。
 
 ## 方案三：手动复制或共享目录
@@ -131,8 +131,8 @@ WinSCP 操作：
 
 ```text
 Run in Windows PowerShell:
-Get-Item -LiteralPath "G:\Projection\BigData\大二下实训\job-insight\data\clean\clean_jobs_mixed_20000.jsonl"
-(Get-Content -LiteralPath "G:\Projection\BigData\大二下实训\job-insight\data\clean\clean_jobs_mixed_20000.jsonl" | Measure-Object -Line).Lines
+Get-Item -LiteralPath "<本地项目根目录>\data\clean\clean_jobs_mixed_20000.jsonl"
+(Get-Content -LiteralPath "<本地项目根目录>\data\clean\clean_jobs_mixed_20000.jsonl" | Measure-Object -Line).Lines
 ```
 
 预期结果：

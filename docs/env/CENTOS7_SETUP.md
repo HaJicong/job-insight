@@ -20,13 +20,7 @@ Run in Windows PowerShell:
 
 ## Windows 项目路径
 
-当前 Windows 本机项目根目录是：
-
-```text
-G:\Projection\BigData\大二下实训\job-insight
-```
-
-父目录 `G:\Projection\BigData\大二下实训` 只放实训材料和项目外层文件，不作为 Git 仓库或子工作树派生入口。
+Windows 本机项目根目录即本仓库克隆位置（下文以 `<本地项目根目录>` 指代），父目录只放实训材料和项目外层文件，不作为 Git 仓库或子工作树派生入口。
 
 ## 已确认的集群信息
 

@@ -3,7 +3,7 @@
 输入库：
 
 ```text
-G:\Projection\BigData\大二下实训\job-insight-local-data\raw\jobs_mixed_sample_20000.sqlite3
+<local-data-dir>/raw/jobs_mixed_sample_20000.sqlite3
 ```
 
 本次检查以 Python `sqlite3` 只读 URI 打开：
@@ -160,5 +160,5 @@ cleaner/output/clean_jobs_sample_profile.json
 
 ```powershell
 Run in Windows PowerShell:
-python G:\Projection\BigData\大二下实训\job-insight\cleaner\scripts\build_clean_sample.py
+python cleaner/scripts/build_clean_sample.py
 ```

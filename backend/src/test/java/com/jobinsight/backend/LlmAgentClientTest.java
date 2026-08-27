@@ -81,7 +81,7 @@ class LlmAgentClientTest {
         assertThat(answer).contains("LLM 生成的技能画像回答");
         assertThat(authHeader.get()).isEqualTo("Bearer test-key");
         assertThat(requestBody.get())
-                .contains("\"model\":\"gpt-5.5\"")
+                .contains("\"model\":\"test-model\"")
                 .contains("\"stream\":false")
                 .contains("指标解释")
                 .contains("指标速读")
@@ -185,7 +185,7 @@ class LlmAgentClientTest {
         properties.getLlm().setEnabled(true);
         properties.getLlm().setBaseUrl("http://127.0.0.1:" + server.getAddress().getPort());
         properties.getLlm().setApiKey("test-key");
-        properties.getLlm().setModel("gpt-5.5");
+        properties.getLlm().setModel("test-model");
         properties.getLlm().setTimeoutMs(3000);
         return properties;
     }
