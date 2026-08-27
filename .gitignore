@@ -23,6 +23,7 @@ cleaner/data/*
 cleaner/output/*
 frontend/output/
 output/
+outputs/
 backend/uploads/
 runtime/datax/jobs/
 runtime/**/*.log
