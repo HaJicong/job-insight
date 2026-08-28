@@ -109,7 +109,7 @@ Hadoop、Flume、Spark、DataX 命令需要在 CentOS7 虚拟机中执行，逐�
 # 数据清洗模块（152 个测试）
 cd cleaner && uv run pytest
 
-# 后端（26 个测试）
+# 后端（15 个单元测试；11 个集成测试需真实 MariaDB，CI 中已排除）
 cd backend && mvn test
 
 # 前端（含 vue-tsc 类型检查）
