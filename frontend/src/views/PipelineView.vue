@@ -387,7 +387,7 @@ onMounted(loadData);
       <div class="mb-6 flex items-center justify-between">
         <div>
           <h2 class="text-lg font-semibold text-primary">全链路运行路径</h2>
-          <p class="mt-1 text-sm text-muted">课程要求中的大数据组件在这里形成可追踪闭环。</p>
+          <p class="mt-1 text-sm text-muted">清洗、采集、分析、入库各环节在这里形成可追踪闭环。</p>
         </div>
         <StatusPill :status="pipeline?.status || 'pending'" />
       </div>

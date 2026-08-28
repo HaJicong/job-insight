@@ -105,7 +105,7 @@ export const pipelineLatest: PipelineLatest = {
   runId: 2026062601,
   pipelineName: 'full_chain',
   status: 'success',
-  cleanPath: 'G:/Projection/BigData/大二下实训/job-insight/data/clean/clean_jobs_sample_balanced_600.jsonl',
+  cleanPath: 'data/clean/clean_jobs_sample_balanced_600.jsonl',
   hdfsPath: 'hdfs:///job-insight/clean/v1/jobs_jsonl',
   sparkOutputPath: 'hdfs:///job-insight/analysis/v1',
   dataxTarget: 'MariaDB job_insight on master',

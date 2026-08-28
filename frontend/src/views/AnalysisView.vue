@@ -1091,7 +1091,7 @@ const chartInsightDetails = computed(() => {
       ? `学历门槛漏斗把全部样本逐级收缩到本科、硕士、博士门槛，能直观看出筛选条件变严格后的机会损失。本科及以上占 ${formatRatioValue(bachelorPlus, educationTotal)}，硕士及以上占 ${formatRatioValue(masterPlus, educationTotal)}，博士专项占 ${formatRatioValue(phd, educationTotal)}；这张图适合用来说明高学历岗位更少但可能对应更强研发属性。若漏斗收缩很快，说明学历门槛对岗位可达性影响明显。`
       : fallback,
     skillPictorial: topSkill
-      ? `技能能量条用于快速识别岗位描述中反复出现的核心技能。${topSkill.skill} 出现频次最高（${formatNumberValue(topSkill.skillCount)} 次），Top ${topSkillRows.length} 技能合计 ${formatNumberValue(sumBy(topSkillRows, (item) => item.skillCount))} 次；如果头部技能频次明显高于其他技能，说明技能需求存在稳定共识，可作为课程学习、简历关键词和岗位推荐的重点。它还可以作为智能问答给出技能建议时的证据来源。`
+      ? `技能能量条用于快速识别岗位描述中反复出现的核心技能。${topSkill.skill} 出现频次最高（${formatNumberValue(topSkill.skillCount)} 次），Top ${topSkillRows.length} 技能合计 ${formatNumberValue(sumBy(topSkillRows, (item) => item.skillCount))} 次；如果头部技能频次明显高于其他技能，说明技能需求存在稳定共识，可作为技能学习、简历关键词和岗位推荐的重点。它还可以作为智能问答给出技能建议时的证据来源。`
       : fallback,
     skillCooccurrence: topPair
       ? `技能共现网络关注的不是单个技能热度，而是技能之间是否经常同时出现在同一岗位中。${topPair.skillA} + ${topPair.skillB} 共现 ${formatNumberValue(topPair.pairCount)} 次，说明这组能力在岗位要求里经常绑定出现；在报告中可以把高频边解释为复合型能力需求，例如算法能力与工程落地能力的组合。网络中的中心节点越多，越说明岗位能力结构从单点技能转向组合技能。`
