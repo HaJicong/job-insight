@@ -1,6 +1,7 @@
 -- Seed data for Smart Job Insight.
--- Password values below are BCrypt hashes generated with Spring Security
--- BCryptPasswordEncoder. Do not store plaintext passwords in this file.
+-- password_hash values are BCrypt hashes (Spring Security BCryptPasswordEncoder format).
+-- Default demo logins: admin / admin123 (管理员), analyst / analyst123 (数据分析师).
+-- These are demo-only credentials; change them immediately after first login.
 
 USE job_insight;
 
@@ -10,8 +11,8 @@ INSERT IGNORE INTO sys_role (role_code, role_name, description) VALUES
   ('viewer', '普通用户', 'Read-only dashboard and basic agent chat');
 
 INSERT IGNORE INTO sys_user (username, password_hash, display_name, email, status) VALUES
-  ('admin', '$2a$10$ok.cYvixIAqVHKFEVc9VvODc.CJG5KVuI2a2mOu23hkGsZoouslbW', '系统管理员', 'admin@job-insight.local', 'active'),
-  ('analyst', '$2a$10$k6/ritsAIYTYWs3kcn0T0erlTc4B3AIyGzxO0Dq0VKBE590vcqizG', '数据分析师', 'analyst@job-insight.local', 'active');
+  ('admin', '$2a$10$6r9HEGpil4R403A5AQuTN.LbEGhzVZ9B9oGaZrYf4oFqxXCwFpGlW', '系统管理员', 'admin@job-insight.local', 'active'),
+  ('analyst', '$2a$10$4ux703m2B8y/huX8rvFj8.fMAOSrtnkRD6YSq9/nHzJUGX6DFtsce', '数据分析师', 'analyst@job-insight.local', 'active');
 
 INSERT IGNORE INTO sys_user_role (user_id, role_id)
 SELECT u.user_id, r.role_id

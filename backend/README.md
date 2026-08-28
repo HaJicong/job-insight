@@ -25,7 +25,8 @@ Required root `.env` keys for real MariaDB integration:
 - `APP_MOCK_ENABLED=false`
 
 Real mode validates that all analysis and system tables from `sql/schema.sql` already exist. If startup reports missing
-tables, apply the global schema and seed data first（`sql/schema.sql` + `sql/seed.sql`）.
+tables, apply the global schema and seed data first（`sql/schema.sql` + `sql/seed.sql`）. Seeded demo logins:
+`admin / admin123`（管理员）and `analyst / analyst123`（数据分析师）— demo only, change them after first login.
 
 When MariaDB credentials are not available, enable mock mode explicitly:
 
