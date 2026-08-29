@@ -1,0 +1,26 @@
+# Job Insight 后端 systemd 服务单元示例。
+# 复制到 /etc/systemd/system/job-insight-backend.service 并按需修改路径与用户。
+
+[Unit]
+Description=Job Insight backend (Spring Boot)
+After=network.target mariadb.service
+Wants=mariadb.service
+
+[Service]
+Type=simple
+User=jobinsight
+Group=jobinsight
+# .env 由 DotenvEnvironmentPostProcessor 从该工作目录读取
+WorkingDirectory=/opt/job-insight/backend
+ExecStart=/usr/bin/java -XX:MaxRAMPercentage=70 -jar /opt/job-insight/backend/job-insight-backend-0.1.0-SNAPSHOT.jar
+Restart=on-failure
+RestartSec=5
+SuccessExitStatus=143
+
+# 基础加固
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target
