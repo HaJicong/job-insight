@@ -1,0 +1,55 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/api/admin/review/export"
+  },
+  "status": 200,
+  "headers": {
+    "Content-Disposition": "attachment; filename=\"review_export_20261211_053830.zip\"",
+    "Content-Type": "application/zip"
+  },
+  "note": "响应体是 zip；这里列出包内文件、行数与首行",
+  "zip": {
+    "review_record.jsonl": {
+      "lines": 60,
+      "firstLine": {
+        "review_id": 1,
+        "round_id": "R0001",
+        "job_id": "demo:006696",
+        "skill_id": "SK0001",
+        "verdict": "confirmed",
+        "corrected_skill_id": null,
+        "level": "required",
+        "evidence": "负责基于Python3的自动化测试脚本开发",
+        "reviewer": "admin",
+        "reviewed_at": "2026-12-10 09:37:06"
+      }
+    },
+    "gov_alias.jsonl": {
+      "lines": 6,
+      "firstLine": {
+        "change_id": 1,
+        "norm_key": "springboot3",
+        "skill_id": "SK0150",
+        "action": "alias",
+        "reason": "版本号写法并入",
+        "approved_by": "admin",
+        "approved_at": "2026-12-11 05:37:06"
+      }
+    },
+    "gov_skill.jsonl": {
+      "lines": 1,
+      "firstLine": {
+        "skill_id": "SK0298",
+        "skill_name": "Excel",
+        "skill_type": "tool",
+        "category_l1": "office",
+        "category_l2": null,
+        "emerging_group": "none",
+        "learn_cost": 1,
+        "approved_by": "admin",
+        "approved_at": "2026-12-11 05:38:30"
+      }
+    }
+  }
+}

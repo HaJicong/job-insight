@@ -1,0 +1,31 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/api/admin/skills/alias",
+    "query": null,
+    "body": {
+      "text": "Py Torch 2.x",
+      "skillId": "SK0015",
+      "action": "alias",
+      "reason": "版本写法"
+    }
+  },
+  "status": 200,
+  "note": "数组已截断为前 3 项；令牌以 <jwt> 代替",
+  "response": {
+    "code": 0,
+    "message": "ok",
+    "data": {
+      "id": 8,
+      "normKey": "pytorch2x",
+      "skillId": "SK0015",
+      "action": "alias",
+      "reason": "版本写法",
+      "status": "approved",
+      "approvedBy": "admin",
+      "approvedAt": "2026-12-11T05:38:30",
+      "createdAt": "2026-12-11T05:38:30",
+      "skillName": "PyTorch"
+    }
+  }
+}

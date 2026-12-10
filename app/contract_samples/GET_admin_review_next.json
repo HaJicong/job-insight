@@ -1,0 +1,129 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/api/admin/review/next",
+    "query": {
+      "roundId": "R20261211053830"
+    },
+    "body": null
+  },
+  "status": 200,
+  "note": "数组已截断为前 3 项；令牌以 <jwt> 代替",
+  "response": {
+    "code": 0,
+    "message": "ok",
+    "data": {
+      "roundId": "R20261211053830",
+      "progress": {
+        "done": 0,
+        "total": 20
+      },
+      "job": {
+        "jobId": "demo:018365",
+        "jobTitle": "前端开发工程师",
+        "companyName": "叠禾物流科技",
+        "city": "武汉",
+        "cityTier": "新一线",
+        "jobCategory": "frontend_dev",
+        "categoryCn": "前端开发",
+        "educationLevel": "不限",
+        "expBucket": "e3",
+        "salaryText": "12-23K·13薪",
+        "salaryMin": 12000,
+        "salaryMax": 23000,
+        "salaryAvg": 17500,
+        "isFreshFriendly": false,
+        "isAiRelated": false,
+        "postedDate": "2026-02-15",
+        "skillNames": [
+          "React",
+          "HTML",
+          "TypeScript"
+        ],
+        "jobUrl": null,
+        "companySize": "100-499人",
+        "industryL1": "消费/零售/物流",
+        "district": "洪山区",
+        "province": "湖北",
+        "experienceText": "3-5年",
+        "responsibilityText": "1、负责产品前端页面与交互功能的开发；\n2、负责前端工程化与组件库建设；\n3、与设计、后端协作，保证页面体验与性能；\n4、负责基于React的中后台系统开发。",
+        "requirementText": "1、学历不限，计算机、软件工程等相关专业；\n2、3年以上相关工作经验；\n3、熟练掌握TypeScript；\n4、具备HTML开发经验；\n5、熟悉JavaScript或Vue者优先；\n6、具备良好的沟通表达能力和团队协作意识；\n7、逻辑清晰，善于定位和解决问题。",
+        "descCleaned": "岗位职责：\n1、负责产品前端页面与交互功能的开发；\n2、负责前端工程化与组件库建设；\n3、与设计、后端协作，保证页面体验与性能；\n4、负责基于React的中后台系统开发。\n任职要求：\n1、学历不限，计算机、软件工程等相关专业；\n2、3年以上相关工作经验；\n3、熟练掌握TypeScript；\n4、具备HTML开发经验；\n5、熟悉JavaScript或Vue者优先；\n6、具备良好的沟通表达能力和团队协作意识；\n7、逻辑清晰，善于定位和解决问题。",
+        "categorySource": "llm",
+        "skills": [
+          {
+            "skillId": "SK0021",
+            "skillName": "React",
+            "skillRaw": "React",
+            "skillType": "framework",
+            "categoryL1": "frontend",
+            "categoryL1Cn": "前端与移动端",
+            "level": "required",
+            "evidence": "负责基于React的中后台系统开发",
+            "grounded": true,
+            "extractMethod": "demo",
+            "model": "demo-extractor",
+            "promptVersion": "skill_extract.v1",
+            "aliasRuleId": "AL00021",
+            "reviewStatus": "unreviewed",
+            "spans": [
+              [
+                67,
+                84
+              ]
+            ]
+          },
+          {
+            "skillId": "SK0089",
+            "skillName": "HTML",
+            "skillRaw": "HTML",
+            "skillType": "framework",
+            "categoryL1": "frontend",
+            "categoryL1Cn": "前端与移动端",
+            "level": "required",
+            "evidence": "具备HTML开发经验",
+            "grounded": true,
+            "extractMethod": "demo",
+            "model": "demo-extractor",
+            "promptVersion": "skill_extract.v1",
+            "aliasRuleId": "AL00089",
+            "reviewStatus": "unreviewed",
+            "spans": [
+              [
+                148,
+                158
+              ]
+            ]
+          },
+          {
+            "skillId": "SK0112",
+            "skillName": "TypeScript",
+            "skillRaw": "TypeScript",
+            "skillType": "language",
+            "categoryL1": "lang",
+            "categoryL1Cn": "编程语言",
+            "level": "required",
+            "evidence": "熟练掌握TypeScript",
+            "grounded": true,
+            "extractMethod": "demo",
+            "model": "demo-extractor",
+            "promptVersion": "skill_extract.v1",
+            "aliasRuleId": "AL00112",
+            "reviewStatus": "unreviewed",
+            "spans": [
+              [
+                130,
+                144
+              ]
+            ]
+          }
+        ],
+        "salaryPosition": {
+          "n": 46,
+          "pct": 0.837,
+          "groupLabel": "武汉·前端开发"
+        }
+      }
+    }
+  }
+}

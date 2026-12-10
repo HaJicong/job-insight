@@ -1,0 +1,13 @@
+# 镜像构建上下文为仓库根目录：排除依赖、构建产物、运行目录与本机配置
+.git
+**/node_modules
+**/target
+**/dist
+**/__pycache__
+**/*.egg-info
+**/.venv
+run/
+logs/
+conf/jobinsight.env
+deploy/.env
+deploy/mariadb/demo/

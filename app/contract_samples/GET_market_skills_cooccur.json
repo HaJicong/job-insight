@@ -1,0 +1,103 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/api/market/skills/cooccur",
+    "query": {
+      "scope": "data_bigdata"
+    },
+    "body": null
+  },
+  "status": 200,
+  "note": "数组已截断为前 3 项；令牌以 <jwt> 代替",
+  "response": {
+    "code": 0,
+    "message": "ok",
+    "data": {
+      "nodes": [
+        {
+          "scopeCategory": "data_bigdata",
+          "skillId": "SK0148",
+          "skillName": "Scrapy",
+          "communityId": 3,
+          "communityLabel": "Redis/爬虫开发/反爬虫",
+          "degree": 12,
+          "weightedDegree": 100.5412,
+          "betweenness": 0.03961,
+          "x": -0.5586,
+          "y": -0.1096,
+          "pen": 0.035826,
+          "categoryL1": "crawler",
+          "categoryL1Cn": "数据采集与爬虫"
+        },
+        {
+          "scopeCategory": "data_bigdata",
+          "skillId": "SK0044",
+          "skillName": "Selenium",
+          "communityId": 3,
+          "communityLabel": "Redis/爬虫开发/反爬虫",
+          "degree": 11,
+          "weightedDegree": 98.2662,
+          "betweenness": 0.018831,
+          "x": -0.6552,
+          "y": -0.0558,
+          "pen": 0.017913,
+          "categoryL1": "testing",
+          "categoryL1Cn": "软件测试"
+        },
+        {
+          "scopeCategory": "data_bigdata",
+          "skillId": "SK0048",
+          "skillName": "数据采集",
+          "communityId": 3,
+          "communityLabel": "Redis/爬虫开发/反爬虫",
+          "degree": 12,
+          "weightedDegree": 98.0922,
+          "betweenness": 0.0,
+          "x": -0.5172,
+          "y": -0.0815,
+          "pen": 0.035378,
+          "categoryL1": "crawler",
+          "categoryL1Cn": "数据采集与爬虫"
+        }
+      ],
+      "links": [
+        {
+          "scopeCategory": "data_bigdata",
+          "skillA": "SK0044",
+          "skillB": "SK0098",
+          "aName": "Selenium",
+          "bName": "分布式爬虫",
+          "pairCnt": 12,
+          "support": 0.005374,
+          "confAb": 0.3,
+          "confBa": 0.307692,
+          "lift": 17.1769
+        },
+        {
+          "scopeCategory": "data_bigdata",
+          "skillA": "SK0098",
+          "skillB": "SK0214",
+          "aName": "分布式爬虫",
+          "bName": "requests",
+          "pairCnt": 19,
+          "support": 0.008509,
+          "confAb": 0.487179,
+          "confBa": 0.271429,
+          "lift": 15.541
+        },
+        {
+          "scopeCategory": "data_bigdata",
+          "skillA": "SK0098",
+          "skillB": "SK0148",
+          "aName": "分布式爬虫",
+          "bName": "Scrapy",
+          "pairCnt": 20,
+          "support": 0.008957,
+          "confAb": 0.512821,
+          "confBa": 0.25,
+          "lift": 14.3141
+        }
+      ]
+    }
+  }
+}

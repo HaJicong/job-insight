@@ -1,0 +1,39 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/api/career/extract-skills",
+    "query": null,
+    "body": {
+      "text": "我熟练掌握 Python 和 SQL，熟悉 MySQL、Linux，了解 Spark 与 Hive，做过基于 Flink 的课程项目。"
+    }
+  },
+  "status": 200,
+  "note": "数组已截断为前 3 项；令牌以 <jwt> 代替",
+  "response": {
+    "code": 0,
+    "message": "ok",
+    "data": {
+      "method": "rule",
+      "skills": [
+        {
+          "skillId": "SK0001",
+          "skillName": "Python",
+          "level": "proficient",
+          "evidence": "我熟练掌握 Python 和 SQL"
+        },
+        {
+          "skillId": "SK0007",
+          "skillName": "SQL",
+          "level": "proficient",
+          "evidence": "我熟练掌握 Python 和 SQL"
+        },
+        {
+          "skillId": "SK0005",
+          "skillName": "MySQL",
+          "level": "familiar",
+          "evidence": "熟悉 MySQL、Linux"
+        }
+      ]
+    }
+  }
+}

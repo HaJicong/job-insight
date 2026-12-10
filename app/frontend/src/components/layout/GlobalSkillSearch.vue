@@ -1,0 +1,141 @@
+<script setup lang="ts">
+/**
+ * 顶栏全局技能搜索：调用 /api/skills/suggest，选中后跳 /app/insight?skill=<skillId>。
+ * 快捷键 Ctrl/⌘ + K 聚焦。
+ */
+import { h, ref } from 'vue';
+import { useRouter } from 'vue-router';
+import { NSelect, type SelectOption } from 'naive-ui';
+import { onKeyStroke, useDebounceFn } from '@vueuse/core';
+import { Search } from 'lucide-vue-next';
+import { suggestSkills } from '@/api/jobs';
+import { colorOfL1 } from '@/theme/skillColors';
+
+const router = useRouter();
+const select = ref<InstanceType<typeof NSelect> | null>(null);
+const options = ref<SelectOption[]>([]);
+const loading = ref(false);
+const focused = ref(false);
+let seq = 0;
+
+// 给左侧放大镜留位置
+const selectTheme = { peers: { InternalSelection: { paddingSingle: '0 12px 0 34px' } } };
+
+const search = useDebounceFn(async (q: string) => {
+  const query = q.trim();
+  if (!query) {
+    options.value = [];
+    return;
+  }
+  const id = ++seq;
+  loading.value = true;
+  try {
+    const list = await suggestSkills(query, 10);
+    if (id !== seq) return;
+    options.value = list.map((s) => ({ label: s.skillName, value: s.skillId, l1: s.categoryL1, l1Cn: s.categoryL1Cn }));
+  } catch {
+    if (id === seq) options.value = [];
+  } finally {
+    if (id === seq) loading.value = false;
+  }
+}, 200);
+
+function renderLabel(option: SelectOption) {
+  return h('span', { class: 'skill-opt' }, [
+    h('i', { class: 'skill-opt__dot', style: { background: colorOfL1(option.l1 as string) } }),
+    h('span', { class: 'skill-opt__name' }, option.label as string),
+    option.l1Cn ? h('span', { class: 'skill-opt__l1' }, option.l1Cn as string) : null,
+  ]);
+}
+
+function onPick(skillId: string | null) {
+  if (!skillId) return;
+  options.value = [];
+  void router.push({ path: '/app/insight', query: { skill: skillId } });
+}
+
+onKeyStroke('k', (e) => {
+  if (!(e.ctrlKey || e.metaKey)) return;
+  e.preventDefault();
+  select.value?.focusInput();
+});
+</script>
+
+<template>
+  <div class="global-search">
+    <Search :size="15" class="global-search__icon" />
+    <n-select
+      ref="select"
+      :value="null"
+      :options="options"
+      :loading="loading"
+      :render-label="renderLabel"
+      :show-arrow="false"
+      filterable
+      remote
+      clearable
+      placeholder="搜索技能，如 Spark、大模型"
+      :consistent-menu-width="false"
+      :theme-overrides="selectTheme"
+      @search="search"
+      @update:value="onPick"
+      @focus="focused = true"
+      @blur="focused = false"
+    />
+    <kbd v-if="!focused" class="global-search__kbd">Ctrl K</kbd>
+  </div>
+</template>
+
+<style scoped>
+.global-search {
+  position: relative;
+}
+.global-search__icon {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  z-index: 1;
+  transform: translateY(-50%);
+  color: var(--text-3);
+  pointer-events: none;
+}
+.global-search__kbd {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 1px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  font-family: var(--font-num);
+  font-size: 11px;
+  color: var(--text-3);
+  pointer-events: none;
+}
+@media (max-width: 1024px) {
+  .global-search__kbd { display: none; }
+}
+</style>
+
+<style>
+.skill-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 220px;
+}
+.skill-opt__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.skill-opt__name {
+  color: var(--text-1);
+}
+.skill-opt__l1 {
+  margin-left: auto;
+  font-size: var(--fs-12);
+  color: var(--text-3);
+}
+</style>

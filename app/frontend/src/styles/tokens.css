@@ -1,0 +1,136 @@
+/*
+ * 智岗罗盘视觉令牌 —— 全站唯一来源（契约 §3 + plan §9.2）。
+ * 链路：本文件 → tailwind.config.js（var() 引用）→ theme/naive.ts、theme/echarts.ts、theme/skillColors.ts（运行时读取 CSS 变量）。
+ * 改这里一处，Tailwind 工具类、Naive UI 组件、ECharts 图表与技能芯片同时生效。
+ * 颜色一律写十六进制或 rgba(0.x) 完整写法，便于 JS 侧解析。
+ */
+:root {
+  color-scheme: dark;
+
+  /* ---------- 底色与表面 ---------- */
+  --bg-0: #060a14; /* 页面底色（大屏相同） */
+  --bg-1: #0b1222; /* 侧栏、顶栏 */
+  --bg-2: #111a2e; /* 浮层实底（弹窗、下拉） */
+  --surface: rgba(17, 26, 46, 0.66); /* 玻璃卡片 */
+  --surface-strong: rgba(17, 26, 46, 0.86);
+  --surface-hover: rgba(30, 44, 74, 0.72);
+  --surface-sunken: rgba(6, 10, 20, 0.55); /* 输入框、内嵌区 */
+  --glass-blur: blur(16px) saturate(140%);
+  --line: rgba(120, 160, 255, 0.14); /* 卡片描边 */
+  --line-strong: rgba(120, 160, 255, 0.28);
+
+  /* ---------- 文字 ---------- */
+  --text-1: #e6edf7;
+  --text-2: #a9b6cc;
+  --text-3: #6b7a93;
+  --text-on-brand: #04131a; /* 青色渐变按钮上的文字 */
+
+  /* ---------- 品牌与语义 ---------- */
+  --brand: #2dd4e6; /* 青：主操作、选中态、关键数字 */
+  --brand-2: #7c8cff; /* 靛：渐变第二色、次要强调 */
+  --gap: #ffb547; /* 琥珀：缺口、待学 */
+  --ok: #3ddc97; /* 已具备、通过 */
+  --risk: #ff5d73; /* 错误、不通过 */
+  --grad-brand: linear-gradient(135deg, var(--brand) 0%, var(--brand-2) 100%);
+  --grad-brand-soft: linear-gradient(135deg, rgba(45, 212, 230, 0.18) 0%, rgba(124, 140, 255, 0.18) 100%);
+  --grad-border: linear-gradient(135deg, rgba(45, 212, 230, 0.55), rgba(124, 140, 255, 0.18) 45%, rgba(124, 140, 255, 0.45));
+
+  /* ---------- 薪资色阶（地图、热力图） ---------- */
+  --salary-0: #1b3b8c;
+  --salary-1: #2dd4e6;
+  --salary-2: #ffe066;
+  --salary-3: #ff7a45;
+
+  /* ---------- 技能大类色板（dims/skill_l1.csv 23 类，与后端 /api/market/dims 的 skillL1[].color 同值） ---------- */
+  --l1-lang: #2dd4e6;
+  --l1-bigdata: #7c8cff;
+  --l1-ai_ml: #c084fc;
+  --l1-llm: #f472b6;
+  --l1-backend: #38bdf8;
+  --l1-frontend: #34d399;
+  --l1-database: #60a5fa;
+  --l1-devops: #fbbf24;
+  --l1-analysis: #22d3ee;
+  --l1-embedded: #fb923c;
+  --l1-chip: #f87171;
+  --l1-robotics: #a3e635;
+  --l1-network: #818cf8;
+  --l1-security: #ef4444;
+  --l1-testing: #94a3b8;
+  --l1-design_tool: #e879f9;
+  --l1-desktop: #5eead4;
+  --l1-enterprise: #fcd34d;
+  --l1-crawler: #a78bfa;
+  --l1-office: #cbd5e1;
+  --l1-product_design: #fda4af;
+  --l1-marketing_ops: #fdba74;
+  --l1-domain: #86efac;
+  --l1-other: #64748b; /* 其他 / 空 */
+
+  /* ---------- 字体 ---------- */
+  --font-sans: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', 'Hiragino Sans GB', 'Source Han Sans SC', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-num: 'Barlow', 'DIN Alternate', 'Roboto', var(--font-sans);
+  --font-num-cond: 'Barlow Condensed', 'Barlow', 'DIN Condensed', var(--font-sans);
+  --font-mono: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace;
+
+  /* ---------- 字号阶梯 12 / 14 / 16 / 20 / 28 / 40，大屏 KPI 56 ---------- */
+  --fs-12: 12px;
+  --fs-14: 14px;
+  --fs-16: 16px;
+  --fs-20: 20px;
+  --fs-28: 28px;
+  --fs-40: 40px;
+  --fs-56: 56px;
+
+  /* ---------- 圆角与间距（8px 栅格，卡片间距 20px，内容最大宽 1440px） ---------- */
+  --radius-card: 16px;
+  --radius-ctl: 10px;
+  --radius-sm: 6px;
+  --radius-pill: 999px;
+  --space-unit: 8px;
+  --gutter: 20px;
+  --content-max: 1440px;
+  --sidebar-w: 232px;
+  --sidebar-w-collapsed: 72px;
+  --topbar-h: 64px;
+
+  /* ---------- 阴影与发光（发光只用于选中态、关键数字和大屏） ---------- */
+  --shadow-card: 0 20px 60px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --shadow-pop: 0 24px 72px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --glow-brand: 0 0 24px rgba(45, 212, 230, 0.35);
+  --glow-brand-strong: 0 0 12px rgba(45, 212, 230, 0.55), 0 0 36px rgba(124, 140, 255, 0.35);
+  --glow-gap: 0 0 20px rgba(255, 181, 71, 0.35);
+  --text-glow: 0 0 18px rgba(45, 212, 230, 0.45);
+
+  /* ---------- 动效（时长 150/240/400，图表 600，交错 40ms） ---------- */
+  --dur-1: 150ms;
+  --dur-2: 240ms;
+  --dur-3: 400ms;
+  --dur-chart: 600ms;
+  --stagger: 40ms;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --page-shift: 8px; /* 页面切换上移距离 */
+}
+
+/* 遵守系统「减少动态效果」：时长归零、关闭位移与循环动画（JS 动效另读 matchMedia） */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-1: 0ms;
+    --dur-2: 0ms;
+    --dur-3: 0ms;
+    --dur-chart: 0ms;
+    --stagger: 0ms;
+    --page-shift: 0px;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,87 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/api/admin/skills/candidates",
+    "query": {
+      "source": "online"
+    },
+    "body": null
+  },
+  "status": 200,
+  "note": "数组已截断为前 3 项；令牌以 <jwt> 代替",
+  "response": {
+    "code": 0,
+    "message": "ok",
+    "data": [
+      {
+        "source": "online",
+        "key": "1",
+        "name": "FlowMind",
+        "normKey": "flowmind",
+        "freq": null,
+        "mentionCnt": 8,
+        "sampleEvidence": "熟悉 FlowMind 等 Agent 编排框架者优先",
+        "sampleJobId": null,
+        "topCategory": null,
+        "suggestedSkillId": null,
+        "suggestedSkillName": null,
+        "suggestType": null,
+        "suggestReason": null,
+        "suggestPayload": null,
+        "status": "pending",
+        "skillId": null,
+        "skillType": "tool",
+        "categoryL1": null,
+        "emergingGroup": null,
+        "learnCost": null,
+        "createdAt": "2026-12-11T05:37:06"
+      },
+      {
+        "source": "online",
+        "key": "2",
+        "name": "VecLake",
+        "normKey": "veclake",
+        "freq": null,
+        "mentionCnt": 4,
+        "sampleEvidence": "了解 VecLake 向量数据湖的使用",
+        "sampleJobId": null,
+        "topCategory": null,
+        "suggestedSkillId": null,
+        "suggestedSkillName": null,
+        "suggestType": null,
+        "suggestReason": null,
+        "suggestPayload": null,
+        "status": "pending",
+        "skillId": null,
+        "skillType": "tool",
+        "categoryL1": null,
+        "emergingGroup": null,
+        "learnCost": null,
+        "createdAt": "2026-12-11T05:37:06"
+      },
+      {
+        "source": "online",
+        "key": "3",
+        "name": "PromptOps",
+        "normKey": "promptops",
+        "freq": null,
+        "mentionCnt": 3,
+        "sampleEvidence": "有 PromptOps 平台提示词管理经验",
+        "sampleJobId": null,
+        "topCategory": null,
+        "suggestedSkillId": null,
+        "suggestedSkillName": null,
+        "suggestType": null,
+        "suggestReason": null,
+        "suggestPayload": null,
+        "status": "pending",
+        "skillId": null,
+        "skillType": "tool",
+        "categoryL1": null,
+        "emergingGroup": null,
+        "learnCost": null,
+        "createdAt": "2026-12-11T05:37:06"
+      }
+    ]
+  }
+}

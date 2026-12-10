@@ -1,0 +1,53 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/api/agent/ask",
+    "body": {
+      "question": "各岗位类别分别有多少岗位？按数量从高到低排列"
+    }
+  },
+  "status": 200,
+  "note": "数组已截断为前 3 项",
+  "response": {
+    "code": 0,
+    "message": "ok",
+    "data": {
+      "sessionId": 1,
+      "messageId": 2,
+      "route": "intent",
+      "sql": "SELECT category_cn AS `岗位类别`, COUNT(*) AS `岗位数` FROM v_q_job GROUP BY category_cn ORDER BY `岗位数` DESC LIMIT 20",
+      "columns": [
+        "岗位类别",
+        "岗位数"
+      ],
+      "rows": [
+        [
+          "后端/服务端",
+          3415
+        ],
+        [
+          "数据/大数据",
+          2253
+        ],
+        [
+          "产品/运营/设计",
+          2016
+        ]
+      ],
+      "chart": {
+        "type": "bar",
+        "x": "岗位类别",
+        "y": [
+          "岗位数"
+        ]
+      },
+      "answer": "共查询到 11 行结果，其中「后端/服务端」的岗位数最高，为 3415；最低的是「其他」，为 785。",
+      "suggestions": [
+        "月薪 3 万以上的岗位主要分布在哪些岗位类别？",
+        "应届友好岗位和非应届友好岗位的平均月薪分别是多少？"
+      ],
+      "elapsedMs": 55,
+      "rejectReason": null
+    }
+  }
+}

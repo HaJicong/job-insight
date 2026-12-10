@@ -1,0 +1,7 @@
+# 后端镜像的构建上下文白名单（上下文是仓库根目录，只放进构建需要的文件）
+*
+!app/backend/pom.xml
+!app/backend/src/
+!prompts/
+!domain_packs/it/
+!eval/text2sql/questions.jsonl

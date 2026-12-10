@@ -1,0 +1,184 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/api/jd/parse",
+    "query": null,
+    "body": {
+      "text": "岗位职责：\n1、负责公司数据仓库的建设与维护，基于 Hive、Spark 完成离线数据开发；\n2、参与实时数据链路建设，使用 Flink、Kafka 处理流式数据；\n任职要求：\n1、本科及以上学历，计算机相关专业，2026 届应届生优先；\n2、熟练掌握 SQL，熟悉 Python 或 Java 至少一种语言；\n3、熟悉 Linux 常用命令与 Shell 脚本，会使用 Git；\n4、有 Airflow、DolphinScheduler 等调度工具经验者优先；了解 FlowMind 者优先；\n5、良好的沟通能力与团队合作精神。",
+      "title": "数据开发工程师（应届）"
+    }
+  },
+  "status": 200,
+  "note": "数组已截断为前 3 项；令牌以 <jwt> 代替",
+  "response": {
+    "code": 0,
+    "message": "ok",
+    "data": {
+      "hash": "bf2e70d3d12fd8d657fe4882533d03f9251f658b1b71825d58362f952a4ec35d",
+      "cached": false,
+      "method": "rule",
+      "model": null,
+      "promptVersion": "rule.v1",
+      "text": "岗位职责：\n1、负责公司数据仓库的建设与维护，基于 Hive、Spark 完成离线数据开发；\n2、参与实时数据链路建设，使用 Flink、Kafka 处理流式数据；\n任职要求：\n1、本科及以上学历，计算机相关专业，2026 届应届生优先；\n2、熟练掌握 SQL，熟悉 Python 或 Java 至少一种语言；\n3、熟悉 Linux 常用命令与 Shell 脚本，会使用 Git；\n4、有 Airflow、DolphinScheduler 等调度工具经验者优先；了解 FlowMind 者优先；\n5、良好的沟通能力与团队合作精神。",
+      "category": "data_bigdata",
+      "categoryCn": "数据/大数据",
+      "skills": [
+        {
+          "skillId": "SK0078",
+          "name": "数据仓库",
+          "raw": "数据仓库",
+          "type": "tool",
+          "level": "required",
+          "evidence": "1、负责公司数据仓库的建设与维护",
+          "spans": [
+            [
+              6,
+              22
+            ]
+          ],
+          "known": true,
+          "categoryL1": "bigdata",
+          "categoryL1Cn": "大数据与数仓",
+          "market": {
+            "pen": 0.035836,
+            "reqRatio": 0.787879,
+            "prem": 0.194444,
+            "salaryMedianWith": 21500.0,
+            "jobCnt": 693,
+            "topCooccur": [
+              {
+                "skillId": "SK0103",
+                "skillName": "ETL",
+                "lift": 16.9046
+              },
+              {
+                "skillId": "SK0034",
+                "skillName": "数据建模",
+                "lift": 14.3326
+              },
+              {
+                "skillId": "SK0090",
+                "skillName": "Hadoop",
+                "lift": 13.9989
+              }
+            ]
+          }
+        },
+        {
+          "skillId": "SK0054",
+          "name": "Hive",
+          "raw": "Hive",
+          "type": "tool",
+          "level": "required",
+          "evidence": "基于 Hive、Spark 完成离线数据开发",
+          "spans": [
+            [
+              23,
+              45
+            ]
+          ],
+          "known": true,
+          "categoryL1": "bigdata",
+          "categoryL1Cn": "大数据与数仓",
+          "market": {
+            "pen": 0.059882,
+            "reqRatio": 0.661485,
+            "prem": 0.2,
+            "salaryMedianWith": 21000.0,
+            "jobCnt": 1158,
+            "topCooccur": [
+              {
+                "skillId": "SK0254",
+                "skillName": "HDFS",
+                "lift": 12.8767
+              },
+              {
+                "skillId": "SK0103",
+                "skillName": "ETL",
+                "lift": 12.0043
+              },
+              {
+                "skillId": "SK0090",
+                "skillName": "Hadoop",
+                "lift": 11.968
+              }
+            ]
+          }
+        },
+        {
+          "skillId": "SK0058",
+          "name": "Spark",
+          "raw": "Spark",
+          "type": "tool",
+          "level": "required",
+          "evidence": "基于 Hive、Spark 完成离线数据开发",
+          "spans": [
+            [
+              23,
+              45
+            ]
+          ],
+          "known": true,
+          "categoryL1": "bigdata",
+          "categoryL1Cn": "大数据与数仓",
+          "market": {
+            "pen": 0.053004,
+            "reqRatio": 0.699512,
+            "prem": 0.285714,
+            "salaryMedianWith": 22500.0,
+            "jobCnt": 1025,
+            "topCooccur": [
+              {
+                "skillId": "SK0103",
+                "skillName": "ETL",
+                "lift": 11.7573
+              },
+              {
+                "skillId": "SK0034",
+                "skillName": "数据建模",
+                "lift": 11.6679
+              },
+              {
+                "skillId": "SK0090",
+                "skillName": "Hadoop",
+                "lift": 11.3198
+              }
+            ]
+          }
+        }
+      ],
+      "similarJobs": [
+        {
+          "jobId": "demo:009772",
+          "jobTitle": "数据开发工程师",
+          "companyName": "弈澈智能",
+          "city": "无锡",
+          "salaryText": "17-26K",
+          "jaccard": 0.8182
+        },
+        {
+          "jobId": "demo:014395",
+          "jobTitle": "实时数仓工程师（应届生）",
+          "companyName": "青迹网络科技",
+          "city": "南京",
+          "salaryText": "12-19K·15薪",
+          "jaccard": 0.8
+        },
+        {
+          "jobId": "demo:019534",
+          "jobTitle": "高级数仓开发工程师",
+          "companyName": "拾栖金融科技",
+          "city": "深圳",
+          "salaryText": "26-44K",
+          "jaccard": 0.8
+        }
+      ],
+      "quota": {
+        "used": 1,
+        "limit": 30
+      },
+      "elapsedMs": 73,
+      "degradedReason": "未配置大模型"
+    }
+  }
+}

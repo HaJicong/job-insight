@@ -1,0 +1,118 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/api/admin/skills/candidates",
+    "query": {
+      "source": "batch"
+    },
+    "body": null
+  },
+  "status": 200,
+  "note": "数组已截断为前 3 项；令牌以 <jwt> 代替",
+  "response": {
+    "code": 0,
+    "message": "ok",
+    "data": [
+      {
+        "source": "batch",
+        "key": "excel",
+        "name": "EXCEL",
+        "normKey": "excel",
+        "rawExamples": [
+          "EXCEL",
+          "excel",
+          "Excel"
+        ],
+        "freq": 813,
+        "mentionCnt": 813,
+        "sampleEvidence": "有Excel相关项目经验者优先考虑",
+        "sampleJobId": "demo:000087",
+        "topCategory": "other",
+        "suggestedSkillId": null,
+        "suggestedSkillName": null,
+        "suggestType": "new",
+        "suggestReason": "新技能：Excel（office）",
+        "suggestPayload": {
+          "model": "demo-model-A",
+          "prompt_version": "skill_classify.v1",
+          "jobs": 813,
+          "confidence": 0.96,
+          "reason": "办公表格软件",
+          "name": "Excel",
+          "type": "tool",
+          "l1": "office",
+          "emerging_group": "none",
+          "learn_cost": 1
+        },
+        "status": "pending",
+        "skillId": null
+      },
+      {
+        "source": "batch",
+        "key": "figma",
+        "name": "Figma",
+        "normKey": "figma",
+        "rawExamples": [
+          "Figma",
+          "figma"
+        ],
+        "freq": 174,
+        "mentionCnt": 174,
+        "sampleEvidence": "有figma相关项目经验者优先考虑",
+        "sampleJobId": "demo:001417",
+        "topCategory": "llm_aigc",
+        "suggestedSkillId": null,
+        "suggestedSkillName": null,
+        "suggestType": "new",
+        "suggestReason": "新技能：Figma（product_design）",
+        "suggestPayload": {
+          "model": "demo-model-A",
+          "prompt_version": "skill_classify.v1",
+          "jobs": 174,
+          "confidence": 0.95,
+          "reason": "界面设计协作工具",
+          "name": "Figma",
+          "type": "tool",
+          "l1": "product_design",
+          "emerging_group": "none",
+          "learn_cost": 2
+        },
+        "status": "pending",
+        "skillId": null
+      },
+      {
+        "source": "batch",
+        "key": "prometheus",
+        "name": "Prometheus",
+        "normKey": "prometheus",
+        "rawExamples": [
+          "Prometheus",
+          "prometheus"
+        ],
+        "freq": 156,
+        "mentionCnt": 156,
+        "sampleEvidence": "精通prometheus，具备扎实的编程基础",
+        "sampleJobId": "demo:003225",
+        "topCategory": "test_ops_security",
+        "suggestedSkillId": null,
+        "suggestedSkillName": null,
+        "suggestType": "new",
+        "suggestReason": "新技能：Prometheus（devops）",
+        "suggestPayload": {
+          "model": "demo-model-A",
+          "prompt_version": "skill_classify.v1",
+          "jobs": 156,
+          "confidence": 0.94,
+          "reason": "监控告警系统",
+          "name": "Prometheus",
+          "type": "tool",
+          "l1": "devops",
+          "emerging_group": "none",
+          "learn_cost": 2
+        },
+        "status": "pending",
+        "skillId": null
+      }
+    ]
+  }
+}

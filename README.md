@@ -1,8 +1,18 @@
-# 智岗罗盘 JobCompass · 数仓、调度与大模型（Spec-1、Spec-2）
+# 智岗罗盘 JobCompass · 数仓、调度、大模型与业务系统（Spec-1、Spec-2、Spec-3）
 
-Hive 五层数仓（ODS → DIM → DWD → DWS → ADS）+ Azkaban 三条 Flow + 回流云端 MariaDB；大模型批处理（岗位类别与技能抽取、证据定位、多模型投票、新技能候选建议）与多模型评测。完整说明见 `spec1.md`、`spec2.md`（与本目录一起交付）。
+Hive 五层数仓（ODS → DIM → DWD → DWS → ADS）+ Azkaban 三条 Flow + 回流云端 MariaDB；大模型批处理（岗位类别与技能抽取、证据定位、多模型投票、新技能候选建议）与多模型评测；Spring Boot 后端 + Vue 前端（求职服务五页、六维分析、数据大屏、问数助手、标签治理中心）+ Docker Compose 云端部署。完整说明见 `spec1.md`、`spec2.md`、`spec3.md`（与本目录一起交付）。
 
 > **与原版的关系**：本部分是在原「智岗洞察 Job Insight」之上的升级，原版目录（`cleaner/`、`backend/`、`frontend/`、`spark-analysis/`、`scripts/`、`docs/` 等）保持不动。数仓节点复用本仓库 `cleaner/` 的 `jobclean` 包，`data/sample/` 的 600 条样本用于本地验证；`spec*.md` 中所说的「旧仓库」即本仓库的原版部分。原版说明见文末「原版系统」。
+
+## 云端一键启动（Spec-3：自带虚拟演示数据，开箱即可演示）
+
+```bash
+bash deploy/up.sh        # 首次生成 deploy/.env（随机口令、600 权限）→ 构建并启动 MariaDB、后端、Nginx → 等健康
+bash deploy/down.sh      # 停止；加 --purge 连数据卷删除
+```
+
+- 浏览器打开 `http://<服务器地址>:8088/`：「游客体验」直接进入学生端；管理员 `admin` 的口令在 `deploy/.env` 的 `JI_ADMIN_PASSWORD`；数据大屏 `/screen` 免登录。
+- 数仓真实回流后演示数据被整体替换，页面「演示数据」角标自动消失；端口、大模型接入与回流对接见 `deploy/README.md` 与 `spec3.md` §9。
 
 ## 在虚拟机上的运行顺序（每步把 JI-REPORT 报告块贴回对话）
 
@@ -35,12 +45,15 @@ bash bin/collect_report.sh                              # 任何一步出错时
 | `dims/` | 种子 CSV（类别、学历、分档、城市、行业规则、技能词表与别名） |
 | `warehouse/` | `common/init.sql`、`ddl/`、`dml/`、`dq/` |
 | `pipeline/` | Python 包 `jiwh`：交换层读写、三个 Python 节点、回流与导入工具；`jiwh.llm` 大模型批处理、金标准与评测 |
-| `prompts/` | 提示词单一来源（批处理与 Spec-3 后端共用） |
+| `prompts/` | 提示词单一来源（批处理与后端共用） |
 | `domain_packs/it/` | 领域包：岗位类别定义、技能类型、few-shot |
 | `eval/` | 标注规范、问数评测集；金标准缺省放 `eval/gold/` |
-| `sql/mariadb/` | 源业务库、云端 `ji_ads` 镜像（生成）、校验表列契约、问数语义视图 |
+| `sql/mariadb/` | 源业务库、云端 `ji_ads` 镜像（生成）、`ji_app` 业务库、校验表列契约、问数语义视图 |
 | `datax/` | 入仓任务模板（回流任务由 `gen_export.py` 运行时生成） |
 | `azkaban/` | `jobinsight.project` 与三个 `.flow` |
+| `app/` | `contract.md` 前后端接口契约与响应样例；`backend/` Spring Boot；`frontend/` Vue 3 |
+| `deploy/` | Docker Compose、Nginx、MariaDB 初始化脚本与虚拟演示数据、`up.sh` / `down.sh` |
+| `dev/demodata/` | 虚拟演示数据生成器（固定种子） |
 
 ---
 

@@ -1,0 +1,129 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/api/jobs/match",
+    "query": null,
+    "body": {
+      "category": "data_bigdata",
+      "tier": "一线",
+      "theta": 0.6,
+      "page": 1,
+      "size": 5
+    }
+  },
+  "status": 200,
+  "note": "数组已截断为前 3 项；令牌以 <jwt> 代替",
+  "response": {
+    "code": 0,
+    "message": "ok",
+    "data": {
+      "items": [
+        {
+          "jobId": "demo:015760",
+          "jobTitle": "商业数据分析师",
+          "companyName": "朔隅云计算",
+          "city": "深圳",
+          "cityTier": "一线",
+          "jobCategory": "data_bigdata",
+          "categoryCn": "数据/大数据",
+          "educationLevel": "硕士",
+          "expBucket": "e2",
+          "salaryText": "18-36K",
+          "salaryMin": 18000,
+          "salaryMax": 36000,
+          "salaryAvg": 27000,
+          "isFreshFriendly": true,
+          "isAiRelated": false,
+          "postedDate": "2026-05-30",
+          "skillNames": [
+            "Python",
+            "MySQL",
+            "SQL"
+          ],
+          "matchScore": 1.0,
+          "have": [
+            "Python",
+            "MySQL",
+            "SQL"
+          ],
+          "missing": [],
+          "salaryPct": 0.6134,
+          "eduOk": false,
+          "expWarn": false,
+          "eligible": false
+        },
+        {
+          "jobId": "demo:018027",
+          "jobTitle": "数据分析师",
+          "companyName": "渡墨信息技术",
+          "city": "深圳",
+          "cityTier": "一线",
+          "jobCategory": "data_bigdata",
+          "categoryCn": "数据/大数据",
+          "educationLevel": "大专",
+          "expBucket": "e2",
+          "salaryText": "14-22K·13薪",
+          "salaryMin": 14000,
+          "salaryMax": 22000,
+          "salaryAvg": 18000,
+          "isFreshFriendly": false,
+          "isAiRelated": false,
+          "postedDate": "2026-04-19",
+          "skillNames": [
+            "Python",
+            "SQL",
+            "MySQL"
+          ],
+          "matchScore": 1.0,
+          "have": [
+            "Python",
+            "MySQL",
+            "SQL"
+          ],
+          "missing": [],
+          "salaryPct": 0.2315,
+          "eduOk": true,
+          "expWarn": false,
+          "eligible": true
+        },
+        {
+          "jobId": "demo:010378",
+          "jobTitle": "商业数据分析师（校招）",
+          "companyName": "衔澈网络科技",
+          "city": "北京",
+          "cityTier": "一线",
+          "jobCategory": "data_bigdata",
+          "categoryCn": "数据/大数据",
+          "educationLevel": "本科",
+          "expBucket": "e1",
+          "salaryText": "面议",
+          "salaryMin": null,
+          "salaryMax": null,
+          "salaryAvg": null,
+          "isFreshFriendly": true,
+          "isAiRelated": false,
+          "postedDate": "2026-05-21",
+          "skillNames": [
+            "Python",
+            "SQL",
+            "MySQL"
+          ],
+          "matchScore": 1.0,
+          "have": [
+            "Python",
+            "MySQL",
+            "SQL"
+          ],
+          "missing": [],
+          "salaryPct": null,
+          "eduOk": true,
+          "expWarn": false,
+          "eligible": true
+        }
+      ],
+      "total": 894,
+      "page": 1,
+      "size": 5
+    }
+  }
+}

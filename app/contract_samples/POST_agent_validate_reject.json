@@ -1,0 +1,19 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/api/agent/validate",
+    "body": {
+      "sql": "SELECT 1 FROM v_q_job LIMIT 1; DROP TABLE v_q_job"
+    }
+  },
+  "status": 200,
+  "response": {
+    "code": 0,
+    "message": "ok",
+    "data": {
+      "ok": false,
+      "reason": "只允许单条语句（不允许分号）",
+      "tables": []
+    }
+  }
+}

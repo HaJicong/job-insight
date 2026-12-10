@@ -1,0 +1,26 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/api/auth/login",
+    "query": null,
+    "body": {
+      "username": "admin",
+      "password": "<口令>"
+    }
+  },
+  "status": 200,
+  "note": "数组已截断为前 3 项；令牌以 <jwt> 代替",
+  "response": {
+    "code": 0,
+    "message": "ok",
+    "data": {
+      "token": "<jwt>",
+      "user": {
+        "id": 1,
+        "username": "admin",
+        "displayName": "管理员",
+        "role": "admin"
+      }
+    }
+  }
+}

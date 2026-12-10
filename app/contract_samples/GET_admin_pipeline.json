@@ -1,0 +1,53 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/api/admin/pipeline",
+    "query": {
+      "days": 7
+    },
+    "body": null
+  },
+  "status": 200,
+  "note": "数组已截断为前 3 项；令牌以 <jwt> 代替",
+  "response": {
+    "code": 0,
+    "message": "ok",
+    "data": {
+      "batches": [
+        {
+          "batchId": "demo-20261211",
+          "dt": "2026-12-11",
+          "exportMode": "demo",
+          "tables": 29,
+          "finishedAt": "2026-12-11T05:02:24"
+        }
+      ],
+      "runs": [
+        {
+          "dt": "2026-12-11",
+          "node": "report_and_refresh",
+          "event": "done",
+          "detail": "cache refresh 200",
+          "loggedAt": "2026-12-11T05:02:30",
+          "host": "demo"
+        },
+        {
+          "dt": "2026-12-11",
+          "node": "report_and_refresh",
+          "event": "start",
+          "detail": "report",
+          "loggedAt": "2026-12-11T05:02:25",
+          "host": "demo"
+        },
+        {
+          "dt": "2026-12-11",
+          "node": "export_mariadb",
+          "event": "done",
+          "detail": "export: batch demo-20261211",
+          "loggedAt": "2026-12-11T05:02:24",
+          "host": "demo"
+        }
+      ]
+    }
+  }
+}
