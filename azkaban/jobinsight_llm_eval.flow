@@ -1,0 +1,33 @@
+# 模型评测 Flow：金标准集上多系统评测（Spec-2 提供 jiwh.llm.eval，复用缓存）→ ads_llm_eval → 只回流该表。
+config:
+  dt: ${azkaban.flow.start.year}-${azkaban.flow.start.month}-${azkaban.flow.start.day}
+  ji_home: __JI_HOME__
+  retries: 2
+  retry.backoff: 60000
+
+nodes:
+  - name: check_env
+    type: command
+    config:
+      command: env JI_NODE=check_env JI_DT=${dt} bash ${ji_home}/bin/check_env.sh ${dt}
+  - name: eval_run
+    type: command
+    dependsOn: [check_env]
+    config:
+      command: env JI_NODE=eval_run JI_DT=${dt} bash ${ji_home}/bin/llm_stage.sh eval ${dt}
+      retries: 0
+  - name: ads_llm_eval
+    type: command
+    dependsOn: [eval_run]
+    config:
+      command: env JI_NODE=ads_llm_eval JI_DT=${dt} bash ${ji_home}/bin/run_hive.sh warehouse/dml/ads/ads_llm_eval.sql ${dt}
+  - name: export_mariadb
+    type: command
+    dependsOn: [ads_llm_eval]
+    config:
+      command: env JI_NODE=export_mariadb JI_DT=${dt} bash ${ji_home}/bin/export_mariadb.sh ${dt} ads_llm_eval
+  - name: report_and_refresh
+    type: command
+    dependsOn: [export_mariadb]
+    config:
+      command: env JI_NODE=report_and_refresh JI_DT=${dt} bash ${ji_home}/bin/report_and_refresh.sh ${dt}

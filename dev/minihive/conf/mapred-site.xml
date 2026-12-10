@@ -1,0 +1,5 @@
+<?xml version="1.0"?>
+<!-- mini-Hive 与虚拟机共用的建议值：Hive 单条 SQL 的算子计数可能超过 Hadoop 默认的 120 个计数器上限 -->
+<configuration>
+  <property><name>mapreduce.job.counters.max</name><value>2000</value></property>
+</configuration>

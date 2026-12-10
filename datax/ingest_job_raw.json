@@ -1,0 +1,152 @@
+{
+  "job": {
+    "setting": {
+      "speed": {
+        "channel": 1
+      },
+      "errorLimit": {
+        "record": 0,
+        "percentage": 0
+      }
+    },
+    "content": [
+      {
+        "reader": {
+          "name": "mysqlreader",
+          "parameter": {
+            "username": "${username}",
+            "password": "${password}",
+            "connection": [
+              {
+                "querySql": [
+                  "SELECT source, source_job_id, job_url, title, company_name, city, district, location_text, company_url, company_size, industry_name, salary_text, experience_text, education_text, responsibility_text, requirement_text, description_text, posted_at_raw, posted_at_date, tags, skill_tags, welfare_tags, is_active, crawled_at, content_hash, ingest_batch FROM job_raw"
+                ],
+                "jdbcUrl": [
+                  "${jdbcUrl}"
+                ]
+              }
+            ]
+          }
+        },
+        "writer": {
+          "name": "hdfswriter",
+          "parameter": {
+            "defaultFS": "${defaultFS}",
+            "fileType": "orc",
+            "path": "${wh}/ods/ods_job_raw/dt=${dt}",
+            "fileName": "job_raw",
+            "writeMode": "append",
+            "fieldDelimiter": "\t",
+            "encoding": "UTF-8",
+            "column": [
+              {
+                "name": "source",
+                "type": "string"
+              },
+              {
+                "name": "source_job_id",
+                "type": "string"
+              },
+              {
+                "name": "job_url",
+                "type": "string"
+              },
+              {
+                "name": "title",
+                "type": "string"
+              },
+              {
+                "name": "company_name",
+                "type": "string"
+              },
+              {
+                "name": "city",
+                "type": "string"
+              },
+              {
+                "name": "district",
+                "type": "string"
+              },
+              {
+                "name": "location_text",
+                "type": "string"
+              },
+              {
+                "name": "company_url",
+                "type": "string"
+              },
+              {
+                "name": "company_size",
+                "type": "string"
+              },
+              {
+                "name": "industry_name",
+                "type": "string"
+              },
+              {
+                "name": "salary_text",
+                "type": "string"
+              },
+              {
+                "name": "experience_text",
+                "type": "string"
+              },
+              {
+                "name": "education_text",
+                "type": "string"
+              },
+              {
+                "name": "responsibility_text",
+                "type": "string"
+              },
+              {
+                "name": "requirement_text",
+                "type": "string"
+              },
+              {
+                "name": "description_text",
+                "type": "string"
+              },
+              {
+                "name": "posted_at_raw",
+                "type": "string"
+              },
+              {
+                "name": "posted_at_date",
+                "type": "string"
+              },
+              {
+                "name": "tags",
+                "type": "string"
+              },
+              {
+                "name": "skill_tags",
+                "type": "string"
+              },
+              {
+                "name": "welfare_tags",
+                "type": "string"
+              },
+              {
+                "name": "is_active",
+                "type": "string"
+              },
+              {
+                "name": "crawled_at",
+                "type": "string"
+              },
+              {
+                "name": "content_hash",
+                "type": "string"
+              },
+              {
+                "name": "ingest_batch",
+                "type": "string"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}
