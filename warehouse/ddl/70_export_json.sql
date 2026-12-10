@@ -160,7 +160,8 @@ CREATE EXTERNAL TABLE IF NOT EXISTS jobinsight_stg.exp_srv_job_detail (
   seg_method STRING,
   has_text INT,
   content_hash STRING,
-  is_llm_sampled INT
+  is_llm_sampled INT,
+  category_source STRING
 )
 ROW FORMAT SERDE '${hivevar:json_serde}'
 STORED AS TEXTFILE
@@ -452,7 +453,8 @@ CREATE EXTERNAL TABLE IF NOT EXISTS jobinsight_stg.exp_skill_candidate (
   top_category STRING,
   suggested_skill_id STRING,
   suggest_type STRING,
-  suggest_reason STRING
+  suggest_reason STRING,
+  suggest_payload STRING
 )
 ROW FORMAT SERDE '${hivevar:json_serde}'
 STORED AS TEXTFILE
@@ -480,6 +482,7 @@ CREATE EXTERNAL TABLE IF NOT EXISTS jobinsight_stg.exp_ads_llm_eval (
   latency_p95 DOUBLE,
   cost_per_1k DOUBLE,
   composite_score DOUBLE,
+  category_acc DOUBLE,
   created_at STRING
 )
 ROW FORMAT SERDE '${hivevar:json_serde}'

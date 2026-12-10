@@ -23,7 +23,8 @@ CREATE EXTERNAL TABLE IF NOT EXISTS jobinsight_dwd.dwd_job_detail (
   is_tech_related INT, is_ai_related INT, is_llm_related INT, is_fresh_friendly INT, in_scope INT,
   posted_date STRING, posted_month STRING, window_id STRING, crawl_date STRING,
   responsibility_text STRING, requirement_text STRING, desc_cleaned STRING, seg_method STRING, has_text INT,
-  content_hash STRING, is_llm_sampled INT COMMENT '19.6 万全量模式下标记大模型抽样子集；2 万模式恒为 1'
+  content_hash STRING, is_llm_sampled INT COMMENT '是否进入大模型抽取（HV_llm_sample_permille 按 content_hash 抽样，缺省 1000‰ 即全部）',
+  category_source STRING COMMENT 'job_category 的来源：llm（大模型）/ rule（jobclean 规则）'
 ) COMMENT '岗位明细宽表'
 PARTITIONED BY (dt STRING) STORED AS ORC LOCATION '${hivevar:wh}/dwd/dwd_job_detail'
 TBLPROPERTIES ('orc.compress'='${hivevar:orc_codec}', 'ji.export'='srv_job_detail', 'ji.mysql.pk'='job_id',

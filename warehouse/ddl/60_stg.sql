@@ -100,7 +100,7 @@ CREATE EXTERNAL TABLE IF NOT EXISTS jobinsight_stg.stg_llm_input (
   responsibility_text STRING,
   requirement_text STRING,
   desc_cleaned STRING
-) COMMENT 'Hive → Python：大模型抽取输入（Spec-2 使用）'
+) COMMENT 'Hive → Python：大模型抽取输入（llm_input.sql 写出，llm_extract / llm_ground / 评测读取）'
 ROW FORMAT SERDE '${hivevar:json_serde}'
 STORED AS TEXTFILE
 LOCATION '${hivevar:wh}/stg/stg_llm_input';
@@ -140,8 +140,9 @@ CREATE EXTERNAL TABLE IF NOT EXISTS jobinsight_stg.stg_skill_suggest (
   norm_key STRING,
   suggested_skill_id STRING,
   suggest_type STRING,
-  suggest_reason STRING
-) COMMENT 'Python → Hive：T3/T2 候选建议（Spec-2 写入）'
+  suggest_reason STRING,
+  suggest_payload STRING
+) COMMENT 'Python → Hive：T2 候选建议（skill_suggest 写入；payload 为 JSON：新技能的规范名、类型、一级分类、新兴组、学习成本、置信度、模型）'
 ROW FORMAT SERDE '${hivevar:json_serde}'
 STORED AS TEXTFILE
 LOCATION '${hivevar:wh}/stg/stg_skill_suggest';
@@ -168,11 +169,40 @@ CREATE EXTERNAL TABLE IF NOT EXISTS jobinsight_stg.stg_llm_eval (
   latency_p95 DOUBLE,
   cost_per_1k DOUBLE,
   composite_score DOUBLE,
+  category_acc DOUBLE,
   created_at STRING
-) COMMENT 'Python → Hive：评测结果（Spec-2 写入）'
+) COMMENT 'Python → Hive：评测结果（jiwh.llm.eval 写入）'
 ROW FORMAT SERDE '${hivevar:json_serde}'
 STORED AS TEXTFILE
 LOCATION '${hivevar:wh}/stg/stg_llm_eval';
+
+CREATE EXTERNAL TABLE IF NOT EXISTS jobinsight_stg.stg_llm_category (
+  job_id STRING,
+  job_category STRING,
+  model STRING,
+  prompt_version STRING
+) COMMENT 'Python → Hive：大模型给出的岗位类别（llm_ground 写出；dwd_job_detail 优先采用，缺失时回退规则类别）'
+ROW FORMAT SERDE '${hivevar:json_serde}'
+STORED AS TEXTFILE
+LOCATION '${hivevar:wh}/stg/stg_llm_category';
+
+CREATE EXTERNAL TABLE IF NOT EXISTS jobinsight_stg.stg_skill_dict (
+  kind STRING COMMENT 'skill / alias / block',
+  rule_id STRING,
+  norm_key STRING,
+  pattern STRING,
+  skill_id STRING,
+  skill_name STRING,
+  skill_type STRING,
+  category_l1 STRING,
+  emerging_group STRING,
+  status STRING,
+  priority INT,
+  rule_type STRING
+) COMMENT 'Hive → Python：当批技能词典（dim_load 写出，含已审批的别名、黑名单与新技能），供投票、候选与评测归一'
+ROW FORMAT SERDE '${hivevar:json_serde}'
+STORED AS TEXTFILE
+LOCATION '${hivevar:wh}/stg/stg_skill_dict';
 
 -- 种子 CSV（dims/*.csv，表头与列顺序必须一致；OpenCSVSerde 全部按 STRING 读取，dim_load.sql 负责类型转换）
 CREATE EXTERNAL TABLE IF NOT EXISTS jobinsight_stg.seed_dim_category (
@@ -339,3 +369,14 @@ CREATE EXTERNAL TABLE IF NOT EXISTS jobinsight_stg.stg_pull_gov_skill (
 ROW FORMAT SERDE '${hivevar:json_serde}'
 STORED AS TEXTFILE
 LOCATION '${hivevar:wh}/stg/pull/gov_skill';
+
+CREATE EXTERNAL TABLE IF NOT EXISTS jobinsight_stg.seed_skill_l1 (
+  l1 STRING,
+  l1_cn STRING,
+  definition STRING
+)
+ROW FORMAT SERDE 'org.apache.hadoop.hive.serde2.OpenCSVSerde'
+WITH SERDEPROPERTIES ('separatorChar'=',', 'quoteChar'='"', 'escapeChar'='\\')
+STORED AS TEXTFILE
+LOCATION '${hivevar:wh}/stg/seed/skill_l1'
+TBLPROPERTIES ('skip.header.line.count'='1');

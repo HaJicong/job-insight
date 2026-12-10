@@ -32,12 +32,13 @@ STORED AS ORC
 LOCATION '${hivevar:wh}/ods/ods_job_raw'
 TBLPROPERTIES ('orc.compress'='${hivevar:orc_codec}');
 
--- 大模型原始输出：不可变事实，Spec-2 的抽取节点按 dt/model 写 JSON Lines
+-- 大模型原始输出：不可变事实，llm_extract 按 dt/model 写 JSON Lines，随后 MSCK REPAIR 登记分区（ods_llm_partition.sql）
 CREATE EXTERNAL TABLE IF NOT EXISTS jobinsight_ods.ods_llm_extract_raw (
   input_key       STRING COMMENT 'sha256(model + prompt_version + 规范化输入)，即缓存键',
   content_hash    STRING,
   job_id          STRING COMMENT '代表岗位（同文本多岗位只抽一次）',
   prompt_version  STRING,
+  model_id        STRING COMMENT '供应商模型 ID（分区 model 是 conf/llm_providers.yaml 里的系统名）',
   run_id          STRING,
   raw_output      STRING,
   parse_status    STRING COMMENT 'ok / repaired / invalid / error',

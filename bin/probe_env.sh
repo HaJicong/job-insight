@@ -32,7 +32,7 @@ for serde in org.apache.hive.hcatalog.data.JsonSerDe org.apache.hadoop.hive.serd
 done
 row python_system "$(python3 --version 2>&1)"
 try venv_python "'$JI_VENV/bin/python' -c 'import sys, ssl; print(sys.version.split()[0], ssl.OPENSSL_VERSION)'"
-try venv_modules "'$JI_VENV/bin/python' -c 'import jiwh, jobclean, networkx, pymysql, yaml; print(\"jiwh jobclean networkx pymysql yaml\")'"
+try venv_modules "'$JI_VENV/bin/python' -c 'import jiwh, jobclean, networkx, pymysql, yaml, httpx, openpyxl, jiwh.llm.extract; print(\"jiwh jobclean networkx pymysql yaml httpx openpyxl jiwh.llm\")'"
 try datax "ls '$DATAX_HOME/bin/datax.py' && ls '$DATAX_HOME/plugin/reader' '$DATAX_HOME/plugin/writer' | grep -E 'mysqlreader|hdfsreader|hdfswriter|mysqlwriter' | tr '\n' ' '"
 try datax_python "'$DATAX_PYTHON' --version 2>&1"
 try mysql_client "mysql --version"

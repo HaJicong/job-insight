@@ -295,3 +295,4 @@ SK0293,vLLM,method,llm,大模型应用,,llm_app,3,it,active,manual,0,v1
 SK0294,AI辅助编程,method,llm,大模型应用,,ai_tool,1,it,active,manual,0,v1
 SK0295,AIGC工具,method,llm,大模型应用,,ai_tool,1,it,active,manual,0,v1
 SK0296,对话式AI工具,method,llm,大模型应用,,ai_tool,1,it,active,manual,0,v1
+SK0297,AI工具使用,tool,llm,大模型应用,,ai_tool,1,it,active,manual,0,v2

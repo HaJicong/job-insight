@@ -3,7 +3,7 @@
 source "$(dirname "$0")/env.sh"
 JI_DT="$(ji_dt "${1:-}")"
 seeds=(dim_category dim_education dim_bucket dim_city dim_city_alias industry_rules
-       skill_seed skill_alias_seed skill_relation_seed skill_blocklist_seed)
+       skill_seed skill_alias_seed skill_relation_seed skill_blocklist_seed skill_l1)
 for s in "${seeds[@]}"; do
   src="$JI_HOME/dims/$s.csv"
   [[ -s "$src" ]] || { echo "缺少种子文件 $src" >&2; exit 2; }

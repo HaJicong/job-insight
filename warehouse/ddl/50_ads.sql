@@ -114,17 +114,18 @@ TBLPROPERTIES ('orc.compress'='${hivevar:orc_codec}', 'ji.export'='ads_job_skill
 CREATE EXTERNAL TABLE IF NOT EXISTS jobinsight_ads.ads_new_skill_candidate (
   norm_key STRING, raw_examples STRING COMMENT 'json 数组，最多 5 种原始写法', freq BIGINT COMMENT '涉及岗位数',
   mention_cnt BIGINT, sample_evidence STRING, sample_job_id STRING, top_category STRING,
-  suggested_skill_id STRING, suggest_type STRING COMMENT 'alias / new / block（Spec-2 T3/T2 建议）', suggest_reason STRING
+  suggested_skill_id STRING, suggest_type STRING COMMENT 'alias / new / block（T2 建议）', suggest_reason STRING,
+  suggest_payload STRING COMMENT 'JSON：新技能的规范名、类型、一级分类、新兴组、学习成本、置信度、模型'
 ) PARTITIONED BY (dt STRING) STORED AS ORC LOCATION '${hivevar:wh}/ads/ads_new_skill_candidate'
 TBLPROPERTIES ('orc.compress'='${hivevar:orc_codec}', 'ji.export'='skill_candidate', 'ji.mysql.pk'='norm_key',
-  'ji.mysql.text'='raw_examples,sample_evidence,suggest_reason');
+  'ji.mysql.text'='raw_examples,sample_evidence,suggest_reason,suggest_payload');
 
 CREATE EXTERNAL TABLE IF NOT EXISTS jobinsight_ads.ads_llm_eval (
-  run_id STRING, system STRING COMMENT 'R0/M1-M4/H1/H2/A1/A2', model STRING, prompt_version STRING, split STRING,
+  run_id STRING, system STRING COMMENT 'R0 / 各供应商系统名 / H2 投票 / A1 零样本消融', model STRING, prompt_version STRING, split STRING,
   n_jobs BIGINT, precision_micro DOUBLE, recall_micro DOUBLE, f1 DOUBLE, f1_ci_low DOUBLE, f1_ci_high DOUBLE,
   macro_f1 DOUBLE, coverage DOUBLE, halluc_rate DOUBLE, json_valid DOUBLE, level_acc DOUBLE, self_consistency DOUBLE,
-  latency_p50 DOUBLE, latency_p95 DOUBLE, cost_per_1k DOUBLE, composite_score DOUBLE, created_at STRING
-) COMMENT '由 jobinsight_llm_eval Flow 写入（Spec-2 评测脚本输出 stg_llm_eval）' PARTITIONED BY (dt STRING) STORED AS ORC
+  latency_p50 DOUBLE, latency_p95 DOUBLE, cost_per_1k DOUBLE, composite_score DOUBLE, category_acc DOUBLE, created_at STRING
+) COMMENT '由 jobinsight_llm_eval Flow 写入（jiwh.llm.eval 输出 stg_llm_eval）' PARTITIONED BY (dt STRING) STORED AS ORC
 LOCATION '${hivevar:wh}/ads/ads_llm_eval'
 TBLPROPERTIES ('orc.compress'='${hivevar:orc_codec}', 'ji.export'='ads_llm_eval', 'ji.mysql.pk'='run_id,system,split');
 

@@ -5,6 +5,8 @@
 > 读者：你本人（1 人独立完成）。本文件说明仓库里每个文件做什么、口径怎么算、在虚拟机上按什么顺序运行、跑完贴回什么。**表名、列名、节点名一律以仓库文件为准**；本文与文件不一致时，以文件为准并回头修正本文。
 >
 > 约定：不写软件安装与环境搭建步骤；凡是没有实际跑通过的环节都标「未验证」。
+>
+> **Spec-2 落地后的变更**（2026-12-10，本文相应段落已同步）：大模型节点挪到 `dwd_job_detail` 之前，新增 `llm_input` 节点，主 Flow 共 22 个节点；岗位类别改为大模型优先、规则兜底；新增 `stg_llm_category`、`stg_skill_dict`、`seed_skill_l1` 三张表，另有几张表加列。完整清单见 `spec2.md` §3、§9。
 
 ---
 
@@ -238,7 +240,7 @@ flowchart LR
 | 表 | 粒度 | 分区 | 主要列 | 来源节点 | 回流 |
 |---|---|---|---|---|---|
 | `ods_job_raw` | 一行一次抓取 | `dt` | RAW 25 字段原样（`source … content_hash`）+ `ingest_batch` | `ingest_ods`（DataX） | — |
-| `ods_llm_extract_raw`（JSON） | 一行一次模型调用 | `dt, model` | `input_key`（缓存键）、`content_hash`、`job_id`、`prompt_version`、`run_id`、`raw_output`、`parse_status`、`tokens_in/out`、`latency_ms`、`cached` | Spec-2 抽取节点 | — |
+| `ods_llm_extract_raw`（JSON） | 一行一次模型调用 | `dt, model` | `input_key`（缓存键）、`content_hash`、`job_id`、`prompt_version`、`model_id`、`run_id`、`raw_output`、`parse_status`、`tokens_in/out`、`latency_ms`、`cached` | Spec-2 抽取节点 | — |
 | `ods_review_record` | 一行一次人工判定 | `dt` | `review_id, round_id, job_id, skill_id, verdict（confirmed/rejected/corrected/added）, corrected_skill_id, level, evidence, reviewer, reviewed_at` | `pull_review` | — |
 | `ods_gov_alias` | 一行一次别名/黑名单审批 | `dt` | `change_id, norm_key, skill_id, action（alias/block）, reason, approved_by, approved_at` | `pull_review` | — |
 | `ods_gov_skill` | 一行一次新技能审批 | `dt` | `skill_id, skill_name, skill_type, category_l1, category_l2, emerging_group, learn_cost, approved_by, approved_at` | `pull_review` | — |
@@ -264,7 +266,7 @@ flowchart LR
 | 表 | 粒度 | 主要列 | 来源节点 | 回流 |
 |---|---|---|---|---|
 | `dwd_job_base` | 一行一岗位（去重后） | 解析后的规模档、城市/省/国家、`is_overseas`、薪资 min/max/avg、经验 min/max、学历、发布日期与月份、`dup_cnt` | `dwd_job_base` | — |
-| `dwd_job_detail` | 一行一岗位 | `dwd_job_base` 全部 + 规范标题、`job_category`、行业大类、区域、城市档、`has_salary`、三种分档、`edu_rank`、四个标志位、`in_scope`、`window_id`、脱敏后的职责/要求/描述正文、`has_text`、`is_llm_sampled` | `dwd_job_detail` | `srv_job_detail`（主键 `job_id`） |
+| `dwd_job_detail` | 一行一岗位 | `dwd_job_base` 全部 + 规范标题、`job_category`（大模型优先、规则兜底，来源记在 `category_source`）、行业大类、区域、城市档、`has_salary`、三种分档、`edu_rank`、四个标志位、`in_scope`、`window_id`、脱敏后的职责/要求/描述正文、`has_text`、`is_llm_sampled`、`category_source` | `dwd_job_detail` | `srv_job_detail`（主键 `job_id`） |
 | `dwd_job_skill` | 一行一岗位一技能 | `skill_id, skill_name, skill_raw, norm_key, skill_type, category_l1, emerging_group, level, evidence, grounded, extract_method（llm/rule/both/manual）, model, prompt_version, extract_run_id, alias_rule_id, review_status, is_effective` | `dwd_job_skill` | `srv_job_skill`（主键 `job_id, skill_id`） |
 
 ### 3.6 DWS 层（5 张）
@@ -311,10 +313,10 @@ DWS 不回流；分位数不能由汇总再聚合，所有中位数与四分位�
 | `stg_month_count` | Hive → Python | `dwd_job_base.sql` → `build_window` |
 | `stg_window` | Python → Hive | `build_window` → `dwd_job_detail.sql`（载入 `dim_window`） |
 | `stg_skill_mention` | Python → Hive | `text_enrich`（`rule.jsonl`）与 Spec-2 解析节点（各写自己的文件）→ `dwd_job_skill.sql` |
-| `stg_llm_input` | Hive → Python | `dwd_job_detail.sql` → Spec-2 抽取节点 |
+| `stg_llm_input` | Hive → Python | `llm_input.sql` → Spec-2 抽取节点 |
 | `stg_cooccur` | Hive → Python | `ads_skill.sql` → `skill_community` |
 | `stg_community` | Python → Hive | `skill_community` → `ads_community.sql` |
-| `stg_skill_suggest` | Python → Hive | Spec-2 T3/T2 建议 → `dwd_job_skill.sql`（候选表） |
+| `stg_skill_suggest` | Python → Hive | Spec-2 T2 建议 → `dwd_job_skill.sql`（候选表） |
 | `stg_llm_eval` | Python → Hive | Spec-2 评测脚本 → `ads_llm_eval.sql` |
 | `stg_pull_review_record`、`stg_pull_gov_alias`、`stg_pull_gov_skill` | 云端 → Hive | `pull_review` → `ods_pull_review.sql` |
 | `seed_*`（10 张，OpenCSVSerde，跳过表头） | 文件 → Hive | `dim_load.sh` 上传 → `dim_load.sql` |
@@ -418,10 +420,11 @@ job_id = source:source_job_id                      源站 ID 齐全时
 | `dwd_job_base` | `run_hive.sh warehouse/dml/dwd/dwd_job_base.sql` | `ods_job_raw`、`dim_city_alias` | `dwd_job_base`、`stg_enrich_in`、`stg_month_count` | 去重 + 标准化（§4.2–4.3） |
 | `dwd_text_enrich` | `run_py.sh jiwh.nodes.text_enrich --dt <dt>` | `stg_enrich_in` | `stg_enrich_out`、`stg_skill_mention/rule.jsonl` | jobclean 增强、脱敏、R0 提及 |
 | `build_window` | `run_py.sh jiwh.nodes.build_window` | `stg_month_count` | `stg_window` | 参数默认取 `HV_window_start`、`HV_min_window_n` |
-| `dwd_job_detail` | `run_hive.sh warehouse/dml/dwd/dwd_job_detail.sql` | `dwd_job_base`、`stg_enrich_out`、`stg_window`、DIM | `dim_window`、`dwd_job_detail`、`stg_llm_input` | 宽表联接、分档、行业映射 |
+| `llm_input` | `run_hive.sh warehouse/dml/dwd/llm_input.sql` | `dwd_job_base`、`stg_enrich_out` | `stg_llm_input` | 有正文、境内、在抽样范围内的岗位（Spec-2） |
 | `llm_extract` | `bin/llm_stage.sh extract <dt>` | `stg_llm_input` | `ods_llm_extract_raw`（dt, model） | Spec-2 `jiwh.llm.extract`：调用大模型（限流、按输入哈希缓存）；`retries: 0` |
-| `llm_ground` | `bin/llm_stage.sh ground <dt>` | `ods_llm_extract_raw` | `stg_skill_mention/llm_<model>.jsonl` | Spec-2 `jiwh.llm.ground`：解析与证据定位；`retries: 0` |
+| `llm_ground` | `bin/llm_stage.sh ground <dt>` | `ods_llm_extract_raw`、`stg_skill_dict` | `stg_skill_mention/llm.jsonl`、`stg_llm_category` | Spec-2 `jiwh.llm.ground`：解析、证据定位、多模型投票；`retries: 0` |
 | `skill_suggest` | `bin/llm_stage.sh suggest <dt>` | 上一步的提及 | `stg_skill_suggest` | Spec-2 `jiwh.llm.suggest`：新技能候选建议；`retries: 0` |
+| `dwd_job_detail` | `run_hive.sh warehouse/dml/dwd/dwd_job_detail.sql` | `dwd_job_base`、`stg_enrich_out`、`stg_window`、`stg_llm_category`、DIM | `dim_window`、`dwd_job_detail` | 宽表联接、分档、行业映射；岗位类别取大模型结果，没有则取规则 |
 | `dwd_job_skill` | `run_hive.sh warehouse/dml/dwd/dwd_job_skill.sql` | `stg_skill_mention`、别名/黑名单/技能 DIM、`ods_review_record`、`stg_skill_suggest` | `dwd_job_skill`、`ads_new_skill_candidate` | §4.5；规则变更只需从本节点重跑，零 API 成本 |
 | `dws_build` | `run_hive.sh warehouse/dml/dws/dws_build.sql` | `dwd_job_detail`、`dwd_job_skill` | 5 张 DWS | §4.6 |
 | `ads_market` | `run_hive.sh warehouse/dml/ads/ads_market.sql` | DWD、DWS、DIM | KPI、类别、薪资 3 张、城市、行业 | 维度①②④⑤ |
@@ -502,12 +505,14 @@ flowchart TB
   d0 --> w1["dwd_job_base<br/>去重 + 标准化"]
   w1 --> w2["dwd_text_enrich<br/>Python jobclean + R0"]
   w1 --> w3["build_window<br/>Python 自适应时间窗"]
-  w2 --> w4["dwd_job_detail<br/>宽表联接"]
-  w3 --> w4
-  w4 --> l1["llm_extract<br/>Spec-2；LLM_ENABLED=0 时跳过"]
-  l1 --> l2["llm_ground<br/>解析 + 证据定位"]
+  w2 --> l0["llm_input<br/>大模型输入"]
+  l0 --> l1["llm_extract<br/>Spec-2；LLM_ENABLED=0 时跳过"]
+  l1 --> l2["llm_ground<br/>解析 证据定位 投票"]
   l2 --> l3["skill_suggest<br/>新技能候选"]
-  l3 --> k1["dwd_job_skill<br/>归一 + 校验回写"]
+  l2 --> w4["dwd_job_detail<br/>宽表联接（大模型类别优先）"]
+  w3 --> w4
+  w4 --> k1["dwd_job_skill<br/>归一 + 校验回写"]
+  l3 --> k1
   k1 --> s1["dws_build"]
   s1 --> a1["ads_market<br/>维度 1 2 4 5"]
   s1 --> a2["ads_skill<br/>维度 3 + S1"]
@@ -648,7 +653,7 @@ Agent 连不上虚拟机，所以每一步都是：**你运行脚本 → 把 JI-
 | D2 | 在云端执行 `sql/mariadb/ji_ads_mirror.sql` 并按文件头注释授权 | 建表结果 | 镜像表、影子表、同步批次表、运行日志表 |
 | D2–D3 | `bin/run_py.sh jiwh.tools.flow_local azkaban/jobinsight_main.flow`（`LLM_ENABLED=0`；云端还没准备好时先设 `EXPORT_MODE=json`，导出包留在本机） | `check_env`、`ingest_ods`、`dq_check`、`collect_report` 报告块 | 34 项断言；block 未通过时按下表排查 |
 | D3 | 一致率未达标时 `bash bin/dq_diff.sh <salary\|exp\|edu\|city> [dt]` | `dq_diff` 报告块（20 条样例） | 不一致样例，Agent 修正 SQL 后你用 `flow_local --from dwd_job_base` 续跑 |
-| D6 | Spec-2 落地后 `LLM_ENABLED=1`，`flow_local … --from llm_extract` 续跑 | `dq_check` 报告块 | 技能覆盖率 ≥ 0.90 后把 `HV_skill_cov_severity` 改 `block` |
+| D4–D6 | 接入大模型：按 `spec2.md` §10 执行 | 见该节 | 技能覆盖率 ≥ 0.90 后把 `HV_skill_cov_severity` 改 `block` |
 | D8 | `EXPORT_MODE=datax` 后 `bash bin/tunnel_up.sh`、`bash bin/export_mariadb.sh` | `export_mariadb` 相关报告块 | 回流表行数一致、`ads_sync_batch` 有记录 |
 | D8 | `bash bin/pack_azkaban.sh` → 上传 `run/jobinsight_azkaban.zip` → 执行 `jobinsight_main` | `pack_azkaban` 报告块（包内文件清单）+ Azkaban 执行结果 + `collect_report` 报告块 | 一键全绿；保存 DAG 截图 |
 | D13 | 在 S7 改一条别名后执行 `jobinsight_review_feedback`（`dt` 缺省 `latest`） | `collect_report` 报告块 | 回流后图表数字变化 |
@@ -683,7 +688,7 @@ Agent 连不上虚拟机，所以每一步都是：**你运行脚本 → 把 JI-
 | 旧规则分类器把「数字IC设计工程师」等归入 `product_ops_design`（关键词「设计」） | 类别分布与类别内技能失真（夹具中 PLC 主要出现在该类） | Spec-2 用大模型分类修正；在此之前文档注明 |
 | R0 规则覆盖率低（约 0.36–0.45） | 技能类指标样本少 | Spec-2 大模型抽取；`skill_coverage` 先 warn |
 | 城市档 `city_tier.csv` 由 Agent 整理 | 城市档口径 | D2 请你核对 19 个城市 |
-| `is_llm_sampled` 在 2 万模式下恒为 1 | 无 | 19.6 万全量模式改为关联 Spec-2 的抽样名单（SQL 中已用 `ACT:` 注释标出） |
+| `is_llm_sampled` 的抽样比例 | 无 | Spec-2 已改为宏 `ji_llm_sampled`，由 `HV_llm_sample_permille` 控制（缺省 1000‰，即全部） |
 | 发布时间多为刷新时间、各月份样本量悬殊 | 趋势易误读 | 渗透率 + 自适应时间窗 + Wilson 区间 + 横截面为主 |
 
 ---

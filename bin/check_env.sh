@@ -18,6 +18,7 @@ if [[ "${EXPORT_MODE:-datax}" == datax ]]; then
 fi
 if [[ "${LLM_ENABLED:-0}" == 1 ]]; then
   check "大模型密钥文件存在且权限 600" "[ \$(stat -c %a '$LLM_ENV_FILE') = 600 ]"
+  check "大模型模块与供应商配置" "'$JI_VENV/bin/python' -c 'import httpx, jiwh.llm.extract; from jiwh.llm.config import load_settings; s = load_settings(); [s.provider(n) for n in s.extract_systems]'"
 fi
 ji_report_end check_env
 (( fail == 0 )) || { ji_log fail "check_env"; exit 1; }

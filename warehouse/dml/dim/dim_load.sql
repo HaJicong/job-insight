@@ -76,7 +76,7 @@ FROM (
     SELECT * FROM (SELECT o.*, row_number() OVER (PARTITION BY skill_id ORDER BY approved_at DESC, dt DESC) AS rn
                    FROM jobinsight_ods.ods_gov_skill o WHERE dt <= '${hivevar:dt}') x WHERE rn = 1) g
     ON g.skill_id = s.skill_id) u
-LEFT JOIN (SELECT DISTINCT category_l1, category_l1_cn FROM jobinsight_stg.seed_skill_seed) cn ON cn.category_l1 = u.category_l1
+LEFT JOIN (SELECT l1 AS category_l1, l1_cn AS category_l1_cn FROM jobinsight_stg.seed_skill_l1) cn ON cn.category_l1 = u.category_l1
 LEFT JOIN (
   SELECT DISTINCT e.skill_id FROM jobinsight_stg.seed_skill_alias_seed e
   JOIN tmp_gov_alias g ON g.norm_key = e.norm_key
@@ -85,3 +85,21 @@ LEFT JOIN (
 INSERT OVERWRITE TABLE jobinsight_dim.dim_skill_relation PARTITION (dt = '${hivevar:dt}')
 SELECT skill_a, skill_b, relation, CAST(confidence AS DOUBLE), source, CAST(reviewed AS INT)
 FROM jobinsight_stg.seed_skill_relation_seed;
+
+-- 交换：当批技能词典 → Python（大模型投票、候选建议与评测用同一套归一规则，见 jiwh/llm/skilldict.py）
+-- 外层 SELECT + DISTRIBUTE BY 让最终写出走一次 reduce：直接 INSERT … UNION ALL 会写成 HIVE_UNION_SUBDIR_* 子目录，
+-- Python 侧（jiwh.whio.read_jsonl）只读表目录下的文件，读不到词典就会退回种子 CSV。
+INSERT OVERWRITE TABLE jobinsight_stg.stg_skill_dict
+SELECT * FROM (
+SELECT 'skill', CAST(NULL AS STRING), CAST(NULL AS STRING), CAST(NULL AS STRING), skill_id, skill_name, skill_type,
+       category_l1, emerging_group, status, CAST(NULL AS INT), CAST(NULL AS STRING)
+FROM jobinsight_dim.dim_skill WHERE dt = '${hivevar:dt}'
+UNION ALL
+SELECT 'alias', rule_id, norm_key, pattern, skill_id, CAST(NULL AS STRING), CAST(NULL AS STRING), CAST(NULL AS STRING),
+       CAST(NULL AS STRING), CAST(NULL AS STRING), priority, rule_type
+FROM jobinsight_dim.dim_skill_alias WHERE dt = '${hivevar:dt}'
+UNION ALL
+SELECT 'block', CAST(NULL AS STRING), norm_key, CAST(NULL AS STRING), CAST(NULL AS STRING), CAST(NULL AS STRING),
+       CAST(NULL AS STRING), CAST(NULL AS STRING), CAST(NULL AS STRING), CAST(NULL AS STRING), CAST(NULL AS INT), reason
+FROM jobinsight_dim.dim_skill_blocklist WHERE dt = '${hivevar:dt}'
+) u DISTRIBUTE BY 1;

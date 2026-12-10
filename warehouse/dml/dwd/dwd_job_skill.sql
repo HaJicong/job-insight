@@ -78,13 +78,16 @@ FROM (
 JOIN (SELECT * FROM jobinsight_dim.dim_skill WHERE dt = '${hivevar:dt}') s ON s.skill_id = u.skill_id
 WHERE u.rn = 1;
 
--- 4) 新技能候选：本批未命中别名且未拉黑的写法（只看大模型提及；规则 R0 只会命中词典内的词）
+-- 4) 新技能候选：本批未命中别名且未拉黑的写法（只看大模型提及；规则 R0 只会命中词典内的词）；建议来自 skill_suggest
+-- 候选为空是正常情况（LLM_ENABLED=0，或候选全部审批后回流 Flow 重算），而 Hive 3.1 的 INSERT OVERWRITE 结果为空时
+-- 不清旧分区（mini-Hive 实测），会留下上一次的候选：先删本批分区目录，空结果时 Hive 会重建空目录。
+dfs -rm -r -f ${hivevar:wh}/ads/ads_new_skill_candidate/dt=${hivevar:dt};
 INSERT OVERWRITE TABLE jobinsight_ads.ads_new_skill_candidate PARTITION (dt = '${hivevar:dt}')
 SELECT c.norm_key,
        concat('[', concat_ws(',', collect_set(ji_jstr(c.skill_raw))), ']'),
        count(DISTINCT c.job_id), count(1),
        max(IF(c.pick = 1, c.evidence, NULL)), max(IF(c.pick = 1, c.job_id, NULL)), max(IF(c.pick = 1, c.job_category, NULL)),
-       max(sg.suggested_skill_id), max(sg.suggest_type), max(sg.suggest_reason)
+       max(sg.suggested_skill_id), max(sg.suggest_type), max(sg.suggest_reason), max(sg.suggest_payload)
 FROM (
   SELECT m.norm_key, m.skill_raw, m.job_id, m.evidence, d.job_category,
          row_number() OVER (PARTITION BY m.norm_key ORDER BY m.grounded DESC, length(m.evidence) DESC, m.job_id) AS pick

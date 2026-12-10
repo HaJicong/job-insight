@@ -196,7 +196,8 @@ CREATE TABLE IF NOT EXISTS `srv_job_detail` (
   `seg_method` VARCHAR(255) NULL,
   `has_text` INT NULL,
   `content_hash` VARCHAR(255) NULL,
-  `is_llm_sampled` INT NULL COMMENT '19.6 万全量模式下标记大模型抽样子集；2 万模式恒为 1',
+  `is_llm_sampled` INT NULL COMMENT '是否进入大模型抽取（HV_llm_sample_permille 按 content_hash 抽样，缺省 1000‰ 即全部）',
+  `category_source` VARCHAR(255) NULL COMMENT 'job_category 的来源：llm（大模型）/ rule（jobclean 规则）',
   PRIMARY KEY (`job_id`),
   KEY `idx_job_category_city` (`job_category`, `city`),
   KEY `idx_city_tier` (`city_tier`),
@@ -492,8 +493,9 @@ CREATE TABLE IF NOT EXISTS `skill_candidate` (
   `sample_job_id` VARCHAR(255) NULL,
   `top_category` VARCHAR(255) NULL,
   `suggested_skill_id` VARCHAR(255) NULL,
-  `suggest_type` VARCHAR(255) NULL COMMENT 'alias / new / block（Spec-2 T3/T2 建议）',
+  `suggest_type` VARCHAR(255) NULL COMMENT 'alias / new / block（T2 建议）',
   `suggest_reason` TEXT NULL,
+  `suggest_payload` TEXT NULL COMMENT 'JSON：新技能的规范名、类型、一级分类、新兴组、学习成本、置信度、模型',
   PRIMARY KEY (`norm_key`)
 ) ENGINE=InnoDB;
 CREATE TABLE IF NOT EXISTS `skill_candidate__stg` LIKE `skill_candidate`;
@@ -501,7 +503,7 @@ CREATE TABLE IF NOT EXISTS `skill_candidate__stg` LIKE `skill_candidate`;
 -- 来源 jobinsight_ads.ads_llm_eval
 CREATE TABLE IF NOT EXISTS `ads_llm_eval` (
   `run_id` VARCHAR(191) NOT NULL,
-  `system` VARCHAR(191) NOT NULL COMMENT 'R0/M1-M4/H1/H2/A1/A2',
+  `system` VARCHAR(191) NOT NULL COMMENT 'R0 / 各供应商系统名 / H2 投票 / A1 零样本消融',
   `model` VARCHAR(255) NULL,
   `prompt_version` VARCHAR(255) NULL,
   `split` VARCHAR(191) NOT NULL,
@@ -521,6 +523,7 @@ CREATE TABLE IF NOT EXISTS `ads_llm_eval` (
   `latency_p95` DOUBLE NULL,
   `cost_per_1k` DOUBLE NULL,
   `composite_score` DOUBLE NULL,
+  `category_acc` DOUBLE NULL,
   `created_at` VARCHAR(255) NULL,
   PRIMARY KEY (`run_id`, `system`, `split`)
 ) ENGINE=InnoDB;

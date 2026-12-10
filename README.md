@@ -1,6 +1,6 @@
-# 智岗罗盘 JobCompass · 数仓与调度（Spec-1）
+# 智岗罗盘 JobCompass · 数仓、调度与大模型（Spec-1、Spec-2）
 
-Hive 五层数仓（ODS → DIM → DWD → DWS → ADS）+ Azkaban 三条 Flow + 回流云端 MariaDB。完整说明见 `spec1.md`（与本目录一起交付）。
+Hive 五层数仓（ODS → DIM → DWD → DWS → ADS）+ Azkaban 三条 Flow + 回流云端 MariaDB；大模型批处理（岗位类别与技能抽取、证据定位、多模型投票、新技能候选建议）与多模型评测。完整说明见 `spec1.md`、`spec2.md`（与本目录一起交付）。
 
 > **与原版的关系**：本部分是在原「智岗洞察 Job Insight」之上的升级，原版目录（`cleaner/`、`backend/`、`frontend/`、`spark-analysis/`、`scripts/`、`docs/` 等）保持不动。数仓节点复用本仓库 `cleaner/` 的 `jobclean` 包，`data/sample/` 的 600 条样本用于本地验证；`spec*.md` 中所说的「旧仓库」即本仓库的原版部分。原版说明见文末「原版系统」。
 
@@ -12,25 +12,33 @@ bash bin/probe_env.sh                                   # D1：只读探测
 bash bin/load_source.sh                                 # D2：SQLite → job_raw_db（全量刷新）
 bash bin/init_warehouse.sh                              # D2：建库建表（可重复执行）
 bin/run_py.sh jiwh.tools.flow_local azkaban/jobinsight_main.flow             # D2–D3：不经 Azkaban 跑主 Flow
+bash bin/upgrade_spec2.sh                               # D4：只在已按 Spec-1 建过表时执行一次
+bash bin/llm_stage.sh probe                             # D4：逐家核对大模型 Key、模型名与 JSON 模式
+bash bin/llm_stage.sh gold sample --dt <dt>            # D4：金标准抽样；之后 gold workbook → 人工标注 → gold import
+bin/run_py.sh jiwh.tools.flow_local azkaban/jobinsight_llm_eval.flow         # D5：多模型评测
 bash bin/pack_azkaban.sh                                # D8：生成 run/jobinsight_azkaban.zip 上传 Azkaban
 bash bin/collect_report.sh                              # 任何一步出错时
 ```
 
 - 节点失败后：`bin/run_py.sh jiwh.tools.flow_local azkaban/jobinsight_main.flow --from <节点>` 续跑。
 - 阈值单次覆盖：`HV_min_city_n=30 bin/run_hive.sh warehouse/dml/ads/ads_market.sql`。
-- 大模型节点在 Spec-2 落地前保持 `LLM_ENABLED=0`（只用规则抽取）。
-- `dev/minihive/` 只用于 Agent 侧验证，虚拟机上不用。
+- 大模型：Key 写进 `$JI_SECRET_DIR/llm.env`（权限 600），`conf/jobinsight.env` 设 `LLM_ENABLED=1` 与 `LLM_EXTRACT_SYSTEMS`；`LLM_ENABLED=0` 时只用规则抽取，岗位类别也回到规则。
+- 大模型节点失败后 `--from llm_extract` 续跑，已完成的调用都在缓存里，不重复计费。
+- `dev/minihive/`、`dev/mockllm/` 只用于 Agent 侧验证，虚拟机上不用。
 
 ## 目录
 
 | 目录 | 内容 |
 |---|---|
 | `bin/` | 全部入口脚本（Azkaban 节点只调用这里） |
-| `conf/` | 配置模板（`jobinsight.env` 不入库） |
+| `conf/` | 配置模板（`jobinsight.env` 不入库）、大模型供应商清单（不含 Key） |
 | `dims/` | 种子 CSV（类别、学历、分档、城市、行业规则、技能词表与别名） |
 | `warehouse/` | `common/init.sql`、`ddl/`、`dml/`、`dq/` |
-| `pipeline/` | Python 包 `jiwh`：交换层读写、三个 Python 节点、回流与导入工具 |
-| `sql/mariadb/` | 源业务库、云端 `ji_ads` 镜像（生成）、校验表列契约 |
+| `pipeline/` | Python 包 `jiwh`：交换层读写、三个 Python 节点、回流与导入工具；`jiwh.llm` 大模型批处理、金标准与评测 |
+| `prompts/` | 提示词单一来源（批处理与 Spec-3 后端共用） |
+| `domain_packs/it/` | 领域包：岗位类别定义、技能类型、few-shot |
+| `eval/` | 标注规范、问数评测集；金标准缺省放 `eval/gold/` |
+| `sql/mariadb/` | 源业务库、云端 `ji_ads` 镜像（生成）、校验表列契约、问数语义视图 |
 | `datax/` | 入仓任务模板（回流任务由 `gen_export.py` 运行时生成） |
 | `azkaban/` | `jobinsight.project` 与三个 `.flow` |
 

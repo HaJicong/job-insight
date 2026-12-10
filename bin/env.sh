@@ -8,7 +8,9 @@ JI_HOME="${JI_HOME:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 _ji_pre="$(for v in $(compgen -v HV_ || true) $([[ -n "${JI_DT:-}" ]] && echo JI_DT); do declare -p "$v"; done)"
 [[ -f "$JI_ENV_FILE" ]] && source "$JI_ENV_FILE"
 eval "$_ji_pre"; unset _ji_pre
+: "${HV_llm_sample_permille:=1000}"          # 旧配置文件没有这一项时的缺省（全部进入大模型抽取）
 for _v in $(compgen -v HV_ || true); do export "$_v"; done   # Python 节点也读这些阈值
+for _v in $(compgen -v LLM_ || true); do export "$_v"; done  # 大模型节点的运行参数（不含 Key：Key 只在 LLM_ENV_FILE 里）
 : "${JI_SQL_HOME:=$JI_HOME}"                  # beeline 看到的仓库路径（mini-Hive 容器里是 /work/repo）
 : "${JI_WH:=/jobinsight/wh}"                  # 数仓根目录（Python 侧看到的路径；虚拟机上是 HDFS 路径）
 : "${JI_WH_HIVE:=$JI_WH}"                     # Hive 侧看到的路径（只有 mini-Hive 容器不同）
@@ -23,7 +25,7 @@ for _v in $(compgen -v HV_ || true); do export "$_v"; done   # Python 节点也�
 : "${JI_LOG_DIR:=$JI_HOME/logs}"
 : "${INGEST_MODE:=datax}"; : "${EXPORT_MODE:=datax}"; : "${LLM_ENABLED:=0}"
 : "${EXPORT_PKG_DIR:=$JI_HOME/run/packages}"
-export INGEST_MODE EXPORT_MODE LLM_ENABLED EXPORT_PKG_DIR JI_HOME JI_SQL_HOME JI_WH JI_WH_HIVE JI_ENV_FILE JI_FS JI_ORC_CODEC JI_DT HIVE_JDBC HIVE_USER BEELINE JI_VENV JI_SECRET_DIR JI_LOG_DIR
+export INGEST_MODE EXPORT_MODE LLM_ENABLED EXPORT_PKG_DIR EVAL_DIR JI_HOME JI_SQL_HOME JI_WH JI_WH_HIVE JI_ENV_FILE JI_FS JI_ORC_CODEC JI_DT HIVE_JDBC HIVE_USER BEELINE JI_VENV JI_SECRET_DIR JI_LOG_DIR
 mkdir -p "$JI_LOG_DIR"
 
 # 运行日志：一行一事件，report_and_refresh 节点同步到云端 data_pipeline_run_log

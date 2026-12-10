@@ -45,4 +45,6 @@ CREATE TEMPORARY MACRO ji_cnint(t STRING) CASE
 -- Wilson 95% 置信区间（z = 1.96；z² = 3.8416）
 CREATE TEMPORARY MACRO ji_wilson_lo(k DOUBLE, n DOUBLE) IF(n > 0, ((k / n) + 1.9208 / n - 1.96 * sqrt((k / n) * (1 - k / n) / n + 0.9604 / (n * n))) / (1 + 3.8416 / n), CAST(NULL AS DOUBLE));
 CREATE TEMPORARY MACRO ji_wilson_hi(k DOUBLE, n DOUBLE) IF(n > 0, ((k / n) + 1.9208 / n + 1.96 * sqrt((k / n) * (1 - k / n) / n + 0.9604 / (n * n))) / (1 + 3.8416 / n), CAST(NULL AS DOUBLE));
+-- 大模型抽样：千分比 permille ≥ 1000 时全部进入；否则按 content_hash 稳定抽样（同一文本每批结果一致）
+CREATE TEMPORARY MACRO ji_llm_sampled(h STRING) IF(${hivevar:llm_sample_permille} >= 1000 OR pmod(hash(coalesce(h, '')), 1000) < ${hivevar:llm_sample_permille}, 1, 0);
 CREATE TEMPORARY MACRO ji_ratio(a DOUBLE, b DOUBLE) IF(b > 0, round(a / b, 6), CAST(NULL AS DOUBLE));
