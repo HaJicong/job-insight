@@ -1,0 +1,61 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/api/market/skills/rank",
+    "query": {
+      "scope": "ALL",
+      "limit": 20
+    },
+    "body": null
+  },
+  "status": 200,
+  "note": "数组已截断为前 3 项；令牌以 <jwt> 代替",
+  "response": {
+    "code": 0,
+    "message": "ok",
+    "data": [
+      {
+        "scopeCategory": "ALL",
+        "skillId": "SK0001",
+        "skillName": "Python",
+        "categoryL1": "lang",
+        "emergingGroup": "none",
+        "jobCnt": 6097,
+        "nScope": 19338,
+        "pen": 0.315286,
+        "reqRatio": 0.758898,
+        "salaryMedianWith": 24000.0,
+        "prem": 0.5,
+        "rankNo": 1
+      },
+      {
+        "scopeCategory": "ALL",
+        "skillId": "SK0009",
+        "skillName": "Linux",
+        "categoryL1": "devops",
+        "emergingGroup": "none",
+        "jobCnt": 4512,
+        "nScope": 19338,
+        "pen": 0.233323,
+        "reqRatio": 0.619902,
+        "salaryMedianWith": 17500.0,
+        "prem": -0.027778,
+        "rankNo": 2
+      },
+      {
+        "scopeCategory": "ALL",
+        "skillId": "SK0007",
+        "skillName": "SQL",
+        "categoryL1": "database",
+        "emergingGroup": "none",
+        "jobCnt": 3492,
+        "nScope": 19338,
+        "pen": 0.180577,
+        "reqRatio": 0.616838,
+        "salaryMedianWith": 18500.0,
+        "prem": 0.027778,
+        "rankNo": 3
+      }
+    ]
+  }
+}

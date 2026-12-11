@@ -1,0 +1,123 @@
+# 主 Flow：入仓 → DIM → DWD 标准化与 jobclean 文本增强 → 大模型抽取（LLM_ENABLED=0 时跳过）→ 岗位宽表（采用大模型类别）
+# → 技能桥接 → DWS → ADS → 质量断言 → 回流 → 刷新。
+# 每天一批：dt 缺省为 Flow 启动日期，可在执行时覆盖。命令不经 shell 执行，逻辑都在 bin/ 脚本里。
+config:
+  dt: ${azkaban.flow.start.year}-${azkaban.flow.start.month}-${azkaban.flow.start.day}
+  ji_home: __JI_HOME__
+  retries: 2
+  retry.backoff: 60000
+
+nodes:
+  - name: check_env
+    type: command
+    config:
+      command: env JI_NODE=check_env JI_DT=${dt} bash ${ji_home}/bin/check_env.sh ${dt}
+  - name: ingest_ods
+    type: command
+    dependsOn: [check_env]
+    config:
+      command: env JI_NODE=ingest_ods JI_DT=${dt} bash ${ji_home}/bin/ingest_ods.sh ${dt}
+  - name: dim_load
+    type: command
+    dependsOn: [ingest_ods]
+    config:
+      command: env JI_NODE=dim_load JI_DT=${dt} bash ${ji_home}/bin/dim_load.sh ${dt}
+  - name: dwd_job_base
+    type: command
+    dependsOn: [dim_load]
+    config:
+      command: env JI_NODE=dwd_job_base JI_DT=${dt} bash ${ji_home}/bin/run_hive.sh warehouse/dml/dwd/dwd_job_base.sql ${dt}
+  - name: dwd_text_enrich
+    type: command
+    dependsOn: [dwd_job_base]
+    config:
+      command: env JI_NODE=dwd_text_enrich JI_DT=${dt} bash ${ji_home}/bin/run_py.sh jiwh.nodes.text_enrich --dt ${dt}
+  - name: build_window
+    type: command
+    dependsOn: [dwd_job_base]
+    config:
+      command: env JI_NODE=build_window JI_DT=${dt} bash ${ji_home}/bin/run_py.sh jiwh.nodes.build_window
+  - name: llm_input
+    type: command
+    dependsOn: [dwd_text_enrich]
+    config:
+      command: env JI_NODE=llm_input JI_DT=${dt} bash ${ji_home}/bin/run_hive.sh warehouse/dml/dwd/llm_input.sql ${dt}
+  - name: llm_extract
+    type: command
+    dependsOn: [llm_input]
+    config:
+      command: env JI_NODE=llm_extract JI_DT=${dt} bash ${ji_home}/bin/llm_stage.sh extract ${dt}
+      retries: 0
+  - name: llm_ground
+    type: command
+    dependsOn: [llm_extract]
+    config:
+      command: env JI_NODE=llm_ground JI_DT=${dt} bash ${ji_home}/bin/llm_stage.sh ground ${dt}
+      retries: 0
+  - name: skill_suggest
+    type: command
+    dependsOn: [llm_ground]
+    config:
+      command: env JI_NODE=skill_suggest JI_DT=${dt} bash ${ji_home}/bin/llm_stage.sh suggest ${dt}
+      retries: 0
+  - name: dwd_job_detail
+    type: command
+    dependsOn: [llm_ground, build_window]
+    config:
+      command: env JI_NODE=dwd_job_detail JI_DT=${dt} bash ${ji_home}/bin/run_hive.sh warehouse/dml/dwd/dwd_job_detail.sql ${dt}
+  - name: dwd_job_skill
+    type: command
+    dependsOn: [dwd_job_detail, skill_suggest]
+    config:
+      command: env JI_NODE=dwd_job_skill JI_DT=${dt} bash ${ji_home}/bin/run_hive.sh warehouse/dml/dwd/dwd_job_skill.sql ${dt}
+  - name: dws_build
+    type: command
+    dependsOn: [dwd_job_skill]
+    config:
+      command: env JI_NODE=dws_build JI_DT=${dt} bash ${ji_home}/bin/run_hive.sh warehouse/dml/dws/dws_build.sql ${dt}
+  - name: ads_market
+    type: command
+    dependsOn: [dws_build]
+    config:
+      command: env JI_NODE=ads_market JI_DT=${dt} bash ${ji_home}/bin/run_hive.sh warehouse/dml/ads/ads_market.sql ${dt}
+  - name: ads_skill
+    type: command
+    dependsOn: [dws_build]
+    config:
+      command: env JI_NODE=ads_skill JI_DT=${dt} bash ${ji_home}/bin/run_hive.sh warehouse/dml/ads/ads_skill.sql ${dt}
+  - name: skill_community
+    type: command
+    dependsOn: [ads_skill]
+    config:
+      command: env JI_NODE=skill_community JI_DT=${dt} bash ${ji_home}/bin/run_py.sh jiwh.nodes.skill_community
+  - name: ads_community
+    type: command
+    dependsOn: [skill_community]
+    config:
+      command: env JI_NODE=ads_community JI_DT=${dt} bash ${ji_home}/bin/run_hive.sh warehouse/dml/ads/ads_community.sql ${dt}
+  - name: ads_emerging
+    type: command
+    dependsOn: [dws_build]
+    config:
+      command: env JI_NODE=ads_emerging JI_DT=${dt} bash ${ji_home}/bin/run_hive.sh warehouse/dml/ads/ads_emerging.sql ${dt}
+  - name: ads_student
+    type: command
+    dependsOn: [dws_build]
+    config:
+      command: env JI_NODE=ads_student JI_DT=${dt} bash ${ji_home}/bin/run_hive.sh warehouse/dml/ads/ads_student.sql ${dt}
+  - name: dq_check
+    type: command
+    dependsOn: [ads_market, ads_community, ads_emerging, ads_student]
+    config:
+      command: env JI_NODE=dq_check JI_DT=${dt} bash ${ji_home}/bin/dq_assert.sh ${dt}
+      retries: 0
+  - name: export_mariadb
+    type: command
+    dependsOn: [dq_check]
+    config:
+      command: env JI_NODE=export_mariadb JI_DT=${dt} bash ${ji_home}/bin/export_mariadb.sh ${dt}
+  - name: report_and_refresh
+    type: command
+    dependsOn: [export_mariadb]
+    config:
+      command: env JI_NODE=report_and_refresh JI_DT=${dt} bash ${ji_home}/bin/report_and_refresh.sh ${dt}

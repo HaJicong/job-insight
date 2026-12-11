@@ -1,0 +1,94 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/api/jobs/search",
+    "query": {
+      "keyword": "数据",
+      "tier": "一线",
+      "size": 5
+    },
+    "body": null
+  },
+  "status": 200,
+  "note": "数组已截断为前 3 项；令牌以 <jwt> 代替",
+  "response": {
+    "code": 0,
+    "message": "ok",
+    "data": {
+      "items": [
+        {
+          "jobId": "demo:000570",
+          "jobTitle": "高级数据采集工程师",
+          "companyName": "弈序数科",
+          "city": "深圳",
+          "cityTier": "一线",
+          "jobCategory": "data_bigdata",
+          "categoryCn": "数据/大数据",
+          "educationLevel": "本科",
+          "expBucket": "e3",
+          "salaryText": "15-23K",
+          "salaryMin": 15000,
+          "salaryMax": 23000,
+          "salaryAvg": 19000,
+          "isFreshFriendly": false,
+          "isAiRelated": false,
+          "postedDate": "2026-06-10",
+          "skillNames": [
+            "Python",
+            "Linux",
+            "数据采集"
+          ]
+        },
+        {
+          "jobId": "demo:001818",
+          "jobTitle": "商业数据分析师",
+          "companyName": "衔境云计算",
+          "city": "北京",
+          "cityTier": "一线",
+          "jobCategory": "data_bigdata",
+          "categoryCn": "数据/大数据",
+          "educationLevel": "硕士",
+          "expBucket": "e0",
+          "salaryText": "14-21K·13薪",
+          "salaryMin": 14000,
+          "salaryMax": 21000,
+          "salaryAvg": 17500,
+          "isFreshFriendly": false,
+          "isAiRelated": false,
+          "postedDate": "2026-06-10",
+          "skillNames": [
+            "SQL",
+            "Tableau",
+            "数据分析"
+          ]
+        },
+        {
+          "jobId": "demo:005067",
+          "jobTitle": "高级内容运营",
+          "companyName": "远峦数据",
+          "city": "北京",
+          "cityTier": "一线",
+          "jobCategory": "product_ops_design",
+          "categoryCn": "产品/运营/设计",
+          "educationLevel": "本科",
+          "expBucket": "e4",
+          "salaryText": "19-39K·14薪",
+          "salaryMin": 19000,
+          "salaryMax": 39000,
+          "salaryAvg": 29000,
+          "isFreshFriendly": false,
+          "isAiRelated": true,
+          "postedDate": "2026-06-10",
+          "skillNames": [
+            "数据分析",
+            "LLM",
+            "AIGC工具"
+          ]
+        }
+      ],
+      "total": 1407,
+      "page": 1,
+      "size": 5
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/api/admin/skills/candidates/decide",
+    "query": null,
+    "body": {
+      "source": "batch",
+      "key": "excel",
+      "action": "approve_new"
+    }
+  },
+  "status": 200,
+  "note": "数组已截断为前 3 项；令牌以 <jwt> 代替",
+  "response": {
+    "code": 0,
+    "message": "ok",
+    "data": {
+      "ok": true,
+      "skillId": "SK0298"
+    }
+  }
+}

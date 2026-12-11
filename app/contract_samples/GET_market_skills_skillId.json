@@ -1,0 +1,82 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/api/market/skills/SK0001",
+    "query": null,
+    "body": null
+  },
+  "status": 200,
+  "note": "数组已截断为前 3 项；令牌以 <jwt> 代替",
+  "response": {
+    "code": 0,
+    "message": "ok",
+    "data": {
+      "skillId": "SK0001",
+      "skillName": "Python",
+      "categoryL1": "lang",
+      "categoryL1Cn": "编程语言",
+      "emergingGroup": "none",
+      "learnCost": 2,
+      "jobCnt": 6097,
+      "penAll": 0.315286,
+      "reqRatio": 0.758898,
+      "salaryMedianWith": 24000.0,
+      "premAll": 0.5,
+      "freshRatio": 0.243234,
+      "topCategories": [
+        {
+          "code": "ai_algorithm",
+          "name": "AI 算法/机器学习",
+          "cnt": 1670,
+          "pen": 0.87941
+        },
+        {
+          "code": "data_bigdata",
+          "name": "数据/大数据",
+          "cnt": 1246,
+          "pen": 0.557994
+        },
+        {
+          "code": "llm_aigc",
+          "name": "大模型/AIGC",
+          "cnt": 1234,
+          "pen": 0.76456
+        }
+      ],
+      "topCities": [
+        {
+          "city": "北京",
+          "cnt": 860
+        },
+        {
+          "city": "上海",
+          "cnt": 854
+        },
+        {
+          "city": "深圳",
+          "cnt": 640
+        }
+      ],
+      "topCooccur": [
+        {
+          "id": "SK0082",
+          "name": "爬虫开发",
+          "lift": 3.1453,
+          "pair": 119
+        },
+        {
+          "id": "SK0088",
+          "name": "Flask",
+          "lift": 3.0215,
+          "pair": 181
+        },
+        {
+          "id": "SK0158",
+          "name": "大模型算法",
+          "lift": 3.0215,
+          "pair": 181
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,46 @@
+# 全部配置走环境变量（变量名与部署侧 compose 一致，不要改名）；密钥只从环境变量读，不写进仓库。
+server:
+  port: 8080
+  error:
+    include-message: never
+    include-stacktrace: never
+  tomcat:
+    max-swallow-size: 2MB
+
+spring:
+  application:
+    name: jobcompass-backend
+  main:
+    banner-mode: off
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+  mvc:
+    throw-exception-if-no-handler-found: true
+  web:
+    resources:
+      add-mappings: false
+
+jc:
+  version: "@project.version@"
+  db-host: ${JI_DB_HOST:mariadb}
+  db-port: ${JI_DB_PORT:3306}
+  app-db-password: ${JI_APP_DB_PASSWORD:}
+  reader-db-password: ${JI_READER_DB_PASSWORD:}
+  jwt-secret: ${JI_JWT_SECRET:}
+  internal-token: ${JI_INTERNAL_TOKEN:}
+  admin-password: ${JI_ADMIN_PASSWORD:}
+  demo-login: ${JI_DEMO_LOGIN:false}
+  jd-daily-quota: ${JI_JD_DAILY_QUOTA:30}
+  prompts-dir: ${JI_PROMPTS_DIR:/app/prompts}
+  text2sql-questions: ${JI_TEXT2SQL_QUESTIONS:/app/eval/text2sql/questions.jsonl}
+  llm-base-url: ${LLM_BASE_URL:}
+  llm-api-key: ${LLM_API_KEY:}
+  llm-model: ${LLM_MODEL:}
+  llm-rpm: ${LLM_RPM:20}
+  llm-timeout-ms: ${LLM_TIMEOUT_MS:20000}
+
+logging:
+  level:
+    root: INFO
+    com.zaxxer.hikari: WARN

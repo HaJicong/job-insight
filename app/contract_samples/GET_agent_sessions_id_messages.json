@@ -1,0 +1,74 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/api/agent/sessions/1/messages",
+    "query": null,
+    "body": null
+  },
+  "status": 200,
+  "note": "数组已截断为前 3 项；令牌以 <jwt> 代替",
+  "response": {
+    "code": 0,
+    "message": "ok",
+    "data": [
+      {
+        "id": 1,
+        "role": "user",
+        "content": "各岗位类别分别有多少岗位？按数量从高到低排列",
+        "sql": null,
+        "chart": null,
+        "columns": null,
+        "rows": null,
+        "route": null,
+        "rejectReason": null,
+        "createdAt": "2026-12-11T05:38:29"
+      },
+      {
+        "id": 2,
+        "role": "assistant",
+        "content": "共查询到 11 行结果，其中「后端/服务端」的岗位数最高，为 3415；最低的是「其他」，为 785。",
+        "sql": "SELECT category_cn AS `岗位类别`, COUNT(*) AS `岗位数` FROM v_q_job GROUP BY category_cn ORDER BY `岗位数` DESC LIMIT 20",
+        "chart": {
+          "type": "bar",
+          "x": "岗位类别",
+          "y": [
+            "岗位数"
+          ]
+        },
+        "columns": [
+          "岗位类别",
+          "岗位数"
+        ],
+        "rows": [
+          [
+            "后端/服务端",
+            3415
+          ],
+          [
+            "数据/大数据",
+            2253
+          ],
+          [
+            "产品/运营/设计",
+            2016
+          ]
+        ],
+        "route": "intent",
+        "rejectReason": null,
+        "createdAt": "2026-12-11T05:38:29"
+      },
+      {
+        "id": 3,
+        "role": "user",
+        "content": "北京、上海、深圳三个城市的岗位数和平均月薪分别是多少？",
+        "sql": null,
+        "chart": null,
+        "columns": null,
+        "rows": null,
+        "route": null,
+        "rejectReason": null,
+        "createdAt": "2026-12-11T05:38:29"
+      }
+    ]
+  }
+}

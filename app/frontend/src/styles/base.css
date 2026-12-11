@@ -1,0 +1,185 @@
+/* 全局基础样式：只引用 tokens.css 的变量。 */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    min-height: 100%;
+    background: var(--bg-0);
+    color: var(--text-1);
+    font-family: var(--font-sans);
+    font-size: var(--fs-14);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  #app {
+    min-height: 100vh;
+  }
+
+  ::selection {
+    background: rgba(45, 212, 230, 0.32);
+    color: var(--text-1);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+
+  /* 细滚动条 */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(120, 160, 255, 0.22) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  *::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: rgba(120, 160, 255, 0.22);
+  }
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+@layer components {
+  /* 玻璃表面：卡片、浮条通用 */
+  .glass {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+  }
+
+  /* 渐变描边：用 mask-composite 实现，不用图片；父元素需 position: relative */
+  .grad-border::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    padding: 1px;
+    border-radius: inherit;
+    background: var(--grad-border);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+    pointer-events: none;
+  }
+
+  .text-gradient {
+    background: var(--grad-brand);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  /* 数字：Barlow + 等宽数字 */
+  .num {
+    font-family: var(--font-num);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.01em;
+  }
+  .num-cond {
+    font-family: var(--font-num-cond);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .eyebrow {
+    font-family: var(--font-num-cond);
+    font-size: var(--fs-12);
+    font-weight: 600;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--brand);
+  }
+}
+
+/* ---------------- Naive UI 深度定制（themeOverrides 管不到的部分） ---------------- */
+
+/* 主按钮渐变 + 按下缩放 0.98 */
+.n-button {
+  transition-property: color, background-color, opacity, border-color, box-shadow, transform, filter !important;
+}
+.n-button:not(.n-button--disabled):active {
+  transform: scale(0.98);
+}
+.n-button--primary-type:not(.n-button--ghost):not(.n-button--text-type):not(.n-button--quaternary):not(.n-button--tertiary):not(.n-button--secondary) {
+  background-image: var(--grad-brand);
+  box-shadow: 0 8px 24px -8px rgba(45, 212, 230, 0.55);
+}
+.n-button--primary-type:not(.n-button--ghost):not(.n-button--text-type):not(.n-button--quaternary):not(.n-button--tertiary):not(.n-button--secondary):not(.n-button--disabled):hover {
+  filter: brightness(1.08) saturate(1.05);
+  box-shadow: 0 10px 30px -8px rgba(45, 212, 230, 0.7);
+}
+
+/* 输入框、选择器聚焦：渐变描边 */
+.n-input.n-input--focus .n-input__state-border,
+.n-base-selection.n-base-selection--focus .n-base-selection__state-border,
+.n-base-selection.n-base-selection--active .n-base-selection__state-border {
+  border: 1px solid transparent !important;
+  background: var(--grad-brand) border-box;
+  -webkit-mask: linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) padding-box exclude, linear-gradient(#000 0 0);
+}
+
+/* 输入框前缀图标与文字留白 */
+.n-input .n-input__prefix {
+  margin-right: 8px;
+  color: var(--text-3);
+}
+
+/* Tabs 下划线指示条：渐变 + 发光 */
+.n-tabs .n-tabs-bar {
+  background-image: var(--grad-brand);
+  box-shadow: 0 0 10px rgba(45, 212, 230, 0.6);
+  height: 2px !important;
+  border-radius: 2px;
+}
+
+/* 浮层（下拉、提示、弹窗）玻璃化 */
+.n-popover:not(.n-popover--raw),
+.n-dropdown-menu,
+.n-base-select-menu {
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+
+/* 表格悬停行左侧发光条 */
+.n-data-table .n-data-table-tr:not(.n-data-table-tr--summary):hover > .n-data-table-td:first-child {
+  box-shadow: inset 2px 0 0 var(--brand);
+}
+
+/* 页面切换：淡入并上移 8px（AppLayout 使用） */
+.page-enter-active,
+.page-leave-active {
+  transition:
+    opacity var(--dur-3) var(--ease),
+    transform var(--dur-3) var(--ease);
+}
+.page-enter-from {
+  opacity: 0;
+  transform: translateY(var(--page-shift));
+}
+.page-leave-to {
+  opacity: 0;
+}
+.page-leave-active {
+  transition-duration: var(--dur-1);
+}
+
+/* 表格单元格默认透明（玻璃卡片透底）；固定列横向滚动时会叠在内容上，需要实底 */
+.n-data-table .n-data-table-tr .n-data-table-td--fixed-left,
+.n-data-table .n-data-table-tr .n-data-table-td--fixed-right,
+.n-data-table .n-data-table-tr .n-data-table-th--fixed-left,
+.n-data-table .n-data-table-tr .n-data-table-th--fixed-right {
+  background-color: var(--bg-1);
+}

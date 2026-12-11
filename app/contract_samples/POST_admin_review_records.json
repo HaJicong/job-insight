@@ -1,0 +1,64 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/api/admin/review/records",
+    "query": null,
+    "body": {
+      "roundId": "R20261211053830",
+      "jobId": "demo:018365",
+      "items": [
+        {
+          "skillId": "SK0021",
+          "verdict": "rejected",
+          "level": "required",
+          "evidence": "负责基于React的中后台系统开发"
+        },
+        {
+          "skillId": "SK0089",
+          "verdict": "confirmed",
+          "level": "required",
+          "evidence": "具备HTML开发经验"
+        },
+        {
+          "skillId": "SK0112",
+          "verdict": "confirmed",
+          "level": "required",
+          "evidence": "熟练掌握TypeScript"
+        },
+        {
+          "skillId": "SK0010",
+          "verdict": "confirmed",
+          "level": "preferred",
+          "evidence": "熟悉JavaScript或Vue者优先"
+        },
+        {
+          "skillId": "SK0016",
+          "verdict": "confirmed",
+          "level": "preferred",
+          "evidence": "熟悉JavaScript或Vue者优先"
+        },
+        {
+          "skillName": "Docker",
+          "verdict": "added",
+          "level": "preferred"
+        }
+      ]
+    }
+  },
+  "status": 200,
+  "note": "数组已截断为前 3 项；令牌以 <jwt> 代替",
+  "response": {
+    "code": 0,
+    "message": "ok",
+    "data": {
+      "progress": {
+        "done": 1,
+        "total": 20
+      },
+      "precision": 0.8,
+      "ciLow": 0.3755,
+      "ciHigh": 0.9638,
+      "recall": 0.8
+    }
+  }
+}

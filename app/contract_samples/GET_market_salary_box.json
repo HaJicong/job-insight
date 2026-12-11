@@ -1,0 +1,73 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/api/market/salary/box",
+    "query": {
+      "groupType": "city_tier"
+    },
+    "body": null
+  },
+  "status": 200,
+  "note": "数组已截断为前 3 项；令牌以 <jwt> 代替",
+  "response": {
+    "code": 0,
+    "message": "ok",
+    "data": {
+      "samples": [
+        {
+          "groupValue": "一线",
+          "salaryAvg": 15500
+        },
+        {
+          "groupValue": "一线",
+          "salaryAvg": 12000
+        },
+        {
+          "groupValue": "一线",
+          "salaryAvg": 22500
+        }
+      ],
+      "groups": [
+        {
+          "groupType": "city_tier",
+          "groupValue": "一线",
+          "groupLabel": "一线",
+          "sortNo": 1,
+          "n": 7464,
+          "p05": 9000.0,
+          "q1": 15500.0,
+          "median": 22500.0,
+          "q3": 32500.0,
+          "p95": 57500.0,
+          "mean": 26273.4
+        },
+        {
+          "groupType": "city_tier",
+          "groupValue": "新一线",
+          "groupLabel": "新一线",
+          "sortNo": 2,
+          "n": 6299,
+          "p05": 7250.0,
+          "q1": 12500.0,
+          "median": 17500.0,
+          "q3": 25000.0,
+          "p95": 44050.0,
+          "mean": 20411.9
+        },
+        {
+          "groupType": "city_tier",
+          "groupValue": "其他",
+          "groupLabel": "其他",
+          "sortNo": 3,
+          "n": 4601,
+          "p05": 5000.0,
+          "q1": 9000.0,
+          "median": 13000.0,
+          "q3": 18500.0,
+          "p95": 30500.0,
+          "mean": 14711.9
+        }
+      ]
+    }
+  }
+}

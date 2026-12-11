@@ -1,0 +1,125 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/api/market/industry",
+    "query": null,
+    "body": null
+  },
+  "status": 200,
+  "note": "数组已截断为前 3 项；令牌以 <jwt> 代替",
+  "response": {
+    "code": 0,
+    "message": "ok",
+    "data": [
+      {
+        "industryL1": "互联网/IT",
+        "jobCnt": 8360,
+        "share": 0.419258,
+        "salaryN": 7709,
+        "salaryMedian": 18000.0,
+        "aiRatio": 0.384091,
+        "freshRatio": 0.236364,
+        "topSkills": [
+          {
+            "id": "SK0001",
+            "name": "Python",
+            "pen": 0.3085
+          },
+          {
+            "id": "SK0009",
+            "name": "Linux",
+            "pen": 0.2415
+          },
+          {
+            "id": "SK0005",
+            "name": "MySQL",
+            "pen": 0.2246
+          }
+        ],
+        "categoryMix": {
+          "llm_aigc": 730,
+          "ai_algorithm": 645,
+          "data_bigdata": 1078,
+          "backend_dev": 2005,
+          "frontend_dev": 1128,
+          "mobile_client_dev": 599,
+          "test_ops_security": 849,
+          "product_ops_design": 959,
+          "sales_marketing_support": 367
+        }
+      },
+      {
+        "industryL1": "金融",
+        "jobCnt": 1816,
+        "share": 0.091073,
+        "salaryN": 1666,
+        "salaryMedian": 18000.0,
+        "aiRatio": 0.321035,
+        "freshRatio": 0.231828,
+        "topSkills": [
+          {
+            "id": "SK0001",
+            "name": "Python",
+            "pen": 0.3262
+          },
+          {
+            "id": "SK0009",
+            "name": "Linux",
+            "pen": 0.2822
+          },
+          {
+            "id": "SK0005",
+            "name": "MySQL",
+            "pen": 0.2619
+          }
+        ],
+        "categoryMix": {
+          "llm_aigc": 87,
+          "ai_algorithm": 90,
+          "data_bigdata": 410,
+          "backend_dev": 494,
+          "frontend_dev": 186,
+          "mobile_client_dev": 79,
+          "test_ops_security": 196,
+          "product_ops_design": 169,
+          "sales_marketing_support": 105
+        }
+      },
+      {
+        "industryL1": "人工智能",
+        "jobCnt": 1624,
+        "share": 0.081444,
+        "salaryN": 1502,
+        "salaryMedian": 28000.0,
+        "aiRatio": 0.76601,
+        "freshRatio": 0.252463,
+        "topSkills": [
+          {
+            "id": "SK0001",
+            "name": "Python",
+            "pen": 0.6299
+          },
+          {
+            "id": "SK0015",
+            "name": "PyTorch",
+            "pen": 0.3003
+          },
+          {
+            "id": "SK0035",
+            "name": "LLM",
+            "pen": 0.2673
+          }
+        ],
+        "categoryMix": {
+          "llm_aigc": 519,
+          "ai_algorithm": 579,
+          "data_bigdata": 140,
+          "backend_dev": 160,
+          "frontend_dev": 85,
+          "mobile_client_dev": 47,
+          "product_ops_design": 94
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,7 @@
+# 与 dim_skill.skill_type 同一套取值；T1 抽取与 T2 归类共用。
+language: 编程语言、查询语言与硬件描述语言（Python、SQL、Verilog、Shell）
+framework: 框架与库（Spring Boot、PyTorch、Vue、LangChain）
+tool: 软件、平台与服务：数据库、中间件、大数据组件、云服务、开发/设计/办公软件、AI 工具（MySQL、Kafka、Docker、Figma、Excel、ChatGPT）
+method: 方法、算法、理论与工程实践（机器学习、ETL、数据建模、敏捷开发、A/B 测试）
+knowledge: 业务或领域知识、标准与协议（金融风控、TCP/IP、CAN 总线、AUTOSAR）
+cert: 证书与资质（PMP、CPA、软考、CET-6）

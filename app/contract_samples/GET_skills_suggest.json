@@ -1,0 +1,46 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/api/skills/suggest",
+    "query": {
+      "q": "spr",
+      "limit": 5
+    },
+    "body": null
+  },
+  "status": 200,
+  "note": "数组已截断为前 3 项；令牌以 <jwt> 代替",
+  "response": {
+    "code": 0,
+    "message": "ok",
+    "data": [
+      {
+        "skillId": "SK0150",
+        "skillName": "SpringBoot",
+        "skillType": "framework",
+        "categoryL1": "backend",
+        "categoryL1Cn": "后端框架与中间件",
+        "emergingGroup": "none",
+        "learnCost": 2
+      },
+      {
+        "skillId": "SK0071",
+        "skillName": "Spring",
+        "skillType": "framework",
+        "categoryL1": "backend",
+        "categoryL1Cn": "后端框架与中间件",
+        "emergingGroup": "none",
+        "learnCost": 3
+      },
+      {
+        "skillId": "SK0276",
+        "skillName": "SpringCloud",
+        "skillType": "framework",
+        "categoryL1": "backend",
+        "categoryL1Cn": "后端框架与中间件",
+        "emergingGroup": "none",
+        "learnCost": 3
+      }
+    ]
+  }
+}

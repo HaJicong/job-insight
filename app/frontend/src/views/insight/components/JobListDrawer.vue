@@ -1,0 +1,273 @@
+<script setup lang="ts">
+/**
+ * 钻取第二级：岗位列表抽屉（/api/jobs/search 分页）。点岗位发出 openJob，由页面打开岗位详情抽屉。
+ * Props：show（v-model）、filter（searchJobs 支持的筛选）、title
+ */
+import { computed, ref, watch } from 'vue';
+import { NButton, NDrawer, NDrawerContent, NPagination, NTag } from 'naive-ui';
+import { Building2, ChevronRight, GraduationCap, MapPin, Network, RotateCw } from 'lucide-vue-next';
+import EmptyState from '@/components/common/EmptyState.vue';
+import SkeletonBlock from '@/components/common/SkeletonBlock.vue';
+import SkillChip from '@/components/common/SkillChip.vue';
+import { searchJobs } from '@/api/jobs';
+import type { JobBrief, Page } from '@/api/types';
+import { useDimsStore } from '@/stores/dims';
+import { formatNumber, formatSalary } from '@/utils/format';
+import type { JobFilter } from '../shared';
+
+const props = defineProps<{ show: boolean; filter: JobFilter | null; title: string }>();
+const emit = defineEmits<{ 'update:show': [boolean]; openJob: [jobId: string]; goSkillScope: [category: string] }>();
+
+const dims = useDimsStore();
+const pageSize = 20;
+const page = ref(1);
+const result = ref<Page<JobBrief> | null>(null);
+const loading = ref(false);
+const error = ref('');
+let seq = 0;
+
+async function load() {
+  if (!props.filter) return;
+  const my = ++seq;
+  loading.value = true;
+  error.value = '';
+  try {
+    const res = await searchJobs({ ...props.filter, page: page.value, size: pageSize });
+    if (my === seq) result.value = res;
+  } catch (e) {
+    if (my === seq) error.value = e instanceof Error ? e.message : String(e);
+  } finally {
+    if (my === seq) loading.value = false;
+  }
+}
+
+watch(
+  () => [props.show, props.filter] as const,
+  ([show, filter], prev) => {
+    if (!show) return;
+    if (!prev?.[0] || filter !== prev[1]) {
+      page.value = 1;
+      result.value = null;
+      void load();
+    }
+    void dims.loadDims().catch(() => undefined);
+    void dims.loadSkills().catch(() => undefined);
+  },
+);
+
+function onPage(p: number) {
+  page.value = p;
+  void load();
+}
+
+const skillByName = computed(() => new Map(dims.skills.map((s) => [s.skillName, s])));
+const expLabel = computed(() => new Map((dims.dims?.buckets ?? []).filter((b) => b.type === 'exp').map((b) => [b.code, b.label])));
+
+/** 筛选条件摘要（标签） */
+const chips = computed(() => {
+  const f = props.filter ?? {};
+  const list: { key: string; text: string }[] = [];
+  if (f.category) list.push({ key: 'category', text: `类别：${dims.categoryName(f.category)}` });
+  if (f.city) list.push({ key: 'city', text: `城市：${f.city}` });
+  if (f.tier) list.push({ key: 'tier', text: `城市档：${f.tier}` });
+  if (f.education) list.push({ key: 'education', text: `学历：${f.education}` });
+  if (f.skillId) list.push({ key: 'skill', text: `技能：${dims.skillById.get(f.skillId)?.skillName ?? f.skillId}` });
+  if (f.fresh) list.push({ key: 'fresh', text: '应届友好' });
+  if (f.keyword) list.push({ key: 'keyword', text: `关键词：${f.keyword}` });
+  return list;
+});
+
+const salaryOf = (j: JobBrief) => j.salaryText || (j.salaryAvg ? formatSalary(j.salaryAvg) : '薪资面议');
+</script>
+
+<template>
+  <n-drawer :show="show" :width="620" placement="right" @update:show="emit('update:show', $event)">
+    <n-drawer-content closable :native-scrollbar="false" body-content-style="padding: 16px 20px 20px">
+      <template #header>
+        <div class="min-w-0">
+          <p class="eyebrow">钻取 · 岗位列表</p>
+          <h3 class="drawer-title">{{ title }}</h3>
+        </div>
+      </template>
+
+      <div class="summary">
+        <n-tag v-for="c in chips" :key="c.key" size="small" round :bordered="false" type="info">{{ c.text }}</n-tag>
+        <span class="summary__total">
+          共 <b class="num">{{ result ? formatNumber(result.total) : '—' }}</b> 个岗位
+        </span>
+        <n-button v-if="filter?.category && !filter.skillId" size="tiny" quaternary @click="emit('goSkillScope', filter.category)">
+          <template #icon><Network :size="13" /></template>
+          该类别技能星图
+        </n-button>
+      </div>
+
+      <EmptyState v-if="error" compact title="岗位加载失败" :description="error">
+        <n-button size="small" secondary @click="load">
+          <template #icon><RotateCw :size="14" /></template>
+          重试
+        </n-button>
+      </EmptyState>
+      <div v-else-if="loading && !result" class="flex flex-col gap-3">
+        <SkeletonBlock v-for="i in 6" :key="i" height="92px" radius="var(--radius-ctl)" />
+      </div>
+      <EmptyState v-else-if="result && !result.items.length" compact title="没有符合条件的岗位" description="换个类别、城市或技能再看看" />
+      <ul v-else-if="result" class="jobs" :class="{ 'is-loading': loading }">
+        <li v-for="j in result.items" :key="j.jobId">
+          <button type="button" class="job" @click="emit('openJob', j.jobId)">
+            <div class="job__top">
+              <span class="job__title">{{ j.jobTitle }}</span>
+              <span class="job__salary num">{{ salaryOf(j) }}</span>
+            </div>
+            <div class="job__meta">
+              <span><Building2 :size="13" />{{ j.companyName }}</span>
+              <span><MapPin :size="13" />{{ j.city }}<em v-if="j.cityTier">· {{ j.cityTier }}</em></span>
+              <span><GraduationCap :size="13" />{{ j.educationLevel || '未注明' }}<em v-if="j.expBucket">· {{ expLabel.get(j.expBucket) ?? j.expBucket }}</em></span>
+              <span v-if="j.postedDate" class="num">{{ j.postedDate }}</span>
+            </div>
+            <div class="job__skills">
+              <span class="job__cat">{{ j.categoryCn || dims.categoryName(j.jobCategory) }}</span>
+              <span v-if="j.isFreshFriendly" class="job__flag is-ok">应届友好</span>
+              <span v-if="j.isAiRelated" class="job__flag is-ai">AI 相关</span>
+              <SkillChip v-for="s in j.skillNames" :key="s" :name="s" :l1="skillByName.get(s)?.categoryL1" size="sm" />
+            </div>
+            <ChevronRight class="job__go" :size="16" />
+          </button>
+        </li>
+      </ul>
+
+      <template v-if="result && result.total > pageSize" #footer>
+        <n-pagination :page="page" :page-size="pageSize" :item-count="result.total" :page-slot="7" @update:page="onPage" />
+      </template>
+    </n-drawer-content>
+  </n-drawer>
+</template>
+
+<style scoped>
+.drawer-title {
+  margin: 2px 0 0;
+  overflow: hidden;
+  font-size: var(--fs-20);
+  font-weight: 600;
+  line-height: 28px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-1);
+}
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.summary__total {
+  margin-left: auto;
+  font-size: var(--fs-12);
+  color: var(--text-3);
+}
+.summary__total b {
+  font-size: var(--fs-16);
+  color: var(--brand);
+}
+.jobs {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  transition: opacity var(--dur-2) var(--ease);
+}
+.jobs.is-loading {
+  opacity: 0.5;
+}
+.job {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: 12px 36px 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-ctl);
+  background: var(--surface-sunken);
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-1) var(--ease),
+    background var(--dur-1) var(--ease);
+}
+.job:hover {
+  border-color: color-mix(in srgb, var(--brand) 45%, transparent);
+  background: var(--surface-hover);
+}
+.job__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.job__title {
+  overflow: hidden;
+  font-size: var(--fs-14);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-1);
+}
+.job__salary {
+  flex-shrink: 0;
+  font-size: var(--fs-14);
+  font-weight: 600;
+  color: var(--gap);
+}
+.job__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: var(--fs-12);
+  color: var(--text-3);
+}
+.job__meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.job__meta em {
+  font-style: normal;
+}
+.job__skills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.job__cat,
+.job__flag {
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 20px;
+  color: var(--text-2);
+  background: color-mix(in srgb, var(--brand-2) 14%, transparent);
+}
+.job__flag.is-ok {
+  color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 12%, transparent);
+}
+.job__flag.is-ai {
+  color: var(--l1-ai_ml);
+  background: color-mix(in srgb, var(--l1-ai_ml) 12%, transparent);
+}
+.job__go {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  transform: translateY(-50%);
+  color: var(--text-3);
+}
+.job:hover .job__go {
+  color: var(--brand);
+}
+</style>

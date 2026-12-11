@@ -1,0 +1,21 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/api/agent/validate",
+    "body": {
+      "sql": "SELECT city, COUNT(*) AS n FROM v_q_job GROUP BY city ORDER BY n DESC LIMIT 10"
+    }
+  },
+  "status": 200,
+  "response": {
+    "code": 0,
+    "message": "ok",
+    "data": {
+      "ok": true,
+      "reason": null,
+      "tables": [
+        "v_q_job"
+      ]
+    }
+  }
+}

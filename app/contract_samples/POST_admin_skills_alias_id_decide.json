@@ -1,0 +1,28 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/api/admin/skills/alias/3/decide",
+    "query": null,
+    "body": {
+      "action": "approve"
+    }
+  },
+  "status": 200,
+  "note": "数组已截断为前 3 项；令牌以 <jwt> 代替",
+  "response": {
+    "code": 0,
+    "message": "ok",
+    "data": {
+      "id": 3,
+      "normKey": "py3",
+      "skillId": "SK0001",
+      "action": "alias",
+      "reason": "常见简写",
+      "status": "approved",
+      "approvedBy": "admin",
+      "approvedAt": "2026-12-11T05:38:30",
+      "createdAt": "2026-12-11T05:37:06",
+      "skillName": "Python"
+    }
+  }
+}

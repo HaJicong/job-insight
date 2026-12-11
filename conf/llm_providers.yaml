@@ -1,0 +1,89 @@
+# 大模型供应商（无密钥，可入库）。Key 只放 $JI_SECRET_DIR/llm.env（600），这里只写「从哪个环境变量读」。
+# base_url / model 以各平台控制台与官方文档为准；price_* 单位：元 / 百万 token，按平台公示填写后评测才计算成本（null 表示不算）。
+# extra：原样并入请求体的非标准参数（如关闭思考模式）；json_mode=true 时请求带 response_format={"type":"json_object"}。
+providers:
+  deepseek:                      # M2
+    base_url: https://api.deepseek.com
+    model: deepseek-flash        # 2026-12 官方文档的通用模型名；思考模式默认开启，抽取任务用 extra 关闭
+    key_env: DEEPSEEK_API_KEY
+    json_mode: true
+    extra: {thinking: {type: disabled}}
+    concurrency: 8
+    qps: 8
+    timeout_s: 60
+    price_in_per_m: null
+    price_out_per_m: null
+    price_cache_hit_per_m: null
+  qwen:                          # M3（DashScope OpenAI 兼容模式）
+    base_url: https://dashscope.aliyuncs.com/compatible-mode/v1
+    model: qwen-plus
+    key_env: DASHSCOPE_API_KEY
+    json_mode: true
+    extra: {enable_thinking: false}
+    concurrency: 5
+    qps: 5
+    timeout_s: 60
+    price_in_per_m: null
+    price_out_per_m: null
+    price_cache_hit_per_m: null
+  spark:                         # M1（讯飞星火 HTTP 接口，Bearer = 控制台 APIPassword；不同模型版本的 APIPassword 不同）
+    base_url: https://spark-api-open.xf-yun.com/v1
+    model: 4.0Ultra              # 【待确认】按账号已开通的版本填写
+    key_env: SPARK_API_PASSWORD
+    json_mode: false             # 未确认支持 response_format，靠提示词约束 + 解析修复
+    extra: {}
+    concurrency: 2
+    qps: 2                       # 【待确认】按账号 QPS 配额填写
+    timeout_s: 60
+    price_in_per_m: null
+    price_out_per_m: null
+    price_cache_hit_per_m: null
+  mimo:                          # M4（旧项目已接入的 OpenAI 兼容端点）
+    base_url: https://token-plan-cn.xiaomimimo.com/v1
+    model: mimo-v2.5
+    key_env: MIMO_API_KEY
+    json_mode: false
+    extra: {}
+    concurrency: 4
+    qps: 4
+    timeout_s: 60
+    price_in_per_m: null
+    price_out_per_m: null
+    price_cache_hit_per_m: null
+  # 以下仅供 Agent 侧离线验证（dev/mockllm/server.py），不会出网
+  mock_good:
+    base_url: http://127.0.0.1:18765/v1
+    model: mock-good
+    key_env: MOCK_API_KEY
+    json_mode: true
+    extra: {}
+    concurrency: 8
+    qps: 50
+    timeout_s: 10
+    price_in_per_m: 2
+    price_out_per_m: 8
+    price_cache_hit_per_m: 0.5
+  mock_lossy:
+    base_url: http://127.0.0.1:18765/v1
+    model: mock-lossy
+    key_env: MOCK_API_KEY
+    json_mode: true
+    extra: {}
+    concurrency: 8
+    qps: 50
+    timeout_s: 10
+    price_in_per_m: 0.8
+    price_out_per_m: 2
+    price_cache_hit_per_m: 0.2
+  mock_messy:
+    base_url: http://127.0.0.1:18765/v1
+    model: mock-messy
+    key_env: MOCK_API_KEY
+    json_mode: false
+    extra: {}
+    concurrency: 4
+    qps: 50
+    timeout_s: 10
+    price_in_per_m: 4
+    price_out_per_m: 12
+    price_cache_hit_per_m: 1

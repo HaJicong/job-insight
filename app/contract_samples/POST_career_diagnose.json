@@ -1,0 +1,122 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/api/career/diagnose",
+    "query": null,
+    "body": {
+      "category": "data_bigdata",
+      "regionScope": "一线",
+      "educationLevel": "本科"
+    }
+  },
+  "status": 200,
+  "note": "数组已截断为前 3 项；令牌以 <jwt> 代替",
+  "response": {
+    "code": 0,
+    "message": "ok",
+    "data": {
+      "group": {
+        "category": "data_bigdata",
+        "categoryCn": "数据/大数据",
+        "regionScope": "一线",
+        "nGroup": 919,
+        "fallback": false
+      },
+      "match": 0.3002,
+      "eligible": 47,
+      "totalInGroup": 919,
+      "theta": 0.6,
+      "radar": [
+        {
+          "l1": "bigdata",
+          "l1Cn": "大数据与数仓",
+          "me": 0.0,
+          "market": 1.0
+        },
+        {
+          "l1": "database",
+          "l1Cn": "数据库",
+          "me": 0.3666,
+          "market": 0.4132
+        },
+        {
+          "l1": "lang",
+          "l1Cn": "编程语言",
+          "me": 0.2821,
+          "market": 0.3786
+        }
+      ],
+      "strengths": [
+        {
+          "skillId": "SK0007",
+          "skillName": "SQL",
+          "categoryL1": "database",
+          "weight": 0.7268,
+          "pen": 0.7661
+        },
+        {
+          "skillId": "SK0001",
+          "skillName": "Python",
+          "categoryL1": "lang",
+          "weight": 0.4946,
+          "pen": 0.5571
+        },
+        {
+          "skillId": "SK0003",
+          "skillName": "Java",
+          "categoryL1": "lang",
+          "weight": 0.2239,
+          "pen": 0.2601
+        }
+      ],
+      "gaps": [
+        {
+          "skillId": "SK0054",
+          "skillName": "Hive",
+          "categoryL1": "bigdata",
+          "categoryL1Cn": "大数据与数仓",
+          "pen": 0.4516,
+          "reqRatio": 0.706,
+          "prem": 0.0,
+          "weight": 0.3852,
+          "unlock": 53,
+          "unlockPct": 0.0577,
+          "learnCost": 2,
+          "priority": 10.2078
+        },
+        {
+          "skillId": "SK0061",
+          "skillName": "数据分析",
+          "categoryL1": "analysis",
+          "categoryL1Cn": "数据分析与可视化",
+          "pen": 0.2187,
+          "reqRatio": 0.8458,
+          "prem": -0.0208,
+          "weight": 0.2019,
+          "unlock": 81,
+          "unlockPct": 0.0881,
+          "learnCost": 2,
+          "priority": 8.1749
+        },
+        {
+          "skillId": "SK0058",
+          "skillName": "Spark",
+          "categoryL1": "bigdata",
+          "categoryL1Cn": "大数据与数仓",
+          "pen": 0.3558,
+          "reqRatio": 0.7706,
+          "prem": 0.0,
+          "weight": 0.315,
+          "unlock": 39,
+          "unlockPct": 0.0424,
+          "learnCost": 3,
+          "priority": 4.0952
+        }
+      ],
+      "summary": {
+        "text": "在「数据/大数据 · 一线城市」的 919 个样本岗位中，你的群体匹配度为 30.0%；按匹配度阈值 60.0% 计，当前可投 47 / 919 个岗位。优势技能：SQL、Python、Java。建议优先补齐：Hive（45.2% 的目标岗位要求，可再解锁 53 个岗位）、数据分析（21.9% 的目标岗位要求，可再解锁 81 个岗位）、Spark（35.6% 的目标岗位要求，可再解锁 39 个岗位）。",
+        "method": "template"
+      }
+    }
+  }
+}

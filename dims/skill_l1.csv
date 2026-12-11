@@ -1,0 +1,24 @@
+l1,l1_cn,definition
+lang,编程语言,通用编程语言、脚本语言、查询语言与硬件描述语言
+backend,后端框架与中间件,服务端框架、微服务、消息队列、缓存等中间件
+frontend,前端与移动端,Web 前端框架与工具链、小程序、移动端与跨端框架
+database,数据库,关系型与非关系型数据库及其运维调优
+bigdata,大数据与数仓,分布式计算与存储、数据仓库、ETL 与数据治理
+analysis,数据分析与可视化,统计分析、BI 工具、可视化与报表
+crawler,数据采集与爬虫,网页抓取、采集框架与反爬
+ai_ml,人工智能与机器学习,机器学习、深度学习框架与算法方向（大模型以外）
+llm,大模型应用,大模型训练微调与推理、RAG、Agent、Prompt 工程、AI 工具使用
+devops,云原生与运维,容器、编排、CI/CD、云服务、Linux 与监控
+security,信息安全,渗透测试、安全攻防、密码学与安全合规
+testing,软件测试,测试方法、自动化测试框架与性能测试工具
+network,网络与通信,网络协议、通信技术与网络设备
+embedded,嵌入式与工控,单片机、RTOS、驱动固件、PLC 与工业总线
+chip,芯片与电路设计,数字/模拟 IC 设计与验证、EDA、FPGA、PCB
+robotics,机器人与无人机,机器人系统、SLAM、运动控制、无人机
+design_tool,设计与仿真工具,CAD/CAE、建模仿真与工业设计软件
+desktop,桌面与图形引擎,桌面客户端、图形学、游戏与三维引擎
+enterprise,企业软件与行业系统,ERP、CRM、SAP 等企业系统与行业软件
+office,办公与协作工具,Office、WPS、飞书、Jira 等办公与协作软件
+product_design,产品与设计,需求分析、原型设计、交互/视觉设计方法与工具
+marketing_ops,市场与运营,新媒体运营、内容运营、SEO/SEM、增长与营销方法
+domain,行业与业务知识,金融、医疗、制造、电商等行业知识，以及证书资质

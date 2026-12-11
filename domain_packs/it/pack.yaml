@@ -1,0 +1,9 @@
+# 领域包 it：IT 与数字化岗位。换行业时复制本目录改内容，代码不改（Flow 参数 / 环境变量 LLM_DOMAIN 切换）。
+id: it
+name: IT 与数字化岗位
+taxonomy_version: v2
+job_categories: job_categories.yaml   # 岗位类别定义（编码与顺序必须与 dims/dim_category.csv 一致，加载时校验）
+skill_types: skill_types.yaml         # 技能类型枚举与定义（与 dim_skill.skill_type 同一套取值）
+taxonomy: ../../dims/skill_l1.csv    # 技能一级分类（与 dim_load 共用同一份；T2 归类只能从这里选编码；不设二级分类）
+few_shot:                             # 提示词 YAML 头 few_shot 键 → 本目录 JSONL（演示用 JD，均为编写示例，不是真实岗位）
+  skill_extract: few_shot_extract.jsonl

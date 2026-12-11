@@ -63,3 +63,9 @@ tmp/
 temp/
 *.tmp
 .zcode/
+
+# 智岗罗盘 JobCompass：数仓本机配置与运行产物
+conf/jobinsight.env
+logs/
+*.egg-info/
+run/

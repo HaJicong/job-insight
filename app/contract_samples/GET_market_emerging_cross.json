@@ -1,0 +1,60 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/api/market/emerging/cross",
+    "query": {
+      "dimType": "city_tier"
+    },
+    "body": null
+  },
+  "status": 200,
+  "note": "数组已截断为前 3 项；令牌以 <jwt> 代替",
+  "response": {
+    "code": 0,
+    "message": "ok",
+    "data": [
+      {
+        "dimType": "city_tier",
+        "dimValue": "一线",
+        "dimLabel": "一线",
+        "sortNo": 99,
+        "emergingGroup": "ai_core",
+        "n": 7870,
+        "hitCnt": 1244,
+        "pen": 0.158069,
+        "ciLow": 0.150176,
+        "ciHigh": 0.166295,
+        "salaryMedianHit": 37000.0,
+        "salaryMedianNohit": 20500.0
+      },
+      {
+        "dimType": "city_tier",
+        "dimValue": "其他",
+        "dimLabel": "其他",
+        "sortNo": 99,
+        "emergingGroup": "ai_core",
+        "n": 4781,
+        "hitCnt": 394,
+        "pen": 0.08241,
+        "ciLow": 0.074946,
+        "ciHigh": 0.090544,
+        "salaryMedianHit": 23500.0,
+        "salaryMedianNohit": 12500.0
+      },
+      {
+        "dimType": "city_tier",
+        "dimValue": "新一线",
+        "dimLabel": "新一线",
+        "sortNo": 99,
+        "emergingGroup": "ai_core",
+        "n": 6687,
+        "hitCnt": 881,
+        "pen": 0.131748,
+        "ciLow": 0.123853,
+        "ciHigh": 0.140067,
+        "salaryMedianHit": 29000.0,
+        "salaryMedianNohit": 16500.0
+      }
+    ]
+  }
+}
