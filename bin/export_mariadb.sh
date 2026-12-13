@@ -18,6 +18,13 @@ case "${EXPORT_MODE:-datax}" in
     job="$(umask 077; mktemp "$JI_SECRET_DIR/datax.XXXXXX.json")"; trap 'rm -f "$job"' EXIT
     exec 4< "$work/plan.tsv"
     while IFS=$'\t' read -r -u 4 mysql_table _ _ part_dt; do
+      tbl_n="$(awk -F'\t' -v t="$mysql_table" '$1 == t {print $2}' "$work/counts.tsv")"
+      if [[ "${tbl_n:-0}" == "0" ]]; then
+        ji_log skip "datax $mysql_table (0 rows, truncate stg)"
+        mysql --defaults-extra-file="$ADS_CNF" -e "TRUNCATE TABLE \`${mysql_table}__stg\`" \
+          || { ji_log fail "truncate ${mysql_table}__stg"; exit 1; }
+        continue
+      fi
       ji_py -m jiwh.tools.gen_export --repo "$JI_HOME" --datax "$mysql_table" --dt "$part_dt" --wh "$JI_WH" \
         --default-fs "$HDFS_DEFAULT_FS" --cnf "$ADS_CNF" > "$job"
       ji_log start "datax $mysql_table"
