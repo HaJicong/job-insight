@@ -11,6 +11,8 @@ crawler/
 !.env.example
 *.key
 *.pem
+*.cnf
+*.token
 
 # Large data and generated outputs (keep data/sample/ tracked)
 data/raw/*
