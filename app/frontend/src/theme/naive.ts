@@ -4,11 +4,14 @@
  */
 import { darkTheme, type GlobalThemeOverrides } from 'naive-ui';
 import { alpha, mix, readTokens } from './cssVar';
+import type { ThemeMode } from './mode';
 
 export { darkTheme };
 
-export function createNaiveOverrides(): GlobalThemeOverrides {
+export function createNaiveOverrides(mode: ThemeMode = 'r3'): GlobalThemeOverrides {
   const t = readTokens();
+  const obsidian = mode === 'obsidian';
+  const obsidianPopShadow = `0 14px 36px rgba(0, 0, 0, 0.58), inset 0 0 0 1px ${t.lineStrong}`;
   const lighten = (c: string, k = 0.18) => mix(c, '#ffffff', k);
   const darken = (c: string, k = 0.14) => mix(c, '#000000', k);
   const semantic = (name: 'primary' | 'info' | 'success' | 'warning' | 'error', c: string) => ({
@@ -28,14 +31,14 @@ export function createNaiveOverrides(): GlobalThemeOverrides {
       bodyColor: t.bg0,
       cardColor: t.surface,
       modalColor: t.bg2,
-      popoverColor: alpha(t.bg2, 0.92),
+      popoverColor: obsidian ? t.bg2 : alpha(t.bg2, 0.92),
       tableColor: 'transparent',
-      tableHeaderColor: alpha(t.bg1, 0.6),
+      tableHeaderColor: obsidian ? t.bg1 : alpha(t.bg1, 0.6),
       tableColorHover: alpha(t.brand, 0.06),
       tableColorStriped: 'rgba(255, 255, 255, 0.02)',
       inputColor: t.surfaceSunken,
       actionColor: alpha(t.bg1, 0.6),
-      tagColor: alpha(t.brand2, 0.12),
+      tagColor: obsidian ? 'rgba(255, 255, 255, 0.06)' : alpha(t.brand2, 0.12),
       hoverColor: alpha(t.brand, 0.08),
       pressedColor: alpha(t.brand, 0.14),
       tabColor: alpha(t.bg1, 0.6),
@@ -49,8 +52,8 @@ export function createNaiveOverrides(): GlobalThemeOverrides {
       placeholderColor: t.text3,
       iconColor: t.text3,
       iconColorHover: t.text2,
-      scrollbarColor: alpha(t.brand2, 0.22),
-      scrollbarColorHover: alpha(t.brand2, 0.38),
+      scrollbarColor: obsidian ? 'rgba(255, 255, 255, 0.16)' : alpha(t.brand2, 0.22),
+      scrollbarColorHover: obsidian ? 'rgba(255, 255, 255, 0.28)' : alpha(t.brand2, 0.38),
       railColor: alpha(t.text3, 0.25),
       progressRailColor: alpha(t.text3, 0.2),
       fontFamily: t.fontSans,
@@ -79,8 +82,8 @@ export function createNaiveOverrides(): GlobalThemeOverrides {
     DataTable: {
       borderRadius: t.radiusCtl,
       borderColor: t.line,
-      thColor: alpha(t.bg1, 0.72),
-      thColorHover: alpha(t.bg1, 0.9),
+      thColor: obsidian ? t.bg1 : alpha(t.bg1, 0.72),
+      thColorHover: obsidian ? t.surface2 : alpha(t.bg1, 0.9),
       thTextColor: t.text2,
       thFontWeight: '600',
       tdColor: 'transparent',
@@ -114,12 +117,14 @@ export function createNaiveOverrides(): GlobalThemeOverrides {
     },
     Input: {
       color: t.surfaceSunken,
-      colorFocus: alpha(t.bg0, 0.75),
+      colorFocus: obsidian ? t.surfaceSunken : alpha(t.bg0, 0.75),
       border: `1px solid ${t.line}`,
       borderHover: `1px solid ${t.lineStrong}`,
-      // 聚焦描边改成渐变（见 base.css），这里只保留外发光
-      borderFocus: '1px solid transparent',
-      boxShadowFocus: `0 0 0 3px ${alpha(t.brand, 0.14)}, 0 0 22px ${alpha(t.brand2, 0.22)}`,
+      // R3 聚焦描边改成渐变（见 base.css），Obsidian 使用克制青色细描边
+      borderFocus: obsidian ? `1px solid ${alpha(t.brand, 0.62)}` : '1px solid transparent',
+      boxShadowFocus: obsidian
+        ? `0 0 0 2px ${alpha(t.brand, 0.18)}`
+        : `0 0 0 3px ${alpha(t.brand, 0.14)}, 0 0 22px ${alpha(t.brand2, 0.22)}`,
       caretColor: t.brand,
       placeholderColor: t.text3,
       textColor: t.text1,
@@ -145,11 +150,35 @@ export function createNaiveOverrides(): GlobalThemeOverrides {
       textColorHover: t.brand,
       textColorPressed: t.brand,
       textColorFocus: t.brand,
-      color: alpha(t.bg1, 0.4),
+      color: obsidian ? t.surface2 : alpha(t.bg1, 0.4),
       colorHover: alpha(t.brand, 0.08),
       colorPressed: alpha(t.brand, 0.14),
       rippleColor: t.brand,
     },
+    ...(obsidian
+      ? {
+          Select: {
+            menuBoxShadow: obsidianPopShadow,
+            peers: {
+              InternalSelection: {
+                color: t.surfaceSunken,
+                colorActive: t.surfaceSunken,
+                border: `1px solid ${t.line}`,
+                borderHover: `1px solid ${t.lineStrong}`,
+                borderFocus: `1px solid ${alpha(t.brand, 0.62)}`,
+                borderActive: `1px solid ${alpha(t.brand, 0.62)}`,
+                boxShadowFocus: `0 0 0 2px ${alpha(t.brand, 0.16)}`,
+                boxShadowActive: `0 0 0 2px ${alpha(t.brand, 0.16)}`,
+              },
+              InternalSelectMenu: {
+                color: t.bg2,
+                optionColorPending: alpha(t.text1, 0.06),
+                optionColorActive: alpha(t.brand, 0.12),
+              },
+            },
+          },
+        }
+      : {}),
     Tabs: {
       tabTextColorLine: t.text2,
       tabTextColorHoverLine: t.text1,
@@ -164,19 +193,19 @@ export function createNaiveOverrides(): GlobalThemeOverrides {
       tabBorderColor: t.line,
     },
     Tooltip: {
-      color: alpha(t.bg2, 0.94),
+      color: obsidian ? t.bg2 : alpha(t.bg2, 0.94),
       textColor: t.text1,
       borderRadius: t.radiusCtl,
-      boxShadow: `0 12px 32px rgba(0, 0, 0, 0.45), inset 0 0 0 1px ${t.line}`,
+      boxShadow: obsidian ? obsidianPopShadow : `0 12px 32px rgba(0, 0, 0, 0.45), inset 0 0 0 1px ${t.line}`,
     },
     Popover: {
-      color: alpha(t.bg2, 0.92),
+      color: obsidian ? t.bg2 : alpha(t.bg2, 0.92),
       textColor: t.text1,
       borderRadius: t.radiusCtl,
-      boxShadow: `0 16px 48px rgba(0, 0, 0, 0.5), inset 0 0 0 1px ${t.line}`,
+      boxShadow: obsidian ? obsidianPopShadow : `0 16px 48px rgba(0, 0, 0, 0.5), inset 0 0 0 1px ${t.line}`,
     },
     Dropdown: {
-      color: alpha(t.bg2, 0.92),
+      color: obsidian ? t.bg2 : alpha(t.bg2, 0.92),
       optionColorHover: alpha(t.brand, 0.1),
       optionColorActive: alpha(t.brand, 0.14),
       optionTextColor: t.text2,
@@ -184,12 +213,19 @@ export function createNaiveOverrides(): GlobalThemeOverrides {
       optionTextColorActive: t.brand,
       dividerColor: t.line,
       borderRadius: t.radiusCtl,
+      ...(obsidian ? { peers: { Popover: { boxShadow: obsidianPopShadow } } } : {}),
+    },
+    Drawer: {
+      color: obsidian ? t.bg1 : alpha(t.bg1, 0.92),
+      headerBorderBottom: `1px solid ${t.line}`,
+      footerBorderTop: `1px solid ${t.line}`,
+      boxShadow: '-16px 0 48px rgba(0, 0, 0, 0.55)',
     },
     Message: {
-      color: alpha(t.bg2, 0.95),
+      color: obsidian ? t.bg2 : alpha(t.bg2, 0.95),
       textColor: t.text1,
       borderRadius: t.radiusCtl,
-      boxShadow: `0 16px 48px rgba(0, 0, 0, 0.5), inset 0 0 0 1px ${t.line}`,
+      boxShadow: obsidian ? obsidianPopShadow : `0 16px 48px rgba(0, 0, 0, 0.5), inset 0 0 0 1px ${t.line}`,
     },
   };
 }

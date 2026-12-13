@@ -11,9 +11,27 @@ import { useRoute, useRouter } from 'vue-router';
 import { NButton, NCheckbox, NSlider, useMessage } from 'naive-ui';
 import { useDebounceFn } from '@vueuse/core';
 import type { EChartsOption, LineSeriesOption } from 'echarts';
-import { AlertTriangle, CalendarRange, Clock3, Flag, Route, Stethoscope, Target, TrendingUp } from 'lucide-vue-next';
+import {
+  AlertTriangle,
+  BarChart3,
+  CalendarRange,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Clock3,
+  Database,
+  Flag,
+  Layers,
+  Route,
+  Server,
+  Sparkles,
+  Stethoscope,
+  Target,
+  TrendingUp,
+  Zap,
+} from 'lucide-vue-next';
 import { createPlan, getCurrentPlan, getProfile, togglePlanItem } from '@/api/career';
-import type { LearningPlan, Profile } from '@/api/types';
+import type { LearningPlan, Profile, ProfileSkill } from '@/api/types';
 import PageHeader from '@/components/common/PageHeader.vue';
 import GlassCard from '@/components/common/GlassCard.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
@@ -22,6 +40,7 @@ import SkillChip from '@/components/common/SkillChip.vue';
 import BaseChart from '@/components/charts/BaseChart.vue';
 import CountUpNumber from '@/components/effects/CountUpNumber.vue';
 import MetroRoute from './components/MetroRoute.vue';
+import GoldenStacksPanel from '@/views/check/components/GoldenStacksPanel.vue';
 import { regionLabel } from '@/components/job/labels';
 import { useDimsStore } from '@/stores/dims';
 import { alpha, cssVar } from '@/theme/cssVar';
@@ -43,12 +62,20 @@ const weeks = ref(8);
 const hoursPerWeek = ref(12);
 const togglingId = ref<number | null>(null);
 const activeStage = ref<number | null>(null);
+const stacksOpen = ref(true);
 
 const theta = computed(() => {
   const t = Number(route.query.theta);
   return Number.isFinite(t) && t >= 0.3 && t <= 0.9 ? t : undefined;
 });
 const profileReady = computed(() => Boolean(profile.value?.target?.category && profile.value.target.educationLevel && profile.value.skills.length));
+const profileSkills = computed<ProfileSkill[]>(() => (profile.value?.skills ?? []).map(({ skillId, level }) => ({ skillId, level })));
+
+function onSimulateStack(skillIds: string[]) {
+  const query: Record<string, string> = { view: 'simulate' };
+  if (skillIds.length) query.simSkills = skillIds.slice(0, 5).join(',');
+  void router.push({ path: '/app/check', query });
+}
 const targetText = computed(() => {
   const t = profile.value?.target;
   if (!t?.category) return '';
@@ -109,12 +136,22 @@ async function load() {
   }
 }
 
+let profileSeq = 0;
+
 async function toggle(itemId: number | undefined, name: string, done: boolean) {
   if (itemId == null) return;
   togglingId.value = itemId;
   try {
     plan.value = await togglePlanItem(itemId);
-    if (!done) message.success(`已完成「${name}」，已以「了解」加入技能档案`);
+    if (!done) {
+      message.success(`已完成「${name}」，已以「了解」加入技能档案`);
+      const myProfileSeq = ++profileSeq;
+      void getProfile()
+        .then((p) => {
+          if (myProfileSeq === profileSeq) profile.value = p;
+        })
+        .catch(() => undefined);
+    }
   } catch (e) {
     message.error((e as Error).message);
   } finally {
@@ -168,8 +205,10 @@ const curveOption = computed<EChartsOption>(() => {
     tooltip: {
       trigger: 'axis',
       formatter: (ps: unknown) => {
-        const [x] = ps as { value: [number, number] }[];
-        const [w, v] = x.value;
+        const arr = Array.isArray(ps) ? ps : [ps];
+        const x = arr[0] as { value?: unknown } | undefined;
+        if (!x || !Array.isArray(x.value)) return '';
+        const [w, v] = x.value as [number, number];
         const st = stageOfWeek(w);
         return `<b>${w === 0 ? '现在' : `第 ${w} 周末`}</b>${st ? ` · 阶段 ${st}` : ''}<br/>可投岗位 <b>${formatNumber(v)}</b>（较现在 +${formatNumber(v - p.baseline)}）`;
       },
@@ -192,18 +231,16 @@ const curveOption = computed<EChartsOption>(() => {
         showSymbol: true,
         symbolSize: 6,
         lineStyle: {
-          width: 3,
+          width: 2.5,
           color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [
             { offset: 0, color: brand },
             { offset: 1, color: ok },
           ]),
-          shadowBlur: 12,
-          shadowColor: alpha(brand, 0.5),
         },
         itemStyle: { color: brand, borderColor: cssVar('--bg-0'), borderWidth: 1.5 },
         areaStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: alpha(brand, 0.32) },
+            { offset: 0, color: alpha(brand, 0.22) },
             { offset: 1, color: alpha(brand, 0) },
           ]),
         },
@@ -243,6 +280,24 @@ function pickStage(index: number) {
 const weekMarks = { 2: '2', 8: '8', 16: '16', 24: '24' };
 const hourMarks = { 4: '4', 12: '12', 20: '20', 40: '40' };
 
+const quickPresets = [
+  { key: 'bigdata', label: '大数据开发应届生', tagline: 'SQL · Spark · Hive · Flink', accent: 'var(--l1-bigdata)', icon: Database },
+  { key: 'llm', label: 'AI 大模型应用工程师', tagline: 'Python · PyTorch · LangChain · RAG', accent: 'var(--l1-llm)', icon: Sparkles },
+  { key: 'backend', label: 'Java 后端开发应届生', tagline: 'Java · Spring Boot · MySQL · Redis', accent: 'var(--l1-backend)', icon: Server },
+  { key: 'analyst', label: '商业数据分析师', tagline: 'SQL · Python · Tableau · Pandas', accent: 'var(--l1-analysis)', icon: BarChart3 },
+] as const;
+
+const scenarios = [
+  { key: 'sprint', label: '4 周 · 突击冲刺', meta: '20h/周', weeks: 4, hoursPerWeek: 20 },
+  { key: 'standard', label: '8 周 · 标准备战', meta: '12h/周', weeks: 8, hoursPerWeek: 12 },
+  { key: 'deep', label: '16 周 · 扎实进阶', meta: '8h/周', weeks: 16, hoursPerWeek: 8 },
+] as const;
+
+function applyScenario(s: (typeof scenarios)[number]) {
+  weeks.value = s.weeks;
+  hoursPerWeek.value = s.hoursPerWeek;
+}
+
 onMounted(load);
 </script>
 
@@ -266,15 +321,57 @@ onMounted(load);
     <EmptyState v-else-if="loadError" :icon="AlertTriangle" title="路线加载失败" :description="loadError">
       <n-button size="small" @click="load">重试</n-button>
     </EmptyState>
-    <GlassCard v-else-if="!profileReady" class="rm__guide">
-      <EmptyState :icon="Stethoscope" title="先建立技能档案" description="学习路线从技能体检的缺口出发：先选择目标方向、学历并添加已掌握的技能。">
-        <n-button type="primary" @click="router.push('/app/check')">去技能体检</n-button>
-      </EmptyState>
+    <GlassCard v-else-if="!profileReady" class="rm__guide" tone="brand" padding="lg">
+      <div class="rm__guide-body">
+        <div class="rm__guide-head">
+          <span class="rm__guide-icon"><Stethoscope :size="22" /></span>
+          <div class="rm__guide-copy">
+            <h2>先建立技能档案</h2>
+            <p>学习路线从技能体检的缺口出发：先载入典型画像或手动完善技能档案，再按收益排序生成分阶段路线。</p>
+          </div>
+          <n-button type="primary" class="rm__guide-cta" @click="router.push('/app/check')">
+            <template #icon><Stethoscope :size="16" /></template>
+            去技能体检
+          </n-button>
+        </div>
+        <div class="rm__preset-grid">
+          <RouterLink
+            v-for="p in quickPresets"
+            :key="p.key"
+            :to="`/app/check?preset=${p.key}`"
+            class="rm__preset"
+            :style="{ '--p-c': p.accent }"
+          >
+            <span class="rm__preset-icon"><component :is="p.icon" :size="16" /></span>
+            <span class="rm__preset-text">
+              <span class="rm__preset-name">{{ p.label }}</span>
+              <span class="rm__preset-tags">{{ p.tagline }}</span>
+            </span>
+            <ChevronRight :size="15" class="rm__preset-go" />
+          </RouterLink>
+        </div>
+      </div>
     </GlassCard>
 
     <template v-else>
       <!-- 参数与汇总 -->
       <GlassCard class="rm__ctrl" padding="lg">
+        <div class="rm__scenarios" role="group" aria-label="备考情景快选">
+          <span class="rm__scenarios-label"><Zap :size="13" />情景快选</span>
+          <div class="rm__scenarios-list">
+            <button
+              v-for="sc in scenarios"
+              :key="sc.key"
+              type="button"
+              class="rm__scenario"
+              :class="{ 'is-active': weeks === sc.weeks && hoursPerWeek === sc.hoursPerWeek }"
+              @click="applyScenario(sc)"
+            >
+              <span>{{ sc.label }}</span>
+              <small class="num">{{ sc.meta }}</small>
+            </button>
+          </div>
+        </div>
         <div class="rm__ctrl-grid">
           <div class="rm__slider">
             <div class="rm__slider-head">
@@ -368,11 +465,41 @@ onMounted(load);
                 />
                 <SkillChip :name="it.skillName" :l1="it.categoryL1" :status="it.done ? 'have' : 'neutral'" size="sm" />
                 <span class="rm-stage__hours num">{{ it.hours }} 学时</span>
+                <span v-if="it.done" class="rm-stage__done-tag"><Check :size="11" :stroke-width="3" />已完成</span>
                 <span v-if="it.prereqs.length" class="rm-stage__pre">前置：{{ it.prereqs.join('、') }}</span>
               </li>
             </ul>
           </article>
         </div>
+
+        <!-- F4 黄金技术栈协同参考（可折叠紧凑面板） -->
+        <GlassCard v-if="profile?.target" class="rm__stacks" padding="md">
+          <button
+            type="button"
+            class="rm__stacks-toggle"
+            :aria-expanded="stacksOpen"
+            @click="stacksOpen = !stacksOpen"
+          >
+            <span class="rm__stacks-title">
+              <Layers :size="15" />
+              <b>黄金技术栈协同参考</b>
+              <small>Louvain 社区 × 共现 Lift，辅助判断组合技能的协同溢价</small>
+            </span>
+            <ChevronDown :size="16" class="rm__stacks-chev" :class="{ 'is-open': stacksOpen }" />
+          </button>
+          <div v-show="stacksOpen" class="rm__stacks-body">
+            <GoldenStacksPanel
+              :category="profile.target.category"
+              :region-scope="profile.target.regionScope"
+              :education-level="profile.target.educationLevel"
+              :theta="theta"
+              :skills="profileSkills"
+              :ready="profileReady"
+              compact
+              @simulate-stack="onSimulateStack"
+            />
+          </div>
+        </GlassCard>
       </template>
     </template>
   </div>
@@ -392,14 +519,201 @@ onMounted(load);
   color: var(--text-2);
 }
 .rm__guide { margin-top: 8px; }
-.rm__ctrl { margin-bottom: var(--gutter); }
-.rm__ctrl-grid {
+.rm__guide-body {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.rm__guide-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+@media (max-width: 760px) {
+  .rm__guide-head { flex-direction: column; }
+}
+.rm__guide-icon {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.5fr);
-  align-items: center;
-  gap: 20px 36px;
+  place-items: center;
+  flex-shrink: 0;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  color: var(--brand);
+  background: var(--grad-brand-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 42%, transparent);
+}
+.rm__guide-copy {
+  flex: 1;
+  min-width: 0;
+}
+.rm__guide-copy h2 {
+  margin: 0 0 6px;
+  font-size: var(--fs-20);
+  font-weight: 700;
+  color: var(--text-1);
+}
+.rm__guide-copy p {
+  margin: 0;
+  max-width: 680px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text-2);
+}
+.rm__guide-cta {
+  flex-shrink: 0;
+  align-self: center;
+}
+@media (max-width: 760px) {
+  .rm__guide-cta { align-self: flex-start; }
+}
+.rm__preset-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
 }
 @media (max-width: 1180px) {
+  .rm__preset-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 580px) {
+  .rm__preset-grid { grid-template-columns: 1fr; }
+}
+.rm__preset {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-1, var(--surface));
+  color: var(--text-1);
+  text-decoration: none;
+  transition:
+    transform var(--dur-1) var(--ease),
+    border-color var(--dur-1) var(--ease),
+    background var(--dur-1) var(--ease),
+    box-shadow var(--dur-1) var(--ease);
+}
+.rm__preset:hover {
+  transform: translateY(-1px);
+  border-color: var(--p-c);
+  background: var(--surface-2, var(--bg-2));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--p-c) 36%, transparent);
+}
+.rm__preset-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--p-c) 42%, transparent);
+  color: var(--p-c);
+  background: color-mix(in srgb, var(--p-c) 12%, var(--surface-sunken));
+}
+.rm__preset-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.rm__preset-name {
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 18px;
+  color: var(--text-1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rm__preset-tags {
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rm__preset-go {
+  flex-shrink: 0;
+  color: var(--text-2);
+  opacity: 0.75;
+  transition: transform var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+.rm__preset:hover .rm__preset-go {
+  transform: translateX(2px);
+  color: var(--p-c);
+  opacity: 1;
+}
+.rm__ctrl { margin-bottom: var(--gutter); }
+.rm__scenarios {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-bottom: 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.rm__scenarios-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: var(--brand);
+}
+.rm__scenarios-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.rm__scenario {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-sunken);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-2);
+  cursor: pointer;
+  transition:
+    border-color var(--dur-1) var(--ease),
+    background var(--dur-1) var(--ease),
+    color var(--dur-1) var(--ease),
+    box-shadow var(--dur-1) var(--ease);
+}
+.rm__scenario small {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.rm__scenario:hover {
+  border-color: color-mix(in srgb, var(--brand) 60%, var(--line-strong));
+  background: var(--surface-2, var(--bg-2));
+  color: var(--text-1);
+}
+.rm__scenario.is-active {
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 14%, var(--surface-2, var(--bg-2)));
+  color: var(--text-1);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--brand) 36%, transparent);
+}
+.rm__scenario.is-active small {
+  color: var(--brand);
+}
+.rm__ctrl-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.85fr);
+  align-items: center;
+  gap: 20px 30px;
+}
+@media (max-width: 1220px) {
   .rm__ctrl-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .rm__kpis { grid-column: 1 / -1; }
 }
@@ -422,27 +736,34 @@ onMounted(load);
 .rm__slider-head b {
   font-size: var(--fs-20);
   color: var(--brand);
-  text-shadow: var(--text-glow);
 }
 .rm__kpis {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-  gap: 16px;
-  padding-left: 28px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding-left: 24px;
   border-left: 1px solid var(--line);
 }
-@media (max-width: 1180px) {
+@media (max-width: 1220px) {
   .rm__kpis { padding-left: 0; border-left: 0; }
+}
+@media (max-width: 680px) {
+  .rm__kpis { grid-template-columns: 1fr; }
 }
 .rm__kpi {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-ctl);
+  border: 1px solid var(--line);
+  background: var(--surface-sunken);
 }
 .rm__kpi > span {
-  font-size: var(--fs-12);
-  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
 }
 .rm__kpi b {
   display: flex;
@@ -458,22 +779,22 @@ onMounted(load);
 .rm__kpi b i {
   font-style: normal;
   font-size: var(--fs-16);
-  color: var(--text-3);
+  color: var(--text-2);
 }
 .rm__kpi-hi {
   color: var(--ok);
-  text-shadow: 0 0 16px color-mix(in srgb, var(--ok) 45%, transparent);
 }
 .rm__kpi small {
-  font-size: 11px;
-  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-2);
 }
 .rm__progress {
   display: block;
   height: 6px;
   margin-top: 6px;
   border-radius: 999px;
-  background: rgba(120, 160, 255, 0.1);
+  background: var(--surface-2, var(--bg-2));
   overflow: hidden;
 }
 .rm__progress i {
@@ -490,7 +811,7 @@ onMounted(load);
   gap: 4px 14px;
   margin: 16px 0 0;
   font-size: var(--fs-12);
-  color: var(--text-3);
+  color: var(--text-2);
 }
 .rm__planning {
   display: inline-flex;
@@ -542,33 +863,33 @@ onMounted(load);
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 16px 18px;
+  padding: 16px 18px 16px 21px;
   border-radius: var(--radius-card);
-  border: 1px solid var(--line);
-  background: var(--surface);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
+  border: 1px solid color-mix(in srgb, var(--c) 26%, var(--line));
+  background: var(--surface-1, var(--surface));
   box-shadow: var(--shadow-card);
+  overflow: hidden;
   animation: rise 460ms var(--ease) both;
   animation-delay: calc(var(--i) * 60ms);
   transition:
-    border-color var(--dur-2) var(--ease),
-    box-shadow var(--dur-2) var(--ease);
+    border-color var(--dur-1) var(--ease),
+    background var(--dur-1) var(--ease),
+    box-shadow var(--dur-1) var(--ease);
 }
 .rm-stage::before {
   content: '';
   position: absolute;
-  left: 18px;
-  right: 18px;
-  top: 0;
-  height: 2px;
-  border-radius: 0 0 2px 2px;
+  left: 0;
+  top: 12px;
+  bottom: 12px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
   background: var(--c);
-  box-shadow: 0 0 10px var(--c);
 }
 .rm-stage.is-active {
-  border-color: color-mix(in srgb, var(--c) 55%, transparent);
-  box-shadow: var(--shadow-card), 0 0 26px -6px color-mix(in srgb, var(--c) 60%, transparent);
+  border-color: var(--c);
+  background: var(--surface-2, var(--bg-2));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--c) 38%, transparent), var(--shadow-card);
 }
 .rm-stage__head {
   display: flex;
@@ -581,7 +902,6 @@ onMounted(load);
   font-weight: 600;
   line-height: 1;
   color: var(--c);
-  text-shadow: 0 0 14px color-mix(in srgb, var(--c) 50%, transparent);
 }
 .rm-stage__head div {
   display: flex;
@@ -593,7 +913,7 @@ onMounted(load);
 }
 .rm-stage__head span {
   font-size: var(--fs-12);
-  color: var(--text-3);
+  color: var(--text-2);
 }
 .rm-stage__gain {
   margin-left: auto;
@@ -603,7 +923,7 @@ onMounted(load);
 }
 .rm-stage__gain small {
   margin-right: 4px;
-  color: var(--text-3);
+  color: var(--text-2);
 }
 .rm-stage__gain b {
   font-size: var(--fs-16);
@@ -611,14 +931,14 @@ onMounted(load);
 }
 .rm-stage__reason {
   margin: 0;
-  font-size: var(--fs-12);
+  font-size: 12.5px;
   line-height: 20px;
   color: var(--text-2);
 }
 .rm-stage__items {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   margin: 0;
   padding: 10px 0 0;
   border-top: 1px dashed var(--line);
@@ -629,16 +949,85 @@ onMounted(load);
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  padding: 4px 6px;
+  margin: 0 -6px;
+  border-radius: var(--radius-sm);
+  transition:
+    opacity var(--dur-2) var(--ease),
+    background var(--dur-2) var(--ease);
+}
+.rm-stage__items li.is-done {
+  opacity: 0.72;
+  background: color-mix(in srgb, var(--ok) 7%, transparent);
 }
 .rm-stage__hours {
   font-size: var(--fs-12);
-  color: var(--text-3);
+  color: var(--text-2);
+}
+.rm-stage__done-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ok) 45%, transparent);
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ok);
 }
 .rm-stage__pre {
-  font-size: 11px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.rm-stage__items li.is-done .rm-stage__hours,
+.rm-stage__items li.is-done .rm-stage__pre { text-decoration: line-through; }
+/* F4 黄金技术栈折叠参考区 */
+.rm__stacks {
+  margin-top: var(--gutter);
+}
+.rm__stacks-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-1);
+  text-align: left;
+  cursor: pointer;
+}
+.rm__stacks-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  color: var(--brand);
+}
+.rm__stacks-title b {
+  font-size: var(--fs-14);
+  font-weight: 600;
+  color: var(--text-1);
+}
+.rm__stacks-title small {
+  font-size: 12px;
   color: var(--text-3);
 }
-.rm-stage__items li.is-done .rm-stage__hours { text-decoration: line-through; }
+.rm__stacks-chev {
+  flex-shrink: 0;
+  color: var(--text-3);
+  transition: transform var(--dur-2) var(--ease);
+}
+.rm__stacks-chev.is-open {
+  transform: rotate(180deg);
+}
+.rm__stacks-body {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
 @keyframes rise {
   from {
     opacity: 0;

@@ -51,18 +51,25 @@ import { LabelLayout, UniversalTransition } from 'echarts/features';
 import { CanvasRenderer } from 'echarts/renderers';
 import 'echarts-wordcloud';
 import { alpha, readTokens, type Tokens } from './cssVar';
+import { themeMode, type ThemeMode } from './mode';
 import { colorOfL1 } from './skillColors';
 
 export { echarts };
 
-export const themeName = 'compass-dark';
+export const THEME_R3 = 'compass-dark';
+export const THEME_OBSIDIAN = 'compass-obsidian';
+export const themeName = THEME_R3;
 
-let registered = false;
+export function echartsThemeFor(mode: ThemeMode): string {
+  return mode === 'obsidian' ? THEME_OBSIDIAN : THEME_R3;
+}
 
-/** 幂等：注册组件与主题。BaseChart 模块加载时自动调用 */
-export function setupEcharts(): void {
-  if (registered) return;
-  registered = true;
+let componentsRegistered = false;
+const registeredThemes = new Set<string>();
+
+function ensureComponents(): void {
+  if (componentsRegistered) return;
+  componentsRegistered = true;
   echarts.use([
     CanvasRenderer,
     BarChart,
@@ -106,7 +113,22 @@ export function setupEcharts(): void {
     LabelLayout,
     UniversalTransition,
   ]);
-  echarts.registerTheme(themeName, buildTheme(readTokens()));
+}
+
+/** 按需惰性注册对应 ECharts 主题（仅在对应 DOM 主题激活时读取 tokens，避免串色） */
+export function ensureEchartsTheme(mode: ThemeMode = themeMode.value): string {
+  ensureComponents();
+  const name = echartsThemeFor(mode);
+  if (!registeredThemes.has(name)) {
+    echarts.registerTheme(name, buildTheme(readTokens(), mode));
+    registeredThemes.add(name);
+  }
+  return name;
+}
+
+/** 幂等：注册组件与当前激活主题。BaseChart 模块加载时自动调用 */
+export function setupEcharts(): void {
+  ensureEchartsTheme(themeMode.value);
 }
 
 let mapPending: Promise<void> | null = null;
@@ -151,7 +173,8 @@ function reducedMotion(): boolean {
   return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 }
 
-function buildTheme(t: Tokens) {
+function buildTheme(t: Tokens, mode: ThemeMode) {
+  const obsidian = mode === 'obsidian';
   const numFont = `Barlow, ${t.fontSans}`;
   const glow = alpha(t.brand, 0.6);
   const axisBase = {
@@ -162,7 +185,9 @@ function buildTheme(t: Tokens) {
     splitArea: { show: false },
     nameTextStyle: { color: t.text3, fontSize: 12 },
   };
-  const emphasisGlow = { itemStyle: { shadowBlur: 18, shadowColor: glow } };
+  const emphasisGlow = obsidian
+    ? { itemStyle: { shadowBlur: 10, shadowColor: alpha(t.brand, 0.3) } }
+    : { itemStyle: { shadowBlur: 18, shadowColor: glow } };
   // echarts-gl 三维坐标（按需加载；主题按组件类型合并，GL 仍用 textStyle 旧写法）
   const axis3D = {
     axisLine: { lineStyle: { color: t.lineStrong } },
@@ -212,12 +237,14 @@ function buildTheme(t: Tokens) {
       pageIconInactiveColor: t.text3,
     },
     tooltip: {
-      backgroundColor: alpha(t.bg2, 0.78),
-      borderColor: t.lineStrong,
+      backgroundColor: obsidian ? alpha(t.bg2, 0.96) : 'rgba(12, 20, 38, 0.9)',
+      borderColor: obsidian ? t.lineStrong : 'rgba(45, 212, 230, 0.32)',
       borderWidth: 1,
       padding: [10, 14],
       textStyle: { color: t.text1, fontSize: 13, fontFamily: numFont },
-      extraCssText: `backdrop-filter: blur(14px) saturate(140%); -webkit-backdrop-filter: blur(14px) saturate(140%); border-radius: ${t.radiusCtl}; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);`,
+      extraCssText: obsidian
+        ? 'border-radius: 10px; box-shadow: 0 16px 40px -8px rgba(0, 0, 0, 0.65);'
+        : 'backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-radius: 10px; box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.14);',
       axisPointer: {
         lineStyle: { color: alpha(t.brand, 0.5), width: 1 },
         crossStyle: { color: alpha(t.brand, 0.5) },
@@ -235,7 +262,7 @@ function buildTheme(t: Tokens) {
     // 单系列柱形默认品牌渐变；多系列请在 series.itemStyle.color 里用 gradientOf(色) 覆盖
     bar: {
       barMaxWidth: 28,
-      itemStyle: { borderRadius: [4, 4, 0, 0], color: brandGradientStatic(t) },
+      itemStyle: { borderRadius: [4, 4, 0, 0], color: brandGradientStatic(t, mode) },
       emphasis: emphasisGlow,
     },
     line: {
@@ -259,7 +286,11 @@ function buildTheme(t: Tokens) {
       axisName: { color: t.text2, fontSize: 12 },
       axisLine: { lineStyle: { color: t.line } },
       splitLine: { lineStyle: { color: t.line } },
-      splitArea: { areaStyle: { color: [alpha(t.brand2, 0.02), alpha(t.brand2, 0.05)] } },
+      splitArea: {
+        areaStyle: {
+          color: obsidian ? ['rgba(255, 255, 255, 0.015)', 'rgba(255, 255, 255, 0.035)'] : [alpha(t.brand2, 0.02), alpha(t.brand2, 0.05)],
+        },
+      },
       symbolSize: 4,
       lineStyle: { width: 2 },
       areaStyle: { opacity: 0.18 },
@@ -297,13 +328,17 @@ function buildTheme(t: Tokens) {
       detail: { color: t.text1, fontFamily: numFont },
     },
     geo: {
-      itemStyle: { areaColor: alpha(t.bg1, 0.9), borderColor: alpha(t.brand2, 0.45), borderWidth: 1 },
+      itemStyle: obsidian
+        ? { areaColor: t.surface, borderColor: t.lineStrong, borderWidth: 1 }
+        : { areaColor: alpha(t.bg1, 0.9), borderColor: alpha(t.brand2, 0.45), borderWidth: 1 },
       label: { color: t.text3 },
       emphasis: { itemStyle: { areaColor: alpha(t.brand, 0.22) }, label: { color: t.text1 } },
       select: { itemStyle: { areaColor: alpha(t.brand, 0.3) }, label: { color: t.text1 } },
     },
     map: {
-      itemStyle: { areaColor: alpha(t.bg1, 0.9), borderColor: alpha(t.brand2, 0.45), borderWidth: 1 },
+      itemStyle: obsidian
+        ? { areaColor: t.surface, borderColor: t.lineStrong, borderWidth: 1 }
+        : { areaColor: alpha(t.bg1, 0.9), borderColor: alpha(t.brand2, 0.45), borderWidth: 1 },
       label: { color: t.text3 },
       emphasis: { itemStyle: { areaColor: alpha(t.brand, 0.22) }, label: { color: t.text1 } },
     },
@@ -333,7 +368,7 @@ function buildTheme(t: Tokens) {
 }
 
 /** 主题对象里不能放实例方法，这里直接给 LinearGradient 的纯对象写法 */
-function brandGradientStatic(t: Tokens) {
+function brandGradientStatic(t: Tokens, mode: ThemeMode) {
   return {
     type: 'linear',
     x: 0,
@@ -341,7 +376,7 @@ function brandGradientStatic(t: Tokens) {
     x2: 0,
     y2: 0,
     colorStops: [
-      { offset: 0, color: alpha(t.brand2, 0.3) },
+      { offset: 0, color: mode === 'obsidian' ? alpha(t.brand, 0.72) : alpha(t.brand2, 0.3) },
       { offset: 1, color: t.brand },
     ],
   };

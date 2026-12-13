@@ -1,17 +1,22 @@
 <script setup lang="ts">
 /**
- * 「从简历 / 课程文本识别技能」弹窗：粘贴文本 → POST /career/extract-skills → 勾选确认 → 并入档案。
- * 隐私：醒目提示原文只在内存中处理、不保存；关闭弹窗即清空输入与结果。
+ * 「从简历 / 课程文本识别技能」弹窗：支持本地 PDF 简历提取或粘贴文本 → POST /career/extract-skills → 勾选确认 → 并入档案。
+ * 隐私：PDF 仅在浏览器本地解析，不上传原文件；文本仅在内存中处理、不落库；关闭弹窗即清空输入与结果。
  * Props：show（v-model:show）、owned 已在档案的 skillId 集合
  * 事件：merge(选中的技能)
  */
 import { computed, ref, watch } from 'vue';
-import { NButton, NCheckbox, NInput, NModal, useMessage } from 'naive-ui';
-import { Cpu, FileSearch, ShieldCheck } from 'lucide-vue-next';
+import { NButton, NCheckbox, NInput, NModal, NSpin, useMessage } from 'naive-ui';
+import { AlertTriangle, Cpu, FileSearch, FileText, FileUp, ShieldCheck, X } from 'lucide-vue-next';
 import { extractSkills } from '@/api/career';
 import type { ExtractedSkill, ExtractSkillsResult, Proficiency } from '@/api/types';
 import SkillChip from '@/components/common/SkillChip.vue';
 import { useDimsStore } from '@/stores/dims';
+import { extractTextFromPdf, type PdfExtractResult } from '@/utils/pdfExtract';
+
+interface PdfStatus extends PdfExtractResult {
+  fileName: string;
+}
 
 const show = defineModel<boolean>('show', { required: true });
 const props = defineProps<{ owned: Set<string> }>();
@@ -20,34 +25,109 @@ const emit = defineEmits<{ merge: [skills: ExtractedSkill[]] }>();
 const message = useMessage();
 const dims = useDimsStore();
 
+const fileInputRef = ref<HTMLInputElement | null>(null);
 const text = ref('');
 const loading = ref(false);
+const pdfParsing = ref(false);
+const dragging = ref(false);
+const pdfStatus = ref<PdfStatus | null>(null);
+const pdfFileName = ref('');
 const result = ref<ExtractSkillsResult | null>(null);
 const rows = ref<(ExtractedSkill & { checked: boolean })[]>([]);
 const maxLen = 4000;
+let sessionSeq = 0;
 
-// 关闭即清空：原文不在页面里多留一秒
+// 关闭即清空：原文与解析记录不在页面里多留一秒
 watch(show, (v) => {
   if (!v) {
+    sessionSeq += 1;
     text.value = '';
+    loading.value = false;
+    pdfParsing.value = false;
+    dragging.value = false;
+    pdfStatus.value = null;
+    pdfFileName.value = '';
     result.value = null;
     rows.value = [];
+    if (fileInputRef.value) fileInputRef.value.value = '';
   }
 });
 
+function triggerPickPdf() {
+  if (loading.value || pdfParsing.value) return;
+  fileInputRef.value?.click();
+}
+
+async function handlePdfFile(file: File | null | undefined) {
+  if (!file || loading.value || pdfParsing.value) return;
+  const mySession = sessionSeq;
+  pdfParsing.value = true;
+  pdfFileName.value = file.name;
+  try {
+    const res = await extractTextFromPdf(file);
+    if (mySession !== sessionSeq || !show.value) return;
+    text.value = res.text;
+    pdfStatus.value = { ...res, fileName: file.name };
+    result.value = null;
+    rows.value = [];
+  } catch (e) {
+    if (mySession !== sessionSeq || !show.value) return;
+    message.error((e as Error).message || 'PDF 解析失败');
+  } finally {
+    if (mySession === sessionSeq) {
+      pdfParsing.value = false;
+      pdfFileName.value = '';
+    }
+    if (fileInputRef.value) fileInputRef.value.value = '';
+  }
+}
+
+function onFileChange(e: Event) {
+  const input = e.target as HTMLInputElement | null;
+  const file = input?.files?.[0];
+  void handlePdfFile(file);
+}
+
+function onDragOver(e: DragEvent) {
+  e.preventDefault();
+  if (loading.value || pdfParsing.value) return;
+  dragging.value = true;
+}
+
+function onDragLeave(e: DragEvent) {
+  e.preventDefault();
+  if ((e.currentTarget as HTMLElement | null)?.contains(e.relatedTarget as Node | null)) return;
+  dragging.value = false;
+}
+
+function onDrop(e: DragEvent) {
+  e.preventDefault();
+  dragging.value = false;
+  if (loading.value || pdfParsing.value) return;
+  const file = e.dataTransfer?.files?.[0];
+  void handlePdfFile(file);
+}
+
+function clearPdfStatus() {
+  pdfStatus.value = null;
+}
+
 async function run() {
   const t = text.value.trim();
-  if (!t) return;
+  if (!t || loading.value || pdfParsing.value) return;
+  const mySession = sessionSeq;
   loading.value = true;
   try {
     const r = await extractSkills(t);
+    if (mySession !== sessionSeq || !show.value) return;
     result.value = r;
     rows.value = r.skills.map((s) => ({ ...s, checked: !props.owned.has(s.skillId) }));
     if (!r.skills.length) message.info('没有识别到字典中的技能，可以换一段更具体的描述');
   } catch (e) {
+    if (mySession !== sessionSeq || !show.value) return;
     message.error((e as Error).message);
   } finally {
-    loading.value = false;
+    if (mySession === sessionSeq) loading.value = false;
   }
 }
 
@@ -67,12 +147,79 @@ function confirm() {
 </script>
 
 <template>
-  <n-modal v-model:show="show" preset="card" class="xd" :style="{ width: 'min(680px, calc(100vw - 24px))' }" title="从简历 / 课程文本识别技能" :mask-closable="!loading">
+  <n-modal
+    v-model:show="show"
+    preset="card"
+    class="xd"
+    :style="{ width: 'min(680px, calc(100vw - 24px))' }"
+    title="从简历 / 课程文本识别技能"
+    :mask-closable="!loading && !pdfParsing"
+    :closable="!loading && !pdfParsing"
+    :close-on-esc="!loading && !pdfParsing"
+  >
     <div class="xd__privacy">
       <ShieldCheck :size="20" />
       <div>
         <b>原文只在内存中处理，不保存</b>
         <span>不写数据库、不写日志；只有你勾选确认的技能标签会写入档案。关闭弹窗即清空。</span>
+      </div>
+    </div>
+
+    <!-- 本地 PDF 简历拖放 / 选择区 -->
+    <div
+      class="xd__drop"
+      :class="{ 'is-dragging': dragging, 'is-busy': pdfParsing, 'is-disabled': loading || pdfParsing }"
+      role="button"
+      tabindex="0"
+      aria-label="上传 PDF 简历"
+      @click="triggerPickPdf"
+      @keydown.enter.prevent="triggerPickPdf"
+      @keydown.space.prevent="triggerPickPdf"
+      @dragenter.prevent="onDragOver"
+      @dragover="onDragOver"
+      @dragleave="onDragLeave"
+      @drop="onDrop"
+    >
+      <input
+        ref="fileInputRef"
+        type="file"
+        accept=".pdf,application/pdf"
+        class="xd__file-input"
+        :disabled="loading || pdfParsing"
+        @click.stop
+        @change="onFileChange"
+      />
+      <template v-if="pdfParsing">
+        <n-spin size="small" />
+        <div class="xd__drop-copy">
+          <b>正在浏览器本地解析 PDF…</b>
+          <span>{{ pdfFileName || '读取文档文本层中' }}</span>
+        </div>
+      </template>
+      <template v-else>
+        <span class="xd__drop-icon"><FileUp :size="18" /></span>
+        <div class="xd__drop-copy">
+          <b>上传 PDF 简历（本地浏览器解析，不上传原文件、不落库；≤ 10MB、最多 15 页）</b>
+          <span>拖拽 PDF 到此处，或点击选择文件；解析后自动填入下方文本框，可先脱敏再识别</span>
+        </div>
+      </template>
+    </div>
+
+    <!-- PDF 解析结果状态条 -->
+    <div v-if="pdfStatus" class="xd__pdf-meta">
+      <div class="xd__pdf-bar">
+        <FileText :size="14" class="xd__pdf-icon" />
+        <span class="xd__pdf-name" :title="pdfStatus.fileName">{{ pdfStatus.fileName }}</span>
+        <span class="xd__pdf-stat num">
+          已解析 {{ pdfStatus.processedPages }}/{{ pdfStatus.pageCount }} 页 · 共 {{ pdfStatus.totalChars }} 字
+        </span>
+        <button type="button" class="xd__pdf-clear" aria-label="关闭解析提示" @click="clearPdfStatus">
+          <X :size="13" />
+        </button>
+      </div>
+      <div v-if="pdfStatus.truncated" class="xd__pdf-warn" role="alert">
+        <AlertTriangle :size="14" />
+        <span>原文超过 4000 字，已智能截断保留前 4000 字，可在下方手动裁剪敏感信息</span>
       </div>
     </div>
 
@@ -82,11 +229,11 @@ function confirm() {
       :maxlength="maxLen"
       show-count
       :autosize="{ minRows: 6, maxRows: 12 }"
-      placeholder="粘贴简历片段、课程名称或项目经历，例如：熟练掌握 Python 和 SQL，熟悉 MySQL，做过基于 Spark 的课程项目……"
-      :disabled="loading"
+      placeholder="粘贴简历片段、课程名称或项目经历，或通过上方上传 PDF 简历自动填入。识别前可手动删去姓名、手机号、邮箱等隐私信息。"
+      :disabled="loading || pdfParsing"
     />
     <div class="xd__run">
-      <n-button type="primary" :loading="loading" :disabled="!text.trim()" @click="run">
+      <n-button type="primary" :loading="loading" :disabled="pdfParsing || !text.trim()" @click="run">
         <template #icon><FileSearch :size="16" /></template>
         识别技能
       </n-button>
@@ -109,7 +256,7 @@ function confirm() {
     <template #footer>
       <div class="xd__foot">
         <span v-if="rows.length" class="text-12 text-ink-3">已选 {{ picked.length }} / {{ rows.length }} 项；已在档案的技能会按这里的熟练度更新</span>
-        <n-button :disabled="!picked.length" type="primary" @click="confirm">并入档案（{{ picked.length }}）</n-button>
+        <n-button :disabled="!picked.length || pdfParsing || loading" type="primary" @click="confirm">并入档案（{{ picked.length }}）</n-button>
       </div>
     </template>
   </n-modal>
@@ -120,13 +267,12 @@ function confirm() {
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  margin-bottom: 14px;
+  margin-bottom: 12px;
   padding: 12px 14px;
   border-radius: var(--radius-ctl);
-  border: 1px solid color-mix(in srgb, var(--ok) 50%, transparent);
-  background: color-mix(in srgb, var(--ok) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ok) 42%, var(--line));
+  background: color-mix(in srgb, var(--ok) 8%, var(--surface-sunken));
   color: var(--ok);
-  box-shadow: 0 0 24px -10px var(--ok);
 }
 .xd__privacy div {
   display: flex;
@@ -139,6 +285,127 @@ function confirm() {
 .xd__privacy span {
   font-size: var(--fs-12);
   color: var(--text-2);
+}
+.xd__drop {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-ctl);
+  border: 1px dashed var(--line-strong);
+  background: var(--surface-sunken);
+  cursor: pointer;
+  transition:
+    border-color var(--dur-1) var(--ease),
+    background var(--dur-1) var(--ease);
+}
+.xd__drop:hover:not(.is-disabled),
+.xd__drop.is-dragging {
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 8%, var(--surface-2, var(--bg-2)));
+}
+.xd__drop.is-disabled {
+  opacity: 0.72;
+  cursor: wait;
+}
+.xd__file-input {
+  display: none;
+}
+.xd__drop-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--brand) 36%, var(--line));
+  background: color-mix(in srgb, var(--brand) 10%, var(--surface-1, var(--surface)));
+  color: var(--brand);
+}
+.xd__drop-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.xd__drop-copy b {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-1);
+  line-height: 1.45;
+}
+.xd__drop-copy span {
+  font-size: var(--fs-12);
+  color: var(--text-3);
+  line-height: 1.45;
+}
+.xd__pdf-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.xd__pdf-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius-ctl);
+  border: 1px solid var(--line);
+  background: var(--surface-2, var(--bg-2));
+  font-size: var(--fs-12);
+  color: var(--text-2);
+}
+.xd__pdf-icon {
+  flex-shrink: 0;
+  color: var(--brand);
+}
+.xd__pdf-name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  font-weight: 600;
+  color: var(--text-1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.xd__pdf-stat {
+  flex-shrink: 0;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.xd__pdf-clear {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+}
+.xd__pdf-clear:hover {
+  color: var(--text-1);
+  background: var(--surface-hover);
+}
+.xd__pdf-warn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius-ctl);
+  border: 1px solid color-mix(in srgb, var(--gap) 48%, var(--line));
+  background: color-mix(in srgb, var(--gap) 10%, var(--surface-sunken));
+  font-size: var(--fs-12);
+  color: var(--gap);
+  line-height: 1.45;
+}
+.xd__pdf-warn svg {
+  flex-shrink: 0;
 }
 .xd__run {
   display: flex;
@@ -193,7 +460,8 @@ function confirm() {
   flex-shrink: 0;
   padding: 2px;
   border-radius: 999px;
-  background: rgba(120, 160, 255, 0.08);
+  border: 1px solid var(--line);
+  background: var(--surface-2, var(--bg-2));
 }
 .xd__level button {
   height: 22px;
@@ -208,6 +476,7 @@ function confirm() {
 .xd__level button.on {
   color: var(--text-on-brand);
   background: var(--brand);
+  font-weight: 600;
 }
 .xd__foot {
   display: flex;
@@ -217,5 +486,6 @@ function confirm() {
 }
 @media (max-width: 560px) {
   .xd__evidence { display: none; }
+  .xd__pdf-bar { flex-wrap: wrap; }
 }
 </style>

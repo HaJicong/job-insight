@@ -12,6 +12,7 @@ import { getCityOpportunity } from '@/api/market';
 import type { CityOpportunity } from '@/api/types';
 import { alpha, cssVar } from '@/theme/cssVar';
 import { formatNumber, formatPercent, formatSalary } from '@/utils/format';
+import { escapeHtml } from '@/utils/escape';
 import { asOption, axisSalary, provinceGeoName, salaryColorIn, salaryVisualMap, tierColor, tipRow, tipTitle, useDrill, useLoader } from '../shared';
 
 const drill = useDrill();
@@ -72,8 +73,8 @@ const mapOption = computed(() => {
       formatter: (p: { seriesType: string; name: string; data?: { c?: CityOpportunity } }) => {
         if (p.data?.c) return cityTip(p.data.c);
         const prov = provinces.value.get(p.name);
-        if (!prov) return `${p.name}<br/>暂无城市数据`;
-        return tipTitle(p.name) + tipRow(brand2, '省内城市岗位数', formatNumber(prov.jobs)) + `<div style="color:${cssVar('--text-3')};margin-top:4px">${prov.cities.join('、')}</div>`;
+        if (!prov) return `${escapeHtml(p.name)}<br/>暂无城市数据`;
+        return tipTitle(p.name) + tipRow(brand2, '省内城市岗位数', formatNumber(prov.jobs)) + `<div style="color:${cssVar('--text-3')};margin-top:4px">${escapeHtml(prov.cities.join('、'))}</div>`;
       },
     },
     geo: {

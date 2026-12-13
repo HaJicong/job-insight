@@ -9,6 +9,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.jdbc.BadSqlGrammarException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -16,9 +17,12 @@ import org.springframework.stereotype.Service;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 启动引导：① 无 admin 且 JI_ADMIN_PASSWORD 非空时建管理员；② 载入内存索引；
@@ -30,11 +34,18 @@ import java.util.Map;
 public class BootstrapService {
     private static final Logger log = LoggerFactory.getLogger(BootstrapService.class);
 
+    private static final String[][] DEMO_PRESET_SKILLS = {
+            {"Python", "proficient"}, {"SQL", "proficient"}, {"MySQL", "familiar"},
+            {"Linux", "familiar"}, {"Git", "proficient"}, {"Java", "familiar"}
+    };
+
     private final JdbcTemplate jdbc;
     private final IndexService index;
     private final AdminService admin;
     private final AppProps props;
     private volatile boolean adminChecked;
+    private volatile boolean demoBookmarksChecked;
+    private volatile boolean demoBookmarkTableWarned;
 
     public BootstrapService(JdbcTemplate jdbc, IndexService index, AdminService admin, AppProps props) {
         this.jdbc = jdbc;
@@ -87,21 +98,130 @@ public class BootstrapService {
         jdbc.update("INSERT IGNORE INTO sys_user (username, password_hash, display_name, role, login_enabled) VALUES (?, ?, '小林（演示）', 'student', 0)",
                 AuthService.DEMO_USER, new BCryptPasswordEncoder().encode(Base64.getEncoder().encodeToString(rnd)));
         Long uid = jdbc.queryForObject("SELECT id FROM sys_user WHERE username = ?", Long.class, AuthService.DEMO_USER);
-        Integer has = jdbc.queryForObject("SELECT (SELECT COUNT(*) FROM student_skill_profile WHERE user_id = ?) "
-                + "+ (SELECT COUNT(*) FROM student_target WHERE user_id = ?)", Integer.class, uid, uid);
-        if (has != null && has > 0) {
+        if (uid == null) {
             return;
         }
-        String[][] preset = {{"Python", "proficient"}, {"SQL", "proficient"}, {"MySQL", "familiar"}, {"Linux", "familiar"},
-                {"Git", "proficient"}, {"Java", "familiar"}};
-        for (String[] p : preset) {
-            String id = byName(snap, p[0]);
-            if (id != null) {
-                jdbc.update("INSERT IGNORE INTO student_skill_profile (user_id, skill_id, level, source) VALUES (?, ?, ?, 'demo')", uid, id, p[1]);
+        Integer has = jdbc.queryForObject("SELECT (SELECT COUNT(*) FROM student_skill_profile WHERE user_id = ?) "
+                + "+ (SELECT COUNT(*) FROM student_target WHERE user_id = ?)", Integer.class, uid, uid);
+        if (has == null || has == 0) {
+            for (String[] p : DEMO_PRESET_SKILLS) {
+                String id = byName(snap, p[0]);
+                if (id != null) {
+                    jdbc.update("INSERT IGNORE INTO student_skill_profile (user_id, skill_id, level, source) VALUES (?, ?, ?, 'demo')", uid, id, p[1]);
+                }
+            }
+            jdbc.update("INSERT IGNORE INTO student_target (user_id, category, region_scope, education_level) VALUES (?, 'data_bigdata', '一线', '本科')", uid);
+            log.info("已预置演示学生 demo 的技能档案与目标");
+        }
+        ensureDemoBookmarks(snap, uid);
+    }
+
+    private void ensureDemoBookmarks(Snapshot snap, long uid) {
+        if (demoBookmarksChecked || snap.jobs.isEmpty()) {
+            return;
+        }
+        try {
+            Integer existing = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM student_job_bookmark WHERE user_id = ?", Integer.class, uid);
+            if (existing != null && existing > 0) {
+                demoBookmarksChecked = true;
+                return;
+            }
+            Set<String> presetSkillIds = new HashSet<>();
+            for (String[] p : DEMO_PRESET_SKILLS) {
+                String id = byName(snap, p[0]);
+                if (id != null) {
+                    presetSkillIds.add(id);
+                }
+            }
+            Comparator<Snapshot.Job> jobRanker = Comparator
+                    .comparingInt((Snapshot.Job j) -> j.eduRank() <= 2 ? 0 : 1)
+                    .thenComparing(Comparator.comparingInt((Snapshot.Job j) -> presetSkillOverlap(j, presetSkillIds)).reversed())
+                    .thenComparing(Comparator.comparingLong((Snapshot.Job j) -> j.salaryAvg() == null ? Long.MIN_VALUE : j.salaryAvg()).reversed())
+                    .thenComparing(Snapshot.Job::jobId);
+
+            List<Snapshot.Job> primary = snap.jobs.stream()
+                    .filter(j -> "data_bigdata".equals(j.category())
+                            && j.jobId() != null && !j.jobId().isBlank()
+                            && j.lvTotal() > 0
+                            && j.salaryAvg() != null && j.salaryAvg() > 0)
+                    .sorted(jobRanker)
+                    .toList();
+
+            List<String> picked = new ArrayList<>(4);
+            Set<String> pickedIds = new HashSet<>();
+            Set<String> seenCompanies = new HashSet<>();
+
+            pickFromPool(primary, picked, pickedIds, seenCompanies, 4);
+            if (picked.size() < 4) {
+                List<Snapshot.Job> fallback = snap.jobs.stream()
+                        .filter(j -> j.jobId() != null && !j.jobId().isBlank()
+                                && j.lvTotal() > 0
+                                && !pickedIds.contains(j.jobId()))
+                        .sorted(Comparator
+                                .comparingInt((Snapshot.Job j) -> "data_bigdata".equals(j.category()) ? 0 : 1)
+                                .thenComparing(jobRanker))
+                        .toList();
+                pickFromPool(fallback, picked, pickedIds, seenCompanies, 4);
+            }
+
+            if (picked.isEmpty()) {
+                return;
+            }
+
+            String[][] templates = {
+                    {"interview", "一面已约，重点复习数仓分层建模与 SQL 窗口函数"},
+                    {"applied", "已投递，岗位与当前 Python/SQL 栈高度匹配"},
+                    {"saved", "高薪冲刺岗，计划补齐 Spark/Flink 后投递"},
+                    {"saved", "备选对比岗，用于横向对比核心技能门槛"}
+            };
+            for (int i = 0; i < picked.size(); i++) {
+                jdbc.update("INSERT IGNORE INTO student_job_bookmark (user_id, job_id, status, note) VALUES (?, ?, ?, ?)",
+                        uid, picked.get(i), templates[i][0], templates[i][1]);
+            }
+            demoBookmarksChecked = true;
+            log.info("已预置 {} 条演示账号意向备选岗位", picked.size());
+        } catch (BadSqlGrammarException e) {
+            if (!demoBookmarkTableWarned) {
+                demoBookmarkTableWarned = true;
+                log.info("student_job_bookmark 尚未建表，跳过演示备选池预置");
             }
         }
-        jdbc.update("INSERT IGNORE INTO student_target (user_id, category, region_scope, education_level) VALUES (?, 'data_bigdata', '一线', '本科')", uid);
-        log.info("已预置演示学生 demo 的技能档案与目标");
+    }
+
+    private static int presetSkillOverlap(Snapshot.Job j, Set<String> presetSkillIds) {
+        if (presetSkillIds.isEmpty() || j.lv() == null || j.lv().isEmpty()) {
+            return 0;
+        }
+        int overlap = 0;
+        for (String sid : j.lv().keySet()) {
+            if (presetSkillIds.contains(sid)) {
+                overlap++;
+            }
+        }
+        return overlap;
+    }
+
+    private static void pickFromPool(List<Snapshot.Job> pool, List<String> picked,
+                                     Set<String> pickedIds, Set<String> seenCompanies, int limit) {
+        for (Snapshot.Job j : pool) {
+            if (picked.size() >= limit) {
+                return;
+            }
+            String comp = j.company() == null ? "" : j.company().strip();
+            if (!comp.isEmpty() && !pickedIds.contains(j.jobId()) && seenCompanies.add(comp)) {
+                pickedIds.add(j.jobId());
+                picked.add(j.jobId());
+            }
+        }
+        for (Snapshot.Job j : pool) {
+            if (picked.size() >= limit) {
+                return;
+            }
+            if (pickedIds.add(j.jobId())) {
+                picked.add(j.jobId());
+            }
+        }
     }
 
     private static String byName(Snapshot snap, String name) {

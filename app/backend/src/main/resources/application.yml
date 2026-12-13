@@ -1,6 +1,11 @@
 # 全部配置走环境变量（变量名与部署侧 compose 一致，不要改名）；密钥只从环境变量读，不写进仓库。
 server:
   port: 8080
+  shutdown: graceful
+  compression:
+    enabled: true
+    min-response-size: 1KB
+    mime-types: application/json,text/plain,text/csv,application/javascript,text/css
   error:
     include-message: never
     include-stacktrace: never
@@ -10,6 +15,8 @@ server:
 spring:
   application:
     name: jobcompass-backend
+  lifecycle:
+    timeout-per-shutdown-phase: 8s
   main:
     banner-mode: off
   jackson:
@@ -41,6 +48,8 @@ jc:
   llm-timeout-ms: ${LLM_TIMEOUT_MS:20000}
 
 logging:
+  pattern:
+    level: "%5p [%X{reqId:-}]"
   level:
     root: INFO
     com.zaxxer.hikari: WARN

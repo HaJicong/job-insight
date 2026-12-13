@@ -170,14 +170,7 @@ const stationIndex = (key: string) => nodes.value.findIndex((n) => n.key === key
 <template>
   <div ref="box" class="metro" :class="{ 'has-focus': activeStage != null }">
     <svg :viewBox="`0 0 ${layout.W} ${layout.H}`" :width="layout.W" :height="layout.H" class="metro__svg" role="img" aria-label="学习路线地铁图">
-      <defs>
-        <filter id="metro-glow" x="-50%" y="-50%" width="200%" height="200%">
-          <feGaussianBlur stdDeviation="3" result="b" />
-          <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
-        </filter>
-      </defs>
-
-      <!-- 线路底光 + 线路 -->
+      <!-- 线路底轨 + 线路 -->
       <g class="metro__lines">
         <path v-for="s in segments" :key="`${s.key}-halo`" :d="s.d" class="metro__halo" :style="{ stroke: s.color }" :class="{ 'is-dim': dim(s.stage) }" />
         <path
@@ -217,12 +210,16 @@ const stationIndex = (key: string) => nodes.value.findIndex((n) => n.key === key
           </g>
 
           <template v-if="n.kind === 'station'">
-            <circle r="16" class="metro__ring" />
-            <circle r="10" class="metro__dot" />
+            <circle r="19" class="metro__ring" />
+            <circle r="11.5" class="metro__dot" />
+            <circle v-if="!n.done" r="4" class="metro__core" />
             <path v-if="n.done" d="M-4.5,0.5 L-1.2,3.8 L5,-3.2" class="metro__check" />
-            <text y="34" text-anchor="middle" class="metro__name">{{ n.name }}</text>
-            <text y="50" text-anchor="middle" class="metro__sub">{{ n.hours }} 学时</text>
-            <text v-if="n.stageTail != null" y="66" text-anchor="middle" class="metro__tail">可投 {{ n.stageTail }}</text>
+            <text y="36" text-anchor="middle" class="metro__name">{{ n.name }}</text>
+            <text y="52" text-anchor="middle" class="metro__sub">{{ n.hours }} 学时</text>
+            <g v-if="n.stageTail != null" transform="translate(0, 66)">
+              <rect x="-34" y="-10" width="68" height="18" rx="9" class="metro__tail-pill" />
+              <text y="3" text-anchor="middle" class="metro__tail">可投 {{ n.stageTail }}</text>
+            </g>
           </template>
           <template v-else>
             <rect x="-14" y="-14" width="28" height="28" rx="9" class="metro__terminal" />
@@ -260,7 +257,6 @@ const stationIndex = (key: string) => nodes.value.findIndex((n) => n.key === key
   stroke-linecap: round;
   stroke-dasharray: 1;
   stroke-dashoffset: 0;
-  filter: drop-shadow(0 0 4px currentColor);
   animation: metro-draw 520ms var(--ease) both;
   transition: opacity var(--dur-2) var(--ease);
 }
@@ -286,29 +282,29 @@ const stationIndex = (key: string) => nodes.value.findIndex((n) => n.key === key
   animation-delay: var(--d);
 }
 .metro__ring {
-  fill: color-mix(in srgb, var(--c) 10%, transparent);
-  stroke: none;
-  transition: fill var(--dur-2) var(--ease);
+  fill: color-mix(in srgb, var(--c) 14%, transparent);
+  stroke: color-mix(in srgb, var(--c) 32%, transparent);
+  stroke-width: 1;
+  transition: all var(--dur-2) var(--ease);
 }
 .metro__dot {
   fill: var(--bg-0);
   stroke: var(--c);
   stroke-width: 3.5;
-  transition:
-    fill var(--dur-3) var(--ease),
-    filter var(--dur-2) var(--ease);
+  transition: fill var(--dur-3) var(--ease);
+}
+.metro__core {
+  fill: var(--c);
+  opacity: 0.85;
 }
 .metro__node.is-done .metro__dot {
   fill: var(--c);
-  filter: drop-shadow(0 0 6px var(--c));
 }
 .metro__node.is-active .metro__ring,
 .metro__node.is-station:hover .metro__ring {
-  fill: color-mix(in srgb, var(--c) 28%, transparent);
-}
-.metro__node.is-active .metro__dot,
-.metro__node.is-station:hover .metro__dot {
-  filter: drop-shadow(0 0 8px var(--c));
+  fill: color-mix(in srgb, var(--c) 24%, transparent);
+  stroke: var(--c);
+  stroke-width: 1.5;
 }
 .metro__check {
   fill: none;
@@ -328,14 +324,19 @@ const stationIndex = (key: string) => nodes.value.findIndex((n) => n.key === key
   font-size: 11px;
 }
 .metro__sub.is-ok { fill: var(--ok); }
+.metro__tail-pill {
+  fill: color-mix(in srgb, var(--ok) 14%, var(--surface-sunken));
+  stroke: color-mix(in srgb, var(--ok) 48%, transparent);
+  stroke-width: 1;
+}
 .metro__tail {
   fill: var(--ok);
-  font-family: var(--font-num);
+  font-family: var(--font-num-cond);
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 700;
 }
 .metro__stage rect {
-  fill: rgba(11, 18, 34, 0.92);
+  fill: var(--bg-2);
   stroke-width: 1;
 }
 .metro__stage text {
@@ -346,7 +347,6 @@ const stationIndex = (key: string) => nodes.value.findIndex((n) => n.key === key
   fill: var(--bg-1);
   stroke: var(--c);
   stroke-width: 2.5;
-  filter: drop-shadow(0 0 8px var(--c));
 }
 .metro__terminal-core {
   fill: var(--c);

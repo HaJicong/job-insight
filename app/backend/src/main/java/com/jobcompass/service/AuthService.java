@@ -3,6 +3,7 @@ package com.jobcompass.service;
 import com.jobcompass.common.ApiException;
 import com.jobcompass.config.AppProps;
 import com.jobcompass.security.JwtService;
+import com.jobcompass.security.RateLimiter;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -10,6 +11,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 
@@ -17,35 +19,62 @@ import java.util.regex.Pattern;
 public class AuthService {
     public static final String DEMO_USER = "demo";
     private static final Pattern USERNAME = Pattern.compile("^[A-Za-z0-9_]{3,32}$");
+    private static final long MINUTE_MS = 60_000L;
+    private static final long FAIL_WINDOW_MS = 5L * 60_000L;
+    private static final long HOUR_MS = 60L * 60_000L;
     /** 对不存在的用户名也跑一次 BCrypt，避免按耗时枚举用户名。 */
     private static final String DUMMY_HASH = new BCryptPasswordEncoder().encode("dummy-password-for-timing");
 
     private final JdbcTemplate jdbc;
     private final JwtService jwt;
     private final AppProps props;
+    private final RateLimiter rateLimiter;
     private final BCryptPasswordEncoder bcrypt = new BCryptPasswordEncoder();
 
-    public AuthService(JdbcTemplate jdbc, JwtService jwt, AppProps props) {
+    public AuthService(JdbcTemplate jdbc, JwtService jwt, AppProps props, RateLimiter rateLimiter) {
         this.jdbc = jdbc;
         this.jwt = jwt;
         this.props = props;
+        this.rateLimiter = rateLimiter;
     }
 
-    public Map<String, Object> login(String username, String password) {
+    private static String normIp(String clientIp) {
+        return clientIp == null || clientIp.isBlank() ? "unknown" : clientIp.trim();
+    }
+
+    public Map<String, Object> login(String username, String password, String clientIp) {
+        String ip = normIp(clientIp);
+        if (!rateLimiter.tryAcquire("login:ip:" + ip, 30, MINUTE_MS)) {
+            throw ApiException.tooMany("登录请求过于频繁，请稍后再试");
+        }
         if (username == null || password == null) {
             throw ApiException.bad("用户名和密码不能为空");
         }
+        String uname = username.trim();
+        if (uname.isEmpty() || uname.length() > 64 || password.length() > 128) {
+            throw ApiException.unauthorized("用户名或密码错误");
+        }
+        String failKey = "login:fail:" + ip + ":" + uname.toLowerCase(Locale.ROOT);
+        if (rateLimiter.isBlocked(failKey, 8, FAIL_WINDOW_MS)) {
+            throw ApiException.tooMany("登录失败次数过多，请 5 分钟后再试");
+        }
         List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT id, username, display_name, role, password_hash, login_enabled FROM sys_user WHERE username = ?", username.trim());
+                "SELECT id, username, display_name, role, password_hash, login_enabled FROM sys_user WHERE username = ?", uname);
         Map<String, Object> u = rows.isEmpty() ? null : rows.get(0);
         boolean ok = bcrypt.matches(password, u == null ? DUMMY_HASH : (String) u.get("password_hash"));
         if (u == null || !ok || ((Number) u.get("login_enabled")).intValue() == 0) {
+            rateLimiter.record(failKey, FAIL_WINDOW_MS);
             throw ApiException.unauthorized("用户名或密码错误");
         }
+        rateLimiter.clear(failKey);
         return result(u);
     }
 
-    public Map<String, Object> register(String username, String password, String displayName) {
+    public Map<String, Object> register(String username, String password, String displayName, String clientIp) {
+        String ip = normIp(clientIp);
+        if (!rateLimiter.tryAcquire("reg:ip:" + ip, 10, HOUR_MS)) {
+            throw ApiException.tooMany("注册过于频繁，请稍后再试");
+        }
         if (username == null || !USERNAME.matcher(username).matches()) {
             throw ApiException.bad("用户名须为 3–32 位字母、数字或下划线");
         }
@@ -68,7 +97,11 @@ public class AuthService {
         return result(jdbc.queryForMap("SELECT id, username, display_name, role FROM sys_user WHERE username = ?", username));
     }
 
-    public Map<String, Object> demo() {
+    public Map<String, Object> demo(String clientIp) {
+        String ip = normIp(clientIp);
+        if (!rateLimiter.tryAcquire("demo:ip:" + ip, 30, MINUTE_MS)) {
+            throw ApiException.tooMany("演示登录请求过于频繁，请稍后再试");
+        }
         if (!props.demoLogin()) {
             throw ApiException.forbidden("演示登录未开启");
         }

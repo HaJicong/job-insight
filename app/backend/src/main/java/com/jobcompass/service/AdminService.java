@@ -9,6 +9,7 @@ import com.jobcompass.index.Snapshot;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -38,11 +39,14 @@ public class AdminService {
     private final JdbcTemplate jdbc;
     private final IndexService index;
     private final JobService jobs;
+    private final TransactionTemplate tx;
+    private final Object govLock = new Object();
 
-    public AdminService(JdbcTemplate jdbc, IndexService index, JobService jobs) {
+    public AdminService(JdbcTemplate jdbc, IndexService index, JobService jobs, TransactionTemplate tx) {
         this.jdbc = jdbc;
         this.index = index;
         this.jobs = jobs;
+        this.tx = tx;
     }
 
     // ---------------------------------------------------------------- 抽样校验
@@ -325,8 +329,13 @@ public class AdminService {
      * merge → skill_alias_pending（alias，approved）；block → skill_alias_pending（block，approved）；reject 只记决定。
      * 批处理候选的决定也记在 skill_candidate_online（source=batch，status 为 approved / merged / blocked / rejected）。
      */
-    @Transactional
-    public synchronized Map<String, Object> decide(Decision d, String admin) {
+    public Map<String, Object> decide(Decision d, String admin) {
+        synchronized (govLock) {
+            return tx.execute(status -> decideInTx(d, admin));
+        }
+    }
+
+    private Map<String, Object> decideInTx(Decision d, String admin) {
         if (d == null || d.key() == null || d.action() == null) {
             throw ApiException.bad("缺少 source / key / action");
         }
@@ -380,6 +389,10 @@ public class AdminService {
         switch (d.action()) {
             case "approve_new" -> {
                 String sn = notBlank(d.skillName()) ? d.skillName().strip() : str(payload.get("name"), name);
+                sn = sn == null ? "" : sn.strip();
+                if (sn.isEmpty() || sn.length() > 191) {
+                    throw ApiException.bad("skillName 须为 1–191 字");
+                }
                 String type = notBlank(d.skillType()) ? d.skillType() : str(payload.get("type"), "tool");
                 String l1 = notBlank(d.categoryL1()) ? d.categoryL1() : str(payload.get("l1"), null);
                 String eg = notBlank(d.emergingGroup()) ? d.emergingGroup() : str(payload.get("emerging_group"), "none");
@@ -387,8 +400,16 @@ public class AdminService {
                 if (!TYPES.contains(type) || l1 == null || !MarketService.L1_CN.containsKey(l1) || !GROUPS.contains(eg) || cost < 1 || cost > 5) {
                     throw ApiException.bad("新技能需要有效的 skillType / categoryL1 / emergingGroup / learnCost(1–5)");
                 }
-                if (snap.dict.lookup(NormKey.of(sn)).matched()) {
+                String nameKey = NormKey.of(sn);
+                if (nameKey.isEmpty()) {
+                    throw ApiException.bad("skillName 规范化后不能为空");
+                }
+                if (snap.dict.lookup(nameKey).matched()) {
                     throw ApiException.conflict("字典里已有同名技能，请改用 merge");
+                }
+                ensureAliasFree(normKey, 0);
+                if (!nameKey.equals(normKey) && !nameKey.isEmpty()) {
+                    ensureAliasFree(nameKey, 0);
                 }
                 newId = nextSkillId();
                 if (batch) {
@@ -400,7 +421,6 @@ public class AdminService {
                             + "learn_cost = ?, status = 'approved', approved_by = ?, approved_at = NOW() WHERE id = ?", newId, sn, type, l1, eg, cost, admin, onlineId);
                 }
                 alias(normKey, newId, "alias", "新技能审批：" + sn, admin);
-                String nameKey = NormKey.of(sn);
                 if (!nameKey.equals(normKey) && !nameKey.isEmpty()) {
                     alias(nameKey, newId, "alias", "新技能审批：" + sn, admin);
                 }
@@ -489,7 +509,13 @@ public class AdminService {
     }
 
     /** 管理员直接提交的别名 / 黑名单规则即时生效（status=approved）。 */
-    public synchronized Map<String, Object> addAlias(String text, String skillId, String action, String reason, String admin) {
+    public Map<String, Object> addAlias(String text, String skillId, String action, String reason, String admin) {
+        synchronized (govLock) {
+            return tx.execute(status -> addAliasInTx(text, skillId, action, reason, admin));
+        }
+    }
+
+    private Map<String, Object> addAliasInTx(String text, String skillId, String action, String reason, String admin) {
         String key = NormKey.of(text);
         if (key.isEmpty() || key.length() > 191) {
             throw ApiException.bad("text 规范化后为空或过长");
@@ -527,7 +553,13 @@ public class AdminService {
     }
 
     /** 契约外的补充接口：审批 pending 的别名申请（approve → approved，reject → rejected）。 */
-    public synchronized Map<String, Object> decideAlias(long id, String action, String admin) {
+    public Map<String, Object> decideAlias(long id, String action, String admin) {
+        synchronized (govLock) {
+            return tx.execute(status -> decideAliasInTx(id, action, admin));
+        }
+    }
+
+    private Map<String, Object> decideAliasInTx(long id, String action, String admin) {
         String st = switch (action == null ? "" : action) {
             case "approve" -> "approved";
             case "reject" -> "rejected";
@@ -601,7 +633,7 @@ public class AdminService {
 
     public byte[] exportZip() {
         String[][] pulls = {
-                {"review_record", "SELECT id AS review_id, round_id, job_id, skill_id, verdict, corrected_skill_id, level, evidence, reviewer, reviewed_at "
+                {"review_record", "SELECT id AS review_id, round_id, job_id, skill_id, skill_name, verdict, corrected_skill_id, level, evidence, reviewer, reviewed_at "
                         + "FROM llm_review_record ORDER BY id"},
                 {"gov_alias", "SELECT id AS change_id, norm_key, skill_id, action, reason, approved_by, approved_at "
                         + "FROM skill_alias_pending WHERE status = 'approved' ORDER BY id"},

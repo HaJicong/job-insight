@@ -7,23 +7,97 @@
  */
 import { computed, ref, watch } from 'vue';
 import { NTooltip } from 'naive-ui';
-import { Bot, CornerDownRight, ShieldAlert, Sparkles, Timer, Waypoints } from 'lucide-vue-next';
+import { Bot, CornerDownRight, Link2, ShieldAlert, ShieldCheck, SlidersHorizontal, Sparkles, Timer, Waypoints } from 'lucide-vue-next';
+import type { AgentDrilldown } from '@/api/types';
 import SqlBlock from './SqlBlock.vue';
 import ResultView from './ResultView.vue';
 import TypewriterText from './TypewriterText.vue';
 import { formatElapsed, routeMeta, type ChatItem } from '../chat';
 
 const props = withDefaults(defineProps<{ item: ChatItem; busy?: boolean }>(), { busy: false });
-const emit = defineEmits<{ ask: [question: string]; ready: [] }>();
+const emit = defineEmits<{
+  ask: [question: string];
+  ready: [];
+  'open-lab': [];
+  drill: [payload: { drilldown: AgentDrilldown; row: unknown[] }];
+}>();
 
 const rejected = computed(() => props.item.route === 'reject');
 const meta = computed(() => (props.item.route ? routeMeta[props.item.route] : null));
-const routeIcon = computed(() => (props.item.route === 'llm' ? Sparkles : props.item.route === 'reject' ? ShieldAlert : Waypoints));
+const routeIcon = computed(() => {
+  if (props.item.route === 'llm') return Sparkles;
+  if (props.item.route === 'slot') return SlidersHorizontal;
+  if (props.item.route === 'reject') return ShieldAlert;
+  return Waypoints;
+});
 /** 打字结束后再展开 SQL、图表与追问（拒答卡没有打字过程） */
 const typed = ref(!props.item.fresh || props.item.route === 'reject');
 watch(typed, (v) => v && props.item.fresh && emit('ready'));
 const hasRows = computed(() => (props.item.columns?.length ?? 0) > 0 && (props.item.rows?.length ?? 0) > 0);
 const reason = computed(() => (props.item.rejectReason || props.item.content || '').replace(/。$/, ''));
+
+function onResultDrill(idx: number) {
+  const d = props.item.drilldown;
+  const row = props.item.rows?.[idx];
+  if (d && row) emit('drill', { drilldown: d, row });
+}
+
+const emergingLabelMap: Record<string, string> = {
+  llm_app: '大模型应用',
+  ai_tool: 'AI 工具',
+  ai_core: 'AI 核心',
+  bigdata_base: '大数据基础',
+};
+
+function formatSalaryMin(v: number): string {
+  if (v >= 1000) return v % 1000 === 0 ? `${v / 1000}k` : `${(v / 1000).toFixed(1)}k`;
+  return `${v}元`;
+}
+
+const slotChips = computed<{ key: string; label: string; value?: string; accent?: 'brand' | 'ok' | 'gap' }[]>(() => {
+  const s = props.item.matchedSlots;
+  if (!s || typeof s !== 'object') return [];
+  const list: { key: string; label: string; value?: string; accent?: 'brand' | 'ok' | 'gap' }[] = [];
+  const asArr = (v: unknown): string[] => (Array.isArray(v) ? v.map(String).filter(Boolean) : []);
+
+  const cities = asArr(s.cities);
+  if (cities.length) list.push({ key: 'cities', label: '城市', value: cities.join(' / '), accent: 'brand' });
+
+  const tiers = asArr(s.tiers);
+  if (tiers.length) list.push({ key: 'tiers', label: '城市档', value: tiers.join(' / ') });
+
+  const cat =
+    typeof s.categoryCn === 'string' && s.categoryCn
+      ? s.categoryCn
+      : typeof s.category === 'string' && s.category
+        ? s.category
+        : '';
+  if (cat) list.push({ key: 'category', label: '赛道', value: cat, accent: 'brand' });
+
+  const skills = asArr(s.skills);
+  if (skills.length) list.push({ key: 'skills', label: '技能', value: skills.join(' + '), accent: 'ok' });
+
+  const edus = asArr(s.educations);
+  if (edus.length) list.push({ key: 'educations', label: '学历', value: edus.join(' / ') });
+
+  if (s.fresh === true) list.push({ key: 'fresh', label: '仅应届', accent: 'ok' });
+
+  if (typeof s.salaryMin === 'number' && Number.isFinite(s.salaryMin) && s.salaryMin > 0) {
+    list.push({ key: 'salaryMin', label: `起薪 ≥ ${formatSalaryMin(s.salaryMin)}`, accent: 'gap' });
+  }
+
+  if (typeof s.topN === 'number' && Number.isFinite(s.topN) && s.topN > 0) {
+    list.push({ key: 'topN', label: `Top ${s.topN}` });
+  }
+
+  if (typeof s.emergingGroup === 'string' && s.emergingGroup) {
+    list.push({ key: 'emergingGroup', label: '新兴组', value: emergingLabelMap[s.emergingGroup] ?? s.emergingGroup, accent: 'brand' });
+  }
+
+  if (s.aiRelated === true) list.push({ key: 'aiRelated', label: 'AI 相关', accent: 'brand' });
+
+  return list;
+});
 </script>
 
 <template>
@@ -45,8 +119,32 @@ const reason = computed(() => (props.item.rejectReason || props.item.content || 
           </template>
           {{ meta.hint }}
         </n-tooltip>
+        <span v-if="item.contextUsed" class="ctx-pill" title="已自动衔接同会话上一轮查询条件">
+          <Link2 :size="11" />
+          已衔接上文
+        </span>
+        <button
+          v-if="!rejected && item.sql"
+          type="button"
+          class="guard-pill"
+          title="点击打开 SQL 安全实验室检视五层防线"
+          @click="emit('open-lab')"
+        >
+          <ShieldCheck :size="12" />
+          <span>AST 五层护栏通过 · 只读视图</span>
+        </button>
         <span v-if="item.elapsedMs != null" class="answer__time num"><Timer :size="12" />{{ formatElapsed(item.elapsedMs) }}</span>
       </header>
+
+      <div v-if="!rejected && slotChips.length" class="slot-bar" aria-label="已识别查询槽位">
+        <span v-for="c in slotChips" :key="c.key" class="slot-chip" :data-accent="c.accent">
+          <template v-if="c.value">
+            <span class="slot-chip__k">{{ c.label }}:</span>
+            <b class="slot-chip__v">{{ c.value }}</b>
+          </template>
+          <b v-else class="slot-chip__v">{{ c.label }}</b>
+        </span>
+      </div>
 
       <!-- 拒答：拦截样式 -->
       <template v-if="rejected">
@@ -62,7 +160,15 @@ const reason = computed(() => (props.item.rejectReason || props.item.content || 
         <TypewriterText class="answer__text" :text="item.content" :animate="item.fresh" @done="typed = true" />
         <div v-if="typed" class="answer__extra">
           <SqlBlock v-if="item.sql" :sql="item.sql" :default-open="item.fresh" />
-          <ResultView v-if="hasRows" :columns="item.columns!" :rows="item.rows!" :chart="item.chart" :animate="item.fresh" />
+          <ResultView
+            v-if="hasRows"
+            :columns="item.columns!"
+            :rows="item.rows!"
+            :chart="item.chart"
+            :drilldown="item.drilldown ?? null"
+            :animate="item.fresh"
+            @drill="onResultDrill"
+          />
         </div>
       </template>
 
@@ -100,9 +206,9 @@ const reason = computed(() => (props.item.rejectReason || props.item.content || 
   width: 34px;
   height: 34px;
   border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--tone) 36%, var(--line));
   color: var(--tone);
-  background: color-mix(in srgb, var(--tone) 14%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 38%, transparent), 0 0 18px color-mix(in srgb, var(--tone) 25%, transparent);
+  background: color-mix(in srgb, var(--tone) 12%, var(--surface-sunken));
 }
 .answer__card {
   position: relative;
@@ -114,7 +220,7 @@ const reason = computed(() => (props.item.rejectReason || props.item.content || 
   padding: 14px 18px 16px;
   border: 1px solid var(--line);
   border-radius: 4px var(--radius-card) var(--radius-card) var(--radius-card);
-  background: var(--surface);
+  background: var(--surface-1, var(--surface));
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
   box-shadow: var(--shadow-card);
@@ -127,11 +233,11 @@ const reason = computed(() => (props.item.rejectReason || props.item.content || 
   }
 }
 .answer.is-reject .answer__card {
-  border-color: color-mix(in srgb, var(--risk) 45%, transparent);
+  border-color: color-mix(in srgb, var(--risk) 48%, transparent);
   background:
-    repeating-linear-gradient(135deg, color-mix(in srgb, var(--risk) 6%, transparent) 0 10px, transparent 10px 20px),
-    var(--surface);
-  box-shadow: var(--shadow-card), 0 0 32px -10px color-mix(in srgb, var(--risk) 55%, transparent);
+    repeating-linear-gradient(135deg, color-mix(in srgb, var(--risk) 5%, transparent) 0 10px, transparent 10px 20px),
+    var(--surface-1, var(--surface));
+  box-shadow: var(--shadow-card);
 }
 .answer.is-reject.is-fresh .answer__card { animation: card-in var(--dur-3) var(--ease) both, shake 420ms var(--ease) 260ms; }
 @keyframes shake {
@@ -165,7 +271,83 @@ const reason = computed(() => (props.item.rejectReason || props.item.content || 
   cursor: help;
 }
 .route[data-tone='violet'] { --c: var(--brand-2); }
+.route[data-tone='ok'] { --c: var(--ok); }
 .route[data-tone='risk'] { --c: var(--risk); }
+.ctx-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--brand) 38%, transparent);
+  background: var(--brand-soft, color-mix(in srgb, var(--brand) 12%, transparent));
+  color: var(--brand);
+  font-size: 11px;
+  font-weight: 600;
+}
+.guard-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ok) 42%, transparent);
+  background: color-mix(in srgb, var(--ok) 10%, transparent);
+  color: var(--ok);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
+}
+.guard-pill:hover {
+  border-color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 16%, transparent);
+}
+.slot-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.slot-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--surface-sunken);
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+.slot-chip__k {
+  color: var(--text-3);
+}
+.slot-chip__v {
+  font-weight: 600;
+  color: var(--text-1);
+}
+.slot-chip[data-accent='brand'] {
+  border-color: color-mix(in srgb, var(--brand) 32%, var(--line));
+}
+.slot-chip[data-accent='brand'] .slot-chip__v {
+  color: var(--brand);
+}
+.slot-chip[data-accent='ok'] {
+  border-color: color-mix(in srgb, var(--ok) 32%, var(--line));
+}
+.slot-chip[data-accent='ok'] .slot-chip__v {
+  color: var(--ok);
+}
+.slot-chip[data-accent='gap'] {
+  border-color: color-mix(in srgb, var(--gap) 32%, var(--line));
+}
+.slot-chip[data-accent='gap'] .slot-chip__v {
+  color: var(--gap);
+}
 .answer__time {
   display: inline-flex;
   align-items: center;
@@ -201,20 +383,20 @@ const reason = computed(() => (props.item.rejectReason || props.item.content || 
   gap: 6px;
   max-width: 100%;
   padding: 5px 12px;
-  border: 1px solid color-mix(in srgb, var(--brand) 30%, transparent);
+  border: 1px solid color-mix(in srgb, var(--brand) 28%, var(--line));
   border-radius: 999px;
-  background: color-mix(in srgb, var(--brand) 7%, transparent);
+  background: var(--surface-sunken);
   color: var(--text-1);
   font-size: var(--fs-12);
   text-align: left;
   cursor: pointer;
   animation: card-in var(--dur-3) var(--ease) both;
-  transition: border-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease), transform var(--dur-1) var(--ease);
+  transition: border-color var(--dur-1) var(--ease), background var(--dur-1) var(--ease), transform var(--dur-1) var(--ease);
 }
 .suggest svg { flex-shrink: 0; color: var(--brand); }
 .suggest:hover:not(:disabled) {
   border-color: var(--brand);
-  box-shadow: 0 0 16px color-mix(in srgb, var(--brand) 30%, transparent);
+  background: var(--surface-2, var(--surface-hover));
 }
 .suggest:active:not(:disabled) { transform: scale(0.98); }
 .suggest:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -233,14 +415,14 @@ const reason = computed(() => (props.item.rejectReason || props.item.content || 
   padding: 2px 10px;
   border: 2px solid var(--risk);
   border-radius: 6px;
+  background: color-mix(in srgb, var(--risk) 10%, var(--surface-sunken));
   color: var(--risk);
   font-family: var(--font-num-cond);
   font-size: var(--fs-16);
   font-weight: 700;
   letter-spacing: 0.2em;
   transform: rotate(-8deg);
-  opacity: 0.85;
-  text-shadow: 0 0 12px color-mix(in srgb, var(--risk) 60%, transparent);
+  opacity: 0.9;
 }
 .answer.is-fresh .reject__stamp { animation: stamp 480ms var(--ease-out-expo) 120ms both; }
 @keyframes stamp {

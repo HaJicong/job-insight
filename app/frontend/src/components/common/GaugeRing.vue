@@ -177,4 +177,27 @@ const thresholdPos = computed(() => {
   font-size: var(--fs-12);
   color: var(--text-3);
 }
+
+/* ========== Round 4: Obsidian Precision Instrument Overrides ========== */
+html[data-theme='obsidian'] .gauge__bar {
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--brand) 26%, transparent));
+}
+html[data-theme='obsidian'] .gauge__ticks line {
+  stroke: rgba(255, 255, 255, 0.11);
+}
+html[data-theme='obsidian'] .gauge__ticks line.is-major {
+  stroke: rgba(255, 255, 255, 0.3);
+}
+html[data-theme='obsidian'] .gauge__track {
+  stroke: rgba(255, 255, 255, 0.08);
+}
+html[data-theme='obsidian'] .gauge__threshold {
+  stroke-width: 2;
+  filter: none;
+}
+html[data-theme='obsidian'] .gauge__value {
+  text-shadow: none;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
 </style>

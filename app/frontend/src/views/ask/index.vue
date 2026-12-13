@@ -4,36 +4,64 @@
  * 布局：左侧会话列表 · 中间对话流与输入框 · 右侧抽屉「SQL 安全实验室」。
  * 接口：askAgent / listExamples / listSessions / getSessionMessages / deleteSession（validateSql 在实验室里）。
  */
-import { computed, nextTick, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { NButton, NDrawer, NDrawerContent, NInput, NTooltip, useMessage } from 'naive-ui';
-import { ArrowUp, Lightbulb, MessageCircleQuestion, RotateCcw, Shield, ShieldCheck, Sparkles, TriangleAlert, Waypoints } from 'lucide-vue-next';
+import { ArrowRight, ArrowUp, Lightbulb, MessageCircleQuestion, RotateCcw, Shield, ShieldCheck, Sparkles, TriangleAlert, Waypoints } from 'lucide-vue-next';
 import PageHeader from '@/components/common/PageHeader.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
 import SkeletonBlock from '@/components/common/SkeletonBlock.vue';
 import { askAgent, deleteSession, getSessionMessages, listExamples, listSessions } from '@/api/agent';
-import type { AgentExample, AgentSession } from '@/api/types';
+import type { AgentDrilldown, AgentExample, AgentSession } from '@/api/types';
 import { useSystemStore } from '@/stores/system';
+import { useDimsStore } from '@/stores/dims';
 import { prefersReducedMotion } from '@/utils/motion';
+import JobListDrawer from '@/views/insight/components/JobListDrawer.vue';
+import JobDetailDrawer from '@/components/job/JobDetailDrawer.vue';
+import type { JobFilter } from '@/views/insight/shared';
 import SessionList from './components/SessionList.vue';
 import AnswerCard from './components/AnswerCard.vue';
 import ThinkingCard from './components/ThinkingCard.vue';
 import SqlLab from './components/SqlLab.vue';
 import { defenseLayers, fromAskResult, fromMessage, type ChatItem } from './chat';
 
+const route = useRoute();
+const router = useRouter();
 const message = useMessage();
 const system = useSystemStore();
+const dims = useDimsStore();
+
+type LocalChatItem = ChatItem & { resetContext?: boolean };
 
 const sessions = ref<AgentSession[]>([]);
 const sessionsLoading = ref(true);
 const activeId = ref<number | null>(null);
-const items = ref<ChatItem[]>([]);
+const items = ref<LocalChatItem[]>([]);
 const messagesLoading = ref(false);
 const examples = ref<AgentExample[]>([]);
 const examplesError = ref('');
 const input = ref('');
+const resetContext = ref(false);
 const busy = ref(false);
 const labOpen = ref(false);
 const scroller = ref<HTMLElement | null>(null);
+
+const drillOpen = ref(false);
+const drillFilter = ref<JobFilter | null>(null);
+const drillTitle = ref('');
+const detailOpen = ref(false);
+const detailJobId = ref<string | null>(null);
+
+watch(
+  () => route.query.lab,
+  (v) => {
+    if (v === '1') {
+      labOpen.value = true;
+      void router.replace({ query: { ...route.query, lab: undefined } });
+    }
+  },
+  { immediate: true },
+);
 /** 切换 / 新建会话时递增：迟到的回答不再写进当前视图 */
 let viewToken = 0;
 /** 新回答展开后要滚到顶部的那条提问 */
@@ -63,6 +91,8 @@ async function loadExamples() {
 onMounted(() => {
   void loadSessions();
   void loadExamples();
+  void dims.loadDims().catch(() => undefined);
+  void dims.loadSkills().catch(() => undefined);
 });
 
 function scrollTo(top: number | 'bottom') {
@@ -74,8 +104,10 @@ function scrollTo(top: number | 'bottom') {
 async function selectSession(id: number) {
   if (id === activeId.value && items.value.length) return;
   const token = ++viewToken;
+  busy.value = false;
   activeId.value = id;
   items.value = [];
+  resetContext.value = false;
   messagesLoading.value = true;
   try {
     const list = await getSessionMessages(id);
@@ -92,8 +124,10 @@ async function selectSession(id: number) {
 
 function newSession() {
   viewToken++;
+  busy.value = false;
   activeId.value = null;
   items.value = [];
+  resetContext.value = false;
   messagesLoading.value = false;
   input.value = '';
 }
@@ -109,7 +143,7 @@ async function removeSession(id: number) {
   }
 }
 
-async function ask(raw: string) {
+async function ask(raw: string, opts?: { resetContext?: boolean }) {
   const question = raw.trim();
   if (!question || busy.value) return;
   if (question.length > maxLen) {
@@ -118,6 +152,8 @@ async function ask(raw: string) {
   }
   const token = viewToken;
   const sessionId = activeId.value ?? undefined;
+  const shouldReset = opts?.resetContext !== undefined ? opts.resetContext : resetContext.value;
+  if (opts?.resetContext === undefined) resetContext.value = false;
   const stamp = Date.now();
   const userKey = `u${stamp}`;
   items.value.push({ key: userKey, role: 'user', content: question }, { key: `p${stamp}`, role: 'pending', content: '' });
@@ -126,7 +162,11 @@ async function ask(raw: string) {
   await nextTick();
   scrollTo('bottom');
   try {
-    const r = await askAgent({ question, sessionId });
+    const r = await askAgent({
+      question,
+      sessionId,
+      resetContext: shouldReset || undefined,
+    });
     if (token === viewToken) {
       items.value = items.value.map((x) => (x.key === `p${stamp}` ? fromAskResult(r) : x));
       activeId.value = r.sessionId;
@@ -137,20 +177,26 @@ async function ask(raw: string) {
     void loadSessions();
   } catch (e) {
     if (token === viewToken) {
-      items.value = items.value.map((x) => (x.key === `p${stamp}` ? { key: `e${stamp}`, role: 'error', content: (e as Error).message } : x));
+      items.value = items.value.map((x) =>
+        x.key === `p${stamp}` ? { key: `e${stamp}`, role: 'error', content: (e as Error).message, resetContext: shouldReset } : x,
+      );
     }
   } finally {
-    busy.value = false;
+    if (token === viewToken) busy.value = false;
   }
 }
 
-/** 失败重试：去掉失败的一问一答再重新提问 */
+/** 失败重试：去掉失败的一问一答再重新提问，并保留原始 resetContext 标记 */
 function retry(errKey: string) {
+  if (busy.value) return;
   const i = items.value.findIndex((x) => x.key === errKey);
+  if (i < 1) return;
+  const errItem = items.value[i];
   const q = items.value[i - 1]?.role === 'user' ? items.value[i - 1].content : '';
   if (!q) return;
+  const shouldReset = Boolean(errItem.resetContext);
   items.value.splice(i - 1, 2);
-  void ask(q);
+  void ask(q, { resetContext: shouldReset });
 }
 
 /** 回答展开（SQL、图表出现）后把这次提问滚到顶部，回答完整落在视野里 */
@@ -173,6 +219,62 @@ function askFromLab(q: string) {
   labOpen.value = false;
   void ask(q);
 }
+
+async function onDrill({ drilldown, row }: { drilldown: AgentDrilldown; row: unknown[] }) {
+  const cellVal = String(row[drilldown.columnIndex] ?? '').trim();
+  if (!cellVal) return;
+
+  if (drilldown.dim === 'jobId') {
+    detailJobId.value = cellVal;
+    detailOpen.value = true;
+    return;
+  }
+
+  const nextFilter: JobFilter = { ...(drilldown.baseFilter ?? {}) };
+  let title = `${drilldown.column}：${cellVal}`;
+
+  if (drilldown.dim === 'city' || drilldown.dim === 'tier' || drilldown.dim === 'education' || drilldown.dim === 'industry') {
+    nextFilter[drilldown.dim] = cellVal;
+    if (drilldown.dim === 'city') title = `${cellVal} · 原始岗位列表`;
+    else if (drilldown.dim === 'tier') title = `${cellVal}城市 · 原始岗位列表`;
+    else if (drilldown.dim === 'education') title = `${cellVal}学历 · 原始岗位列表`;
+    else title = `${cellVal}行业 · 原始岗位列表`;
+  } else if (drilldown.dim === 'category') {
+    if (!dims.dims) await dims.loadDims().catch(() => undefined);
+    const matched = dims.dims?.categories.find((c) => c.cn === cellVal || c.code === cellVal);
+    nextFilter.category = matched ? matched.code : cellVal;
+    title = `${matched?.cn ?? cellVal} · 原始岗位列表`;
+  } else if (drilldown.dim === 'skill') {
+    if (!dims.skills.length) await dims.loadSkills().catch(() => undefined);
+    if (drilldown.column.toLowerCase() === 'skill_id') {
+      nextFilter.skillId = cellVal;
+      title = `要求「${dims.skillById.get(cellVal)?.skillName ?? cellVal}」的岗位`;
+    } else {
+      const low = cellVal.toLowerCase();
+      const matched = dims.skills.find((s) => s.skillName.toLowerCase() === low || s.skillId.toLowerCase() === low);
+      if (matched) {
+        nextFilter.skillId = matched.skillId;
+      } else {
+        nextFilter.keyword = cellVal;
+      }
+      title = `要求「${matched?.skillName ?? cellVal}」的岗位`;
+    }
+  }
+
+  drillTitle.value = title;
+  drillFilter.value = { ...nextFilter };
+  drillOpen.value = true;
+}
+
+function openDetailJob(jobId: string) {
+  detailJobId.value = jobId;
+  detailOpen.value = true;
+}
+
+function goSkillScope(category: string) {
+  drillOpen.value = false;
+  void router.push({ path: '/app/insight', query: { tab: 'skill', scope: category } });
+}
 </script>
 
 <template>
@@ -184,7 +286,7 @@ function askFromLab(q: string) {
             <span class="llm-badge" :class="{ 'is-on': system.llmEnabled }" tabindex="0">
               <i />
               <template v-if="system.llmEnabled"><Sparkles :size="13" />大模型在线{{ system.info?.llmModel ? ` · ${system.info.llmModel}` : '' }}</template>
-              <template v-else><Waypoints :size="13" />大模型未启用 · 意图匹配</template>
+              <template v-else><Waypoints :size="13" />语义意图标准路由引擎</template>
             </span>
           </template>
           有大模型时按语义层提示词生成 SQL；没有或失败时，与示例问题做相似度匹配复用标准 SQL；都不行就拒答并给出建议。
@@ -215,20 +317,40 @@ function askFromLab(q: string) {
 
           <!-- 新会话：欢迎区 + 示例问题 -->
           <div v-else-if="!items.length" class="welcome">
-            <div class="welcome__orb" aria-hidden="true"><MessageCircleQuestion :size="30" :stroke-width="1.6" /></div>
+            <div class="welcome__orb" aria-hidden="true">
+              <span class="welcome__ring is-outer" />
+              <span class="welcome__ring is-inner" />
+              <span class="welcome__core">
+                <MessageCircleQuestion :size="30" :stroke-width="1.65" />
+              </span>
+            </div>
             <h2 class="welcome__title">一句话，问出招聘数据里的答案</h2>
             <p class="welcome__desc">问题会被翻译成只读 SQL，只查 4 个语义视图，结果自动配图。下面是评测集里有标准答案的问题，点一下就问。</p>
             <div v-if="examples.length" class="welcome__grid">
-              <button v-for="(ex, i) in examples.slice(0, 6)" :key="ex.question" type="button" class="ex-card" :style="{ animationDelay: `${i * 50}ms` }" @click="ask(ex.question)">
-                <Lightbulb :size="15" class="ex-card__icon" />
+              <button
+                v-for="(ex, i) in examples.slice(0, 6)"
+                :key="ex.question"
+                type="button"
+                class="ex-card"
+                :style="{ animationDelay: `${i * 50}ms` }"
+                @click="ask(ex.question)"
+              >
+                <span class="ex-card__head">
+                  <span class="ex-card__idx num-cond">Q{{ i + 1 }}</span>
+                  <Lightbulb :size="14" class="ex-card__icon" />
+                  <ArrowRight :size="13" class="ex-card__go" aria-hidden="true" />
+                </span>
                 <span class="ex-card__q">{{ ex.question }}</span>
                 <span v-if="ex.note" class="ex-card__note">{{ ex.note.split('；')[0] }}</span>
               </button>
             </div>
             <EmptyState v-else-if="examplesError" compact title="示例问题加载失败" :description="examplesError" />
             <button type="button" class="welcome__shield" @click="labOpen = true">
-              <ShieldCheck :size="15" />
-              <span v-for="l in defenseLayers" :key="l.no">{{ l.no }} {{ l.title }}</span>
+              <span class="welcome__shield-icon" aria-hidden="true">
+                <ShieldCheck :size="15" />
+              </span>
+              <span v-for="l in defenseLayers" :key="l.no" class="welcome__shield-item">{{ l.no }} {{ l.title }}</span>
+              <span class="welcome__shield-cta">点击进入攻防实验室 →</span>
             </button>
           </div>
 
@@ -246,18 +368,32 @@ function askFromLab(q: string) {
                   重试
                 </n-button>
               </div>
-              <AnswerCard v-else :item="it" :busy="busy" @ask="ask" @ready="onAnswerReady" />
+              <AnswerCard v-else :item="it" :busy="busy" @ask="ask" @ready="onAnswerReady" @open-lab="labOpen = true" @drill="onDrill" />
             </template>
           </div>
         </div>
 
         <!-- 输入区 -->
         <div class="composer">
-          <div v-if="examples.length && items.length" class="composer__examples" aria-label="示例问题">
-            <span class="composer__label">示例</span>
-            <button v-for="ex in examples" :key="ex.question" type="button" class="chip-q" :title="ex.note" :disabled="busy" @click="ask(ex.question)">
-              {{ ex.question }}
+          <div v-if="items.length" class="composer__bar">
+            <button
+              type="button"
+              class="ctx-toggle"
+              :class="{ 'is-on': resetContext }"
+              :aria-pressed="resetContext"
+              :disabled="busy"
+              title="开启后下一轮提问将不继承上文的城市、赛道、技能或学历等筛选条件"
+              @click="resetContext = !resetContext"
+            >
+              <i aria-hidden="true" />
+              <span>新话题（忽略上文）</span>
             </button>
+            <div v-if="examples.length" class="composer__examples" aria-label="示例问题">
+              <span class="composer__label">示例</span>
+              <button v-for="ex in examples" :key="ex.question" type="button" class="chip-q" :title="ex.note" :disabled="busy" @click="ask(ex.question)">
+                {{ ex.question }}
+              </button>
+            </div>
           </div>
           <div class="composer__box">
             <n-input
@@ -266,7 +402,7 @@ function askFromLab(q: string) {
               :autosize="{ minRows: 1, maxRows: 4 }"
               :maxlength="maxLen"
               show-count
-              :placeholder="busy ? '正在生成回答…' : '问点什么，例如：北京、上海、深圳三个城市的岗位数和平均月薪分别是多少？（Enter 发送，Shift + Enter 换行）'"
+              :placeholder="busy ? '正在生成回答…' : '问点什么，或追问「只看应届生呢」「换成成都呢」…（Enter 发送，Shift+Enter 换行）'"
               class="composer__input"
               @keydown="onKeydown"
             />
@@ -286,6 +422,15 @@ function askFromLab(q: string) {
         <SqlLab @ask="askFromLab" />
       </n-drawer-content>
     </n-drawer>
+
+    <JobListDrawer
+      v-model:show="drillOpen"
+      :filter="drillFilter"
+      :title="drillTitle"
+      @open-job="openDetailJob"
+      @go-skill-scope="goSkillScope"
+    />
+    <JobDetailDrawer v-model:show="detailOpen" :job-id="detailJobId" />
   </div>
 </template>
 
@@ -298,7 +443,7 @@ function askFromLab(q: string) {
 }
 .ask-page :deep(.page-header) { margin-bottom: 16px; }
 .llm-badge {
-  --c: var(--text-3);
+  --c: var(--brand);
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -318,15 +463,9 @@ function askFromLab(q: string) {
   height: 6px;
   border-radius: 50%;
   background: var(--c);
-  box-shadow: 0 0 8px var(--c);
-}
-.llm-badge.is-on i { animation: breathe 2s ease-in-out infinite; }
-@keyframes breathe {
-  50% { opacity: 0.3; }
 }
 .lab-btn {
   border: 1px solid color-mix(in srgb, var(--risk) 45%, transparent);
-  box-shadow: 0 0 18px -6px color-mix(in srgb, var(--risk) 70%, transparent);
 }
 .ask-grid {
   display: grid;
@@ -346,7 +485,7 @@ function askFromLab(q: string) {
   min-height: 0;
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--bg-1) 55%, transparent), color-mix(in srgb, var(--bg-0) 40%, transparent));
+  background: var(--bg-1);
   overflow: hidden;
 }
 .chat__scroll {
@@ -370,9 +509,8 @@ function askFromLab(q: string) {
   max-width: min(78%, 680px);
   padding: 10px 16px;
   border-radius: var(--radius-card) var(--radius-card) 4px var(--radius-card);
-  background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 26%, transparent), color-mix(in srgb, var(--brand-2) 26%, transparent));
-  border: 1px solid color-mix(in srgb, var(--brand) 35%, transparent);
-  box-shadow: 0 10px 30px -12px color-mix(in srgb, var(--brand) 60%, transparent);
+  background: color-mix(in srgb, var(--brand) 14%, var(--surface-2, var(--bg-2)));
+  border: 1px solid color-mix(in srgb, var(--brand) 36%, var(--line));
   animation: rise var(--dur-3) var(--ease) both;
 }
 .bubble p {
@@ -392,7 +530,7 @@ function askFromLab(q: string) {
   padding: 10px 14px;
   border: 1px solid color-mix(in srgb, var(--gap) 45%, transparent);
   border-radius: var(--radius-ctl);
-  background: color-mix(in srgb, var(--gap) 8%, transparent);
+  background: color-mix(in srgb, var(--gap) 8%, var(--surface-sunken));
   color: var(--gap);
   font-size: var(--fs-12);
 }
@@ -402,43 +540,63 @@ function askFromLab(q: string) {
   display: flex;
   flex-direction: column;
   align-items: center;
-  max-width: 880px;
+  max-width: 900px;
   margin: 0 auto;
-  padding: 48px 28px 32px;
+  padding: 44px 28px 32px;
   text-align: center;
 }
 .welcome__orb {
   position: relative;
   display: grid;
   place-items: center;
-  width: 76px;
-  height: 76px;
-  margin-bottom: 18px;
+  width: 90px;
+  height: 90px;
+  margin-bottom: 20px;
   border-radius: 50%;
-  color: var(--brand);
-  background: radial-gradient(circle, color-mix(in srgb, var(--brand) 22%, transparent), transparent 70%);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 35%, transparent), var(--glow-brand);
 }
-.welcome__orb::after {
+.welcome__ring {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.welcome__ring.is-outer {
+  inset: -4px;
+  border: 1px dashed var(--line-strong);
+}
+.welcome__ring.is-outer::before {
   content: '';
   position: absolute;
-  inset: -10px;
+  top: -3px;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
   border-radius: 50%;
-  border: 1px dashed var(--line-strong);
-  animation: spin 24s linear infinite;
+  background: var(--brand);
 }
-@keyframes spin {
-  to { transform: rotate(360deg); }
+.welcome__ring.is-inner {
+  inset: 6px;
+  border: 1px solid color-mix(in srgb, var(--brand) 36%, var(--line));
+}
+.welcome__core {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  color: var(--brand);
+  border: 1px solid color-mix(in srgb, var(--brand) 42%, var(--line));
+  background: var(--surface-2, var(--surface));
+  box-shadow: var(--specular-top);
 }
 .welcome__title {
   margin: 0;
   font-size: var(--fs-28);
   font-weight: 700;
   line-height: 1.3;
-  background: linear-gradient(92deg, var(--text-1), var(--brand) 60%, var(--brand-2));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--text-1);
 }
 .welcome__desc {
   max-width: 560px;
@@ -447,7 +605,7 @@ function askFromLab(q: string) {
 }
 .welcome__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(256px, 1fr));
   gap: 12px;
   width: 100%;
 }
@@ -456,29 +614,72 @@ function askFromLab(q: string) {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 8px;
+  gap: 9px;
   padding: 14px 16px;
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
-  background: var(--surface);
+  background: var(--surface-1, var(--surface));
+  box-shadow: var(--specular-top);
   color: var(--text-1);
   text-align: left;
   cursor: pointer;
+  overflow: hidden;
   animation: rise var(--dur-3) var(--ease) both;
-  transition: border-color var(--dur-2) var(--ease), transform var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease);
+  transition:
+    border-color var(--dur-2) var(--ease),
+    background var(--dur-2) var(--ease),
+    transform var(--dur-2) var(--ease),
+    box-shadow var(--dur-2) var(--ease);
 }
 .ex-card:hover {
-  border-color: color-mix(in srgb, var(--brand) 55%, transparent);
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-pop), 0 0 24px -8px color-mix(in srgb, var(--brand) 60%, transparent);
+  border-color: color-mix(in srgb, var(--brand) 55%, var(--line-strong));
+  background: var(--surface-2, var(--surface-hover));
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-card);
 }
-.ex-card__icon { color: var(--gap); }
-.ex-card__q { font-size: var(--fs-14); line-height: 1.6; }
+.ex-card__head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+}
+.ex-card__idx {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--brand) 38%, transparent);
+  background: var(--brand-soft, color-mix(in srgb, var(--brand) 12%, transparent));
+  color: var(--brand);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+.ex-card__icon {
+  color: var(--gap);
+}
+.ex-card__go {
+  margin-left: auto;
+  color: var(--brand);
+  opacity: 0;
+  transform: translateX(-4px);
+  transition: opacity var(--dur-2) var(--ease), transform var(--dur-2) var(--ease);
+}
+.ex-card:hover .ex-card__go {
+  opacity: 1;
+  transform: translateX(0);
+}
+.ex-card__q {
+  font-size: var(--fs-14);
+  line-height: 1.6;
+}
 .ex-card__note {
   margin-top: auto;
   padding: 1px 8px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--brand-2) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--brand-2) 28%, transparent);
+  background: color-mix(in srgb, var(--brand-2) 12%, transparent);
   color: var(--brand-2);
   font-size: var(--fs-12);
 }
@@ -487,19 +688,51 @@ function askFromLab(q: string) {
   flex-wrap: wrap;
   justify-content: center;
   align-items: center;
-  gap: 6px 14px;
+  gap: 6px 12px;
   margin-top: 28px;
-  padding: 8px 16px;
-  border: 1px solid color-mix(in srgb, var(--ok) 30%, transparent);
+  padding: 8px 16px 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--ok) 36%, var(--line));
   border-radius: 999px;
-  background: color-mix(in srgb, var(--ok) 6%, transparent);
+  background: var(--surface-1, var(--surface));
+  box-shadow: var(--specular-top);
   color: var(--text-2);
   font-size: var(--fs-12);
   cursor: pointer;
-  transition: border-color var(--dur-1) var(--ease);
+  transition:
+    border-color var(--dur-2) var(--ease),
+    background var(--dur-2) var(--ease),
+    transform var(--dur-2) var(--ease);
 }
-.welcome__shield svg { color: var(--ok); }
-.welcome__shield:hover { border-color: var(--ok); color: var(--text-1); }
+.welcome__shield:hover {
+  border-color: var(--ok);
+  background: var(--surface-2, var(--surface-hover));
+  color: var(--text-1);
+  transform: translateY(-1px);
+}
+.welcome__shield-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+  color: var(--ok);
+}
+.welcome__shield-item {
+  white-space: nowrap;
+}
+.welcome__shield-cta {
+  padding-left: 10px;
+  border-left: 1px solid color-mix(in srgb, var(--ok) 32%, var(--line));
+  color: var(--ok);
+  font-weight: 600;
+  white-space: nowrap;
+  transition: transform var(--dur-1) var(--ease);
+}
+.welcome__shield:hover .welcome__shield-cta {
+  transform: translateX(2px);
+}
 /* 输入区 */
 .composer {
   display: flex;
@@ -507,12 +740,59 @@ function askFromLab(q: string) {
   gap: 10px;
   padding: 12px 20px 16px;
   border-top: 1px solid var(--line);
-  background: color-mix(in srgb, var(--bg-1) 70%, transparent);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
+  background: var(--surface-1, var(--bg-1));
+}
+.composer__bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.ctx-toggle {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface-sunken);
+  color: var(--text-2);
+  font-size: var(--fs-12);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
+}
+.ctx-toggle i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-3);
+  transition: background var(--dur-1) var(--ease);
+}
+.ctx-toggle:hover:not(:disabled) {
+  color: var(--text-1);
+  border-color: color-mix(in srgb, var(--gap) 55%, var(--line-strong));
+}
+.ctx-toggle.is-on {
+  border-color: color-mix(in srgb, var(--gap) 65%, transparent);
+  background: var(--gap-soft, color-mix(in srgb, var(--gap) 14%, var(--surface-sunken)));
+  color: var(--gap);
+  font-weight: 600;
+}
+.ctx-toggle.is-on i {
+  background: var(--gap);
+}
+.ctx-toggle:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 .composer__examples {
   display: flex;
+  flex: 1;
+  min-width: 0;
   align-items: center;
   gap: 8px;
   overflow-x: auto;
@@ -548,6 +828,15 @@ function askFromLab(q: string) {
   gap: 10px;
 }
 .composer__input { flex: 1; }
+.composer__input :deep(.n-input__textarea-el),
+.composer__input :deep(.n-input__placeholder) {
+  padding-right: 68px;
+}
+.composer__input :deep(.n-input__placeholder) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .send {
   display: grid;
   flex-shrink: 0;
@@ -560,15 +849,13 @@ function askFromLab(q: string) {
   background: var(--grad-brand);
   color: var(--text-on-brand);
   cursor: pointer;
-  box-shadow: 0 8px 24px -8px color-mix(in srgb, var(--brand) 80%, transparent);
   transition: transform var(--dur-1) var(--ease), filter var(--dur-1) var(--ease), opacity var(--dur-1) var(--ease);
 }
-.send:hover:not(:disabled) { filter: brightness(1.1); }
+.send:hover:not(:disabled) { filter: brightness(1.08); }
 .send:active:not(:disabled) { transform: scale(0.94); }
 .send:disabled {
   opacity: 0.35;
   cursor: not-allowed;
-  box-shadow: none;
 }
 .lab-head {
   display: inline-flex;

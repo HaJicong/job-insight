@@ -29,7 +29,7 @@ const rows = computed(() => [...(data.value ?? [])].filter((r) => (r.jobCnt ?? 0
 const empty = computed(() => !loading.value && !rows.value.length);
 const range = computed(() => {
   const s = rows.value.map((r) => r.salaryMedian).filter((v): v is number => v != null);
-  return { lo: Math.min(...s), hi: Math.max(...s) };
+  return s.length ? { lo: Math.min(...s), hi: Math.max(...s) } : { lo: 0, hi: 0 };
 });
 const total = computed(() => rows.value.reduce((s, r) => s + (r.jobCnt ?? 0), 0));
 
@@ -55,8 +55,22 @@ function industryTip(r: IndustryDist): string {
 // ---------------- 矩形树 ----------------
 const treeOption = computed(() => {
   const { lo, hi } = range.value;
+  const totalJobs = Math.max(1, rows.value.reduce((s, r) => s + (r.jobCnt ?? 0), 0));
+  const onBrand = cssVar('--text-on-brand');
+  const onDark = cssVar('--text-1');
+  const fontNum = cssVar('--font-num');
+  const makeRich = (color: string) => ({
+    n: { fontSize: 13, fontWeight: 600, lineHeight: 18, color },
+    v: { fontSize: 12, lineHeight: 18, fontFamily: fontNum, color },
+  });
   return asOption({
-    tooltip: { formatter: (p: { data: { r?: IndustryDist } }) => (p.data.r ? industryTip(p.data.r) : '') },
+    tooltip: {
+      formatter: (p: { data?: { r?: IndustryDist } }) => {
+        const r = p?.data?.r;
+        if (!r) return '';
+        return industryTip(r);
+      },
+    },
     visualMap: [{ ...salaryVisualMap(lo, hi), seriesIndex: 0, dimension: 1, orient: 'horizontal', right: 0, top: 0, itemWidth: 10, itemHeight: 160, text: ['薪资中位数高', '低'] }],
     series: [
       {
@@ -73,24 +87,41 @@ const treeOption = computed(() => {
         itemStyle: { borderColor: cssVar('--bg-0'), borderWidth: 2, gapWidth: 2, borderRadius: 6 },
         label: {
           show: true,
-          color: cssVar('--text-on-brand'),
+          color: onBrand,
           fontSize: 13,
           fontWeight: 600,
           lineHeight: 18,
-          formatter: (p: { name: string; data: { r: IndustryDist } }) => `${p.name}\n{v|${formatNumber(p.data.r.jobCnt)} 岗 · ${formatSalary(p.data.r.salaryMedian)}}`,
-          rich: { v: { fontSize: 11, fontFamily: cssVar('--font-num'), color: cssVar('--text-on-brand') } },
+          overflow: 'truncate',
+          formatter: (p: { name?: string; data?: { r?: IndustryDist } }) => {
+            const r = p?.data?.r;
+            if (!r) return p?.name ?? '';
+            const share = (r.jobCnt ?? 0) / totalJobs;
+            if (share < 0.018) return '';
+            if (share < 0.045) return `{n|${p.name ?? ''}}`;
+            return `{n|${p.name ?? ''}}\n{v|${formatNumber(r.jobCnt)} 岗 · ${formatSalary(r.salaryMedian)}}`;
+          },
+          rich: makeRich(onBrand),
         },
         upperLabel: { show: false },
-        data: rows.value.map((r) => ({
-          name: r.industryL1,
-          value: [r.jobCnt ?? 0, r.salaryMedian ?? lo],
-          r,
-          itemStyle:
-            r.industryL1 === selected.value
-              ? { borderColor: cssVar('--text-1'), borderWidth: 3, shadowBlur: 24, shadowColor: alpha(cssVar('--brand'), 0.8) }
-              : undefined,
-          label: (r.salaryMedian ?? lo) - lo < (hi - lo) * 0.3 ? { color: cssVar('--text-1'), rich: { v: { color: cssVar('--text-1') } } } : undefined,
-        })),
+        data: rows.value.map((r) => {
+          const share = (r.jobCnt ?? 0) / totalJobs;
+          const isLowSalary = (r.salaryMedian ?? lo) - lo < (hi - lo) * 0.3;
+          return {
+            name: r.industryL1,
+            value: [r.jobCnt ?? 0, r.salaryMedian ?? lo],
+            r,
+            itemStyle:
+              r.industryL1 === selected.value
+                ? { borderColor: onDark, borderWidth: 3, shadowBlur: 24, shadowColor: alpha(cssVar('--brand'), 0.8) }
+                : undefined,
+            label:
+              share < 0.018
+                ? { show: false }
+                : isLowSalary
+                  ? { color: onDark, rich: makeRich(onDark) }
+                  : undefined,
+          };
+        }),
       },
     ],
   });
@@ -126,11 +157,14 @@ const heatOption = computed(() => {
   return asOption({
     grid: { left: 8, right: 16, top: 8, bottom: 44, containLabel: true },
     tooltip: {
-      formatter: (p: { data: { value: number[]; cnt: number; ind: string; cat: string } }) =>
-        tipTitle(`${p.data.ind} × ${dims.categoryName(p.data.cat)}`) + tipRow(categoryColor(p.data.cat), '岗位数', `${formatNumber(p.data.cnt)}（行内 ${formatPercent(p.data.value[2])}）`),
+      formatter: (p: { data?: { value?: number[]; cnt?: number; ind?: string; cat?: string } }) => {
+        const d = p?.data;
+        if (!d || d.ind == null || d.cat == null || !d.value) return '';
+        return tipTitle(`${d.ind} × ${dims.categoryName(d.cat)}`) + tipRow(categoryColor(d.cat), '岗位数', `${formatNumber(d.cnt)}（行内 ${formatPercent(d.value[2])}）`);
+      },
     },
-    xAxis: { type: 'category', data: cols.map((c) => dims.categoryName(c)), axisLabel: { color: cssVar('--text-2'), interval: 0, fontSize: 11, rotate: 24 } },
-    yAxis: { type: 'category', inverse: true, data: rows.value.map((r) => r.industryL1), axisLabel: { color: cssVar('--text-2') } },
+    xAxis: { type: 'category', data: cols.map((c) => dims.categoryName(c)), axisLabel: { color: cssVar('--text-2'), interval: 0, fontSize: 12, rotate: 24 } },
+    yAxis: { type: 'category', inverse: true, data: rows.value.map((r) => r.industryL1), axisLabel: { color: cssVar('--text-2'), fontSize: 12 } },
     visualMap: {
       type: 'continuous',
       min: 0,
@@ -145,10 +179,13 @@ const heatOption = computed(() => {
         itemStyle: { borderColor: cssVar('--bg-0'), borderWidth: 2, borderRadius: 3 },
         label: {
           show: true,
-          fontSize: 10,
+          fontSize: 12,
           fontFamily: cssVar('--font-num'),
           color: cssVar('--text-1'),
-          formatter: (p: { data: { value: number[] } }) => (p.data.value[2]! >= 0.05 ? formatPercent(p.data.value[2], 0) : ''),
+          formatter: (p: { data?: { value?: number[] } }) => {
+            const v = p?.data?.value?.[2];
+            return v != null && v >= 0.05 ? formatPercent(v, 0) : '';
+          },
         },
       },
     ],
@@ -266,9 +303,9 @@ const heatOption = computed(() => {
   color: var(--text-1);
 }
 .stats em {
-  font-size: 11px;
+  font-size: var(--fs-12);
   font-style: normal;
-  color: var(--text-3);
+  color: var(--text-2);
 }
 .skills {
   display: flex;

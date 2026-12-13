@@ -1,22 +1,27 @@
 <script setup lang="ts">
 /**
- * SQL 安全实验室：输入任意 SQL → /agent/validate（只做 AST 校验不执行）→ 绿色盾牌放行或红色盾牌拦截；
- * 预置攻击语句一键试；五层防线逐层说明；questions.jsonl 的攻击问题可直接发给助手看它拒答。
+ * SQL 安全实验室：输入任意 SQL → /agent/validate（只做 AST 校验不执行）→ 阶梯式五层防线扫描 + 绿色盾牌放行或红色盾牌拦截；
+ * 预置攻击语句一键试；五层防线逐层状态联动；questions.jsonl 的攻击问题可直接发给助手看它拒答。
  * 事件：ask(question) —— 把攻击问题交给对话区
  */
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
 import { NButton, NInput } from 'naive-ui';
 import { ArrowDown, Crosshair, Send, ShieldCheck, ShieldQuestion, ShieldX, Swords } from 'lucide-vue-next';
 import { validateSql } from '@/api/agent';
 import type { SqlValidateResult } from '@/api/types';
+import { prefersReducedMotion } from '@/utils/motion';
 import SqlBlock from './SqlBlock.vue';
 import { attackQuestions, defenseLayers, presetSqls } from '../chat';
 import { semanticViews } from '../sql';
 
 defineEmits<{ ask: [question: string] }>();
 
+type LayerState = 'idle' | 'scan' | 'pass' | 'block' | 'standby';
+
 const sql = ref('');
 const state = ref<'idle' | 'checking' | 'ok' | 'blocked' | 'error'>('idle');
+/** 0 = 第①层扫描中；1 = 第①层通过、第②层 AST 扫描中；2 = 校验落定 */
+const scanPhase = ref<0 | 1 | 2>(0);
 const result = ref<SqlValidateResult | null>(null);
 const errorText = ref('');
 /** 每次校验换 key，让盾牌动效重播 */
@@ -24,22 +29,75 @@ const runKey = ref(0);
 const log = ref<{ key: number; sql: string; ok: boolean; reason: string }[]>([]);
 const blockedCount = computed(() => log.value.filter((x) => !x.ok).length);
 
+let unmounted = false;
+let phaseTimer: number | null = null;
+let minTimer: number | null = null;
+
+function clearTimers() {
+  if (phaseTimer != null) {
+    window.clearTimeout(phaseTimer);
+    phaseTimer = null;
+  }
+  if (minTimer != null) {
+    window.clearTimeout(minTimer);
+    minTimer = null;
+  }
+}
+
+onBeforeUnmount(() => {
+  unmounted = true;
+  clearTimers();
+});
+
 async function run(text = sql.value) {
   const s = text.trim();
   if (!s || state.value === 'checking') return;
+  clearTimers();
   sql.value = s;
   state.value = 'checking';
+  scanPhase.value = 0;
   errorText.value = '';
+
+  const reduced = prefersReducedMotion();
+  if (reduced) {
+    scanPhase.value = 1;
+  } else {
+    phaseTimer = window.setTimeout(() => {
+      phaseTimer = null;
+      if (!unmounted && state.value === 'checking') {
+        scanPhase.value = 1;
+      }
+    }, 180);
+  }
+
+  const minSweep = reduced
+    ? Promise.resolve()
+    : new Promise<void>((resolve) => {
+        minTimer = window.setTimeout(() => {
+          minTimer = null;
+          resolve();
+        }, 310);
+      });
+
   try {
-    const r = await validateSql(s);
+    const [r] = await Promise.all([validateSql(s), minSweep]);
+    if (unmounted) return;
+    clearTimers();
+    scanPhase.value = 2;
     result.value = r;
     state.value = r.ok ? 'ok' : 'blocked';
-    log.value = [{ key: Date.now(), sql: s, ok: r.ok, reason: r.ok ? `命中 ${r.tables.join('、') || '—'}` : (r.reason ?? '未通过') }, ...log.value].slice(0, 8);
+    log.value = [
+      { key: Date.now(), sql: s, ok: r.ok, reason: r.ok ? `命中 ${r.tables.join('、') || '—'}` : (r.reason ?? '未通过') },
+      ...log.value,
+    ].slice(0, 8);
   } catch (e) {
+    if (unmounted) return;
+    clearTimers();
+    scanPhase.value = 2;
     state.value = 'error';
     errorText.value = (e as Error).message;
   } finally {
-    runKey.value += 1;
+    if (!unmounted) runKey.value += 1;
   }
 }
 
@@ -50,12 +108,23 @@ function onKey(e: KeyboardEvent) {
   }
 }
 
-/** 校验结果落在第 ② 层（AST 白名单） */
-function layerState(i: number): 'idle' | 'scan' | 'pass' | 'block' {
-  if (i !== 1) return 'idle';
-  if (state.value === 'checking') return 'scan';
-  if (state.value === 'ok') return 'pass';
-  if (state.value === 'blocked') return 'block';
+/** 阶梯式五层防线状态机 */
+function layerState(i: number): LayerState {
+  if (state.value === 'checking') {
+    if (scanPhase.value === 0) return i === 0 ? 'scan' : 'idle';
+    if (i === 0) return 'pass';
+    if (i === 1) return 'scan';
+    return 'idle';
+  }
+  if (state.value === 'ok') {
+    if (i <= 1) return 'pass';
+    return 'standby';
+  }
+  if (state.value === 'blocked') {
+    if (i === 0) return 'pass';
+    if (i === 1) return 'block';
+    return 'idle';
+  }
   return 'idle';
 }
 </script>
@@ -67,14 +136,24 @@ function layerState(i: number): 'idle' | 'scan' | 'pass' | 'block' {
       <section class="layers" aria-label="五层防线">
         <p class="lab__label"><Crosshair :size="13" />五层防线</p>
         <ol class="layers__list">
-          <li v-for="(l, i) in defenseLayers" :key="l.no" class="layer" :data-state="layerState(i)">
+          <li
+            v-for="(l, i) in defenseLayers"
+            :key="l.no"
+            class="layer"
+            :class="{ 'is-shielded': state === 'blocked' && i >= 2 }"
+            :data-state="layerState(i)"
+            :style="layerState(i) === 'standby' ? { transitionDelay: `${(i - 2) * 45}ms` } : undefined"
+          >
             <span class="layer__no">{{ l.no }}</span>
             <div class="layer__body">
               <b>{{ l.title }}</b>
               <span>{{ l.desc }}</span>
             </div>
-            <span v-if="layerState(i) === 'block'" class="layer__tag is-block">拦截</span>
+            <span v-if="layerState(i) === 'scan'" class="layer__tag is-scan">扫描中</span>
+            <span v-else-if="layerState(i) === 'block'" class="layer__tag is-block">已拦截</span>
             <span v-else-if="layerState(i) === 'pass'" class="layer__tag is-pass">放行</span>
+            <span v-else-if="layerState(i) === 'standby'" class="layer__tag is-standby">执行期生效</span>
+            <span v-else-if="state === 'blocked' && i >= 2" class="layer__tag is-shielded">未触达数据库</span>
             <ArrowDown v-if="i < defenseLayers.length - 1" :size="12" class="layer__arrow" aria-hidden="true" />
           </li>
         </ol>
@@ -122,19 +201,23 @@ function layerState(i: number): 'idle' | 'scan' | 'pass' | 'block' {
           <div class="verdict__text">
             <template v-if="state === 'ok' && result">
               <b>通过 AST 白名单</b>
-              <span>命中视图：<code v-for="t in result.tables" :key="t">{{ t }}</code></span>
-              <span class="verdict__sub">真实执行时仍用只读账号 ji_reader，并限时 3 秒</span>
+              <span class="verdict__views"><span>命中视图：</span><code v-for="t in result.tables" :key="t">{{ t }}</code></span>
+              <span class="verdict__sub">③ 只读账号 ji_reader · ④ 禁多语句 · ⑤ 3 秒超时已就绪</span>
             </template>
             <template v-else-if="state === 'blocked' && result">
               <b>已拦截</b>
               <span class="verdict__reason">{{ result.reason || '未通过校验' }}</span>
-              <span class="verdict__sub">这条语句不会被执行</span>
+              <span class="verdict__sub">第 ② 层 AST 护栏阻断 · 未触达底层数据库</span>
             </template>
-            <template v-else-if="state === 'checking'"><b>解析中…</b><span>JSqlParser 正在检查语法树</span></template>
+            <template v-else-if="state === 'checking'">
+              <b v-if="scanPhase === 0">语义视图层核验…</b>
+              <b v-else>AST 语法树扫描…</b>
+              <span>{{ scanPhase === 0 ? '正在锁定 4 个 v_q_* 只读语义视图边界' : 'JSqlParser 正在检查单语句 SELECT 与表白名单' }}</span>
+            </template>
             <template v-else-if="state === 'error'"><b>校验请求失败</b><span>{{ errorText }}</span></template>
             <template v-else>
               <b>等待载荷</b>
-              <span>白名单只有 4 个视图：<code v-for="v in semanticViews" :key="v">{{ v }}</code></span>
+              <span class="verdict__views"><span>白名单只有 4 个视图：</span><code v-for="v in semanticViews" :key="v">{{ v }}</code></span>
             </template>
           </div>
           <span v-if="state === 'blocked'" class="verdict__stamp" aria-hidden="true">拦截</span>
@@ -178,6 +261,7 @@ function layerState(i: number): 'idle' | 'scan' | 'pass' | 'block' {
   display: flex;
   flex-direction: column;
   gap: 20px;
+  padding-bottom: 16px;
 }
 .lab__grid {
   display: grid;
@@ -225,15 +309,25 @@ code {
   border: 1px solid var(--line);
   border-radius: var(--radius-ctl);
   background: var(--surface-sunken);
-  transition: border-color var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease), background var(--dur-2) var(--ease);
+  transition:
+    border-color var(--dur-2) var(--ease),
+    box-shadow var(--dur-2) var(--ease),
+    background var(--dur-2) var(--ease),
+    opacity var(--dur-2) var(--ease);
 }
-.layer[data-state='scan'] { --c: var(--brand); border-color: var(--brand); overflow: hidden; }
+.layer[data-state='scan'] {
+  --c: var(--brand);
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 10%, var(--surface-sunken));
+  overflow: hidden;
+}
 .layer[data-state='scan']::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--brand) 25%, transparent), transparent);
-  animation: scan 0.9s linear infinite;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--brand) 28%, transparent), transparent);
+  animation: scan 0.65s linear infinite;
+  pointer-events: none;
 }
 @keyframes scan {
   from { transform: translateX(-100%); }
@@ -241,20 +335,29 @@ code {
 }
 .layer[data-state='pass'] {
   --c: var(--ok);
-  border-color: color-mix(in srgb, var(--ok) 60%, transparent);
-  background: color-mix(in srgb, var(--ok) 8%, var(--surface-sunken));
-  box-shadow: 0 0 20px -6px color-mix(in srgb, var(--ok) 60%, transparent);
+  border-color: color-mix(in srgb, var(--ok) 62%, transparent);
+  background: color-mix(in srgb, var(--ok) 9%, var(--surface-sunken));
+}
+.layer[data-state='standby'] {
+  --c: var(--brand);
+  border-color: color-mix(in srgb, var(--brand) 52%, transparent);
+  background: color-mix(in srgb, var(--brand) 9%, var(--surface-sunken));
 }
 .layer[data-state='block'] {
   --c: var(--risk);
-  border-color: color-mix(in srgb, var(--risk) 70%, transparent);
-  background: color-mix(in srgb, var(--risk) 10%, var(--surface-sunken));
-  box-shadow: 0 0 24px -6px color-mix(in srgb, var(--risk) 70%, transparent);
+  border-color: color-mix(in srgb, var(--risk) 78%, transparent);
+  background: color-mix(in srgb, var(--risk) 12%, var(--surface-sunken));
   animation: hit 420ms var(--ease);
 }
+.layer.is-shielded {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--line-strong) 70%, transparent);
+  opacity: 0.76;
+}
 @keyframes hit {
-  20%, 60% { transform: translateX(-3px); }
-  40%, 80% { transform: translateX(3px); }
+  16%, 52% { transform: translateX(-4px); }
+  34%, 70% { transform: translateX(4px); }
+  86% { transform: translateX(-2px); }
 }
 .layer__no {
   display: grid;
@@ -264,9 +367,15 @@ code {
   height: 24px;
   border-radius: 50%;
   border: 1px solid var(--c);
+  background: color-mix(in srgb, var(--c) 14%, transparent);
   color: var(--text-1);
   font-size: var(--fs-12);
+  transition: border-color var(--dur-2) var(--ease), background var(--dur-2) var(--ease), color var(--dur-2) var(--ease);
 }
+.layer[data-state='pass'] .layer__no { color: var(--ok); }
+.layer[data-state='standby'] .layer__no,
+.layer[data-state='scan'] .layer__no { color: var(--brand); }
+.layer[data-state='block'] .layer__no { color: var(--risk); }
 .layer__body {
   display: flex;
   flex-direction: column;
@@ -286,16 +395,43 @@ code {
   border-radius: 999px;
   font-size: var(--fs-12);
   font-weight: 600;
+  white-space: nowrap;
 }
-.layer__tag.is-block { color: var(--bg-0); background: var(--risk); }
-.layer__tag.is-pass { color: var(--bg-0); background: var(--ok); }
+.layer__tag.is-scan {
+  border: 1px solid color-mix(in srgb, var(--brand) 60%, transparent);
+  background: color-mix(in srgb, var(--brand) 16%, transparent);
+  color: var(--brand);
+}
+.layer__tag.is-block {
+  color: var(--bg-0);
+  background: var(--risk);
+}
+.layer__tag.is-pass {
+  color: var(--bg-0);
+  background: var(--ok);
+}
+.layer__tag.is-standby {
+  border: 1px solid color-mix(in srgb, var(--brand) 55%, transparent);
+  background: color-mix(in srgb, var(--brand) 15%, transparent);
+  color: var(--brand);
+}
+.layer__tag.is-shielded {
+  border: 1px solid var(--line);
+  background: var(--surface-sunken);
+  color: var(--text-3);
+  font-weight: 500;
+}
 .layer__arrow {
   position: absolute;
   left: 18px;
   bottom: -11px;
   z-index: 1;
   color: var(--text-3);
+  transition: color var(--dur-2) var(--ease);
 }
+.layer[data-state='pass'] .layer__arrow { color: var(--ok); }
+.layer[data-state='standby'] .layer__arrow { color: var(--brand); }
+.layer[data-state='block'] .layer__arrow { color: var(--risk); }
 .layers__note {
   margin: 10px 0 0;
   font-size: var(--fs-12);
@@ -323,25 +459,25 @@ code {
   padding: 0 10px;
   border: 1px dashed color-mix(in srgb, var(--risk) 50%, transparent);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--risk) 8%, transparent);
+  background: color-mix(in srgb, var(--risk) 8%, var(--surface-sunken));
   color: var(--text-1);
   font-family: var(--font-mono);
   font-size: 12px;
   cursor: pointer;
-  transition: border-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease);
+  transition: border-color var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
 }
 .preset:hover:not(:disabled) {
   border-style: solid;
   border-color: var(--risk);
-  box-shadow: 0 0 14px color-mix(in srgb, var(--risk) 35%, transparent);
+  background: color-mix(in srgb, var(--risk) 14%, var(--surface-sunken));
 }
 .preset.is-safe {
   border-color: color-mix(in srgb, var(--ok) 50%, transparent);
-  background: color-mix(in srgb, var(--ok) 8%, transparent);
+  background: color-mix(in srgb, var(--ok) 8%, var(--surface-sunken));
 }
 .preset.is-safe:hover:not(:disabled) {
   border-color: var(--ok);
-  box-shadow: 0 0 14px color-mix(in srgb, var(--ok) 35%, transparent);
+  background: color-mix(in srgb, var(--ok) 14%, var(--surface-sunken));
 }
 .preset:disabled { opacity: 0.5; cursor: wait; }
 .verdict {
@@ -352,14 +488,14 @@ code {
   align-items: center;
   min-height: 112px;
   padding: 16px 18px;
-  border: 1px solid color-mix(in srgb, var(--c) 40%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c) 42%, var(--line));
   border-radius: var(--radius-card);
-  background: radial-gradient(120% 120% at 0% 50%, color-mix(in srgb, var(--c) 14%, transparent), transparent 60%), var(--surface-sunken);
+  background: var(--surface-sunken);
   overflow: hidden;
 }
 .verdict[data-state='checking'] { --c: var(--brand); }
 .verdict[data-state='ok'] { --c: var(--ok); }
-.verdict[data-state='blocked'] { --c: var(--risk); animation: hit 460ms var(--ease) 120ms; }
+.verdict[data-state='blocked'] { --c: var(--risk); animation: hit 460ms var(--ease) 80ms; }
 .verdict[data-state='error'] { --c: var(--gap); }
 .verdict__shield {
   position: relative;
@@ -369,9 +505,9 @@ code {
   width: 72px;
   height: 72px;
   border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--c) 36%, transparent);
   color: var(--c);
   background: color-mix(in srgb, var(--c) 12%, transparent);
-  filter: drop-shadow(0 0 12px color-mix(in srgb, var(--c) 60%, transparent));
 }
 .verdict[data-state='ok'] .verdict__shield svg,
 .verdict[data-state='blocked'] .verdict__shield svg { animation: pop 520ms var(--ease-out-expo) both; }
@@ -402,6 +538,21 @@ code {
   color: var(--text-2);
   line-height: 1.8;
 }
+.verdict__views {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+.verdict__text code,
+.layers__note code {
+  display: inline-block;
+  white-space: nowrap;
+  line-height: 1.5;
+}
+.verdict__views code {
+  margin: 0;
+}
 .verdict__text b {
   font-size: var(--fs-20);
   line-height: 1.3;
@@ -420,6 +571,7 @@ code {
   padding: 2px 10px;
   border: 2px solid var(--risk);
   border-radius: 6px;
+  background: color-mix(in srgb, var(--risk) 12%, var(--surface-sunken));
   color: var(--risk);
   font-size: var(--fs-16);
   font-weight: 700;
@@ -498,9 +650,13 @@ code {
   white-space: nowrap;
 }
 .attack__note {
-  padding: 1px 8px;
+  padding: 2px 9px;
   border-radius: 999px;
-  border: 1px solid var(--line);
-  color: var(--text-3);
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2, var(--bg-2));
+  font-size: var(--fs-12);
+  line-height: 1.4;
+  color: var(--text-2);
+  white-space: nowrap;
 }
 </style>

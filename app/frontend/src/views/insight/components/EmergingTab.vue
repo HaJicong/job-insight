@@ -135,7 +135,12 @@ const trendOption = computed(() => {
           valid
             .map((p) => {
               const d = p.data!.p!;
-              return tipRow(typeof p.color === 'string' ? p.color : cssVar('--brand'), p.seriesName, `${formatPercent(d.pen)} <span style="opacity:.6;font-weight:400">[${formatPercent(d.ciLow)}, ${formatPercent(d.ciHigh)}]</span>`);
+              return tipRow(
+                typeof p.color === 'string' ? p.color : cssVar('--brand'),
+                p.seriesName,
+                formatPercent(d.pen),
+                `[${formatPercent(d.ciLow)}, ${formatPercent(d.ciHigh)}]`,
+              );
             })
             .join('')
         );

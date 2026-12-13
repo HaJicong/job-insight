@@ -7,7 +7,7 @@
  */
 import { computed } from 'vue';
 import { NTooltip } from 'naive-ui';
-import { Info, Sparkles } from 'lucide-vue-next';
+import { Check, Info, Plus, Sparkles } from 'lucide-vue-next';
 import type { LensSkill } from '@/api/types';
 import SkillChip from '@/components/common/SkillChip.vue';
 import { colorOfL1 } from '@/theme/skillColors';
@@ -15,8 +15,20 @@ import { useDimsStore } from '@/stores/dims';
 import { formatNumber, formatPercent, formatSalary, formatSignedPercent } from '@/utils/format';
 import { skillTypeLabel } from '@/components/job/labels';
 
-const props = withDefaults(defineProps<{ skill: LensSkill; active?: boolean; penMax?: number }>(), { active: false, penMax: 0 });
-defineEmits<{ hover: [on: boolean] }>();
+const props = withDefaults(
+  defineProps<{
+    skill: LensSkill;
+    active?: boolean;
+    penMax?: number;
+    hasProfile?: boolean;
+    addingId?: string | null;
+  }>(),
+  { active: false, penMax: 0, hasProfile: false, addingId: null },
+);
+defineEmits<{
+  hover: [on: boolean];
+  addSkill: [skill: LensSkill];
+}>();
 
 const dims = useDimsStore();
 const color = computed(() => (props.skill.known ? colorOfL1(props.skill.categoryL1) : colorOfL1(null)));
@@ -30,6 +42,13 @@ const premTone = computed(() => {
 const cooccur = computed(() =>
   (m.value?.topCooccur ?? []).slice(0, 3).map((c) => ({ ...c, l1: dims.skillById.get(c.skillId)?.categoryL1 ?? null })),
 );
+const fitState = computed<'proficient' | 'familiar' | 'missing' | null>(() => {
+  if (props.skill.userLevel === 'proficient') return 'proficient';
+  if (props.skill.userLevel === 'familiar') return 'familiar';
+  if (props.hasProfile && !props.skill.userLevel && props.skill.skillId) return 'missing';
+  return null;
+});
+const isAdding = computed(() => Boolean(props.skill.skillId && props.addingId === props.skill.skillId));
 </script>
 
 <template>
@@ -49,6 +68,26 @@ const cooccur = computed(() =>
       <span v-if="skill.type" class="lsc__type">{{ skillTypeLabel(skill.type) }}</span>
       <span class="lsc__l1">{{ skill.known ? skill.categoryL1Cn || '未分类' : '字典未收录' }}</span>
     </header>
+
+    <div v-if="fitState" class="lsc__fit">
+      <span v-if="fitState === 'proficient'" class="lsc__status" data-tone="ok">
+        <Check :size="11" :stroke-width="2.6" />已熟练
+      </span>
+      <span v-else-if="fitState === 'familiar'" class="lsc__status" data-tone="brand">
+        <Check :size="11" :stroke-width="2.6" />了解
+      </span>
+      <template v-else>
+        <span class="lsc__status" data-tone="gap">缺口</span>
+        <button
+          type="button"
+          class="lsc__add"
+          :disabled="isAdding"
+          @click.stop="$emit('addSkill', skill)"
+        >
+          <Plus :size="11" :stroke-width="2.5" />{{ isAdding ? '加入中…' : '加入档案' }}
+        </button>
+      </template>
+    </div>
 
     <!-- 新技能 -->
     <div v-if="!skill.known" class="lsc__new">
@@ -99,14 +138,15 @@ const cooccur = computed(() =>
   min-width: 0;
   padding: 14px 16px;
   border-radius: var(--radius-ctl);
-  border: 1px solid color-mix(in srgb, var(--c) 22%, var(--line));
+  border: 1px solid color-mix(in srgb, var(--c) 24%, var(--line));
   background:
-    radial-gradient(120% 80% at 0% 0%, color-mix(in srgb, var(--c) 10%, transparent), transparent 60%),
-    rgba(17, 26, 46, 0.62);
+    radial-gradient(110% 70% at 0% 0%, color-mix(in srgb, var(--c) 6%, transparent), transparent 55%),
+    var(--surface-1, var(--surface));
   box-shadow: var(--shadow-card);
   outline: none;
   transition:
     border-color var(--dur-2) var(--ease),
+    background var(--dur-2) var(--ease),
     box-shadow var(--dur-2) var(--ease),
     transform var(--dur-2) var(--ease);
 }
@@ -120,18 +160,22 @@ const cooccur = computed(() =>
   width: 3px;
   border-radius: 0 3px 3px 0;
   background: var(--c);
-  box-shadow: 0 0 10px var(--c);
 }
 .lsc:hover,
 .lsc:focus-visible,
 .lsc.is-active {
-  border-color: color-mix(in srgb, var(--c) 60%, transparent);
-  box-shadow: var(--shadow-card), 0 0 24px -6px color-mix(in srgb, var(--c) 60%, transparent);
+  border-color: color-mix(in srgb, var(--c) 68%, var(--line-strong));
+  background:
+    radial-gradient(110% 70% at 0% 0%, color-mix(in srgb, var(--c) 9%, transparent), transparent 55%),
+    var(--surface-2, var(--bg-2));
+  box-shadow:
+    var(--shadow-pop),
+    0 0 0 1px color-mix(in srgb, var(--c) 40%, transparent);
   transform: translateY(-2px);
 }
 .lsc.is-new {
   border-style: dashed;
-  background: rgba(17, 26, 46, 0.45);
+  background: var(--surface-sunken);
 }
 .lsc__head {
   display: flex;
@@ -145,7 +189,6 @@ const cooccur = computed(() =>
   flex-shrink: 0;
   border-radius: 50%;
   background: var(--c);
-  box-shadow: 0 0 10px var(--c);
 }
 .lsc__name {
   margin: 0;
@@ -161,9 +204,10 @@ const cooccur = computed(() =>
   flex-shrink: 0;
   padding: 1px 6px;
   border-radius: 4px;
+  border: 1px solid var(--line);
   font-size: 11px;
   color: var(--text-2);
-  background: rgba(120, 160, 255, 0.1);
+  background: var(--surface-sunken);
 }
 .lsc__l1 {
   margin-left: auto;
@@ -172,6 +216,69 @@ const cooccur = computed(() =>
   color: color-mix(in srgb, var(--c) 80%, var(--text-1));
 }
 .is-new .lsc__l1 { color: var(--text-3); }
+.lsc__fit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: -4px;
+}
+.lsc__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+.lsc__status[data-tone='ok'] {
+  color: var(--ok);
+  border-color: color-mix(in srgb, var(--ok) 36%, var(--line));
+  background: color-mix(in srgb, var(--ok) 10%, transparent);
+}
+.lsc__status[data-tone='brand'] {
+  color: var(--brand);
+  border-color: color-mix(in srgb, var(--brand) 36%, var(--line));
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
+}
+.lsc__status[data-tone='gap'] {
+  color: var(--gap);
+  border-color: color-mix(in srgb, var(--gap) 38%, var(--line));
+  background: color-mix(in srgb, var(--gap) 10%, transparent);
+}
+.lsc__add {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+  margin-left: auto;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong);
+  background: var(--surface-sunken);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-2);
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    color var(--dur-1) var(--ease),
+    border-color var(--dur-1) var(--ease),
+    background var(--dur-1) var(--ease);
+}
+.lsc__add:hover:not(:disabled) {
+  color: var(--brand);
+  border-color: color-mix(in srgb, var(--brand) 55%, var(--line-strong));
+  background: color-mix(in srgb, var(--brand) 10%, var(--surface-sunken));
+}
+.lsc__add:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
 .lsc__new {
   display: flex;
   align-items: center;
@@ -215,7 +322,7 @@ const cooccur = computed(() =>
   height: 4px;
   margin-top: 4px;
   border-radius: 999px;
-  background: rgba(120, 160, 255, 0.1);
+  background: var(--line);
   overflow: hidden;
 }
 .lsc__bar i {

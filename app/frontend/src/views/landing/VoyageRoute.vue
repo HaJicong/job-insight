@@ -133,7 +133,6 @@ onBeforeUnmount(() => {
       </defs>
       <path :d="path.d" class="voyage__base" />
       <path :d="path.d" class="voyage__lit" :stroke-dasharray="path.total" :stroke-dashoffset="litOffset" />
-      <path v-if="lit >= steps.length" :d="path.d" class="voyage__comet" pathLength="1000" />
     </svg>
     <div class="voyage__nodes" aria-hidden="true">
       <span
@@ -170,26 +169,16 @@ onBeforeUnmount(() => {
 }
 .voyage__base {
   fill: none;
-  stroke: rgba(120, 160, 255, 0.22);
+  stroke: var(--line-strong);
   stroke-width: 1.5;
   stroke-dasharray: 4 6;
 }
 .voyage__lit {
   fill: none;
   stroke: url(#voyage-grad);
-  stroke-width: 3;
+  stroke-width: 2.5;
   stroke-linecap: round;
-  filter: drop-shadow(0 0 6px rgba(45, 212, 230, 0.8));
   transition: stroke-dashoffset 520ms var(--ease);
-}
-.voyage__comet {
-  fill: none;
-  stroke: #fff;
-  stroke-width: 3;
-  stroke-linecap: round;
-  stroke-dasharray: 26 974;
-  filter: drop-shadow(0 0 6px #fff) drop-shadow(0 0 14px var(--brand));
-  animation: comet 4.5s linear infinite;
 }
 .voyage__nodes {
   position: absolute;
@@ -221,13 +210,13 @@ onBeforeUnmount(() => {
 }
 .voyage__node.is-lit {
   color: var(--text-on-brand);
-  background: var(--grad-brand);
+  background: var(--brand);
   border-color: transparent;
   transform: translate(-50%, -50%) scale(1);
-  box-shadow: 0 0 0 6px rgba(45, 212, 230, 0.12), 0 0 28px rgba(45, 212, 230, 0.7);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand) 16%, transparent);
 }
 .voyage__node.is-lit::after {
-  border-color: rgba(45, 212, 230, 0.55);
+  border-color: color-mix(in srgb, var(--brand) 45%, transparent);
 }
 .voyage__cards {
   display: grid;
@@ -244,7 +233,7 @@ onBeforeUnmount(() => {
   padding: 18px 18px 16px;
   border-radius: var(--radius-card);
   border: 1px solid var(--line);
-  background: var(--surface);
+  background: var(--surface-1, var(--surface));
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
   opacity: 0.55;
@@ -252,14 +241,23 @@ onBeforeUnmount(() => {
   transition:
     opacity var(--dur-3) var(--ease),
     transform var(--dur-3) var(--ease),
-    border-color var(--dur-3) var(--ease),
-    box-shadow var(--dur-3) var(--ease);
+    border-color var(--dur-2) var(--ease),
+    background var(--dur-2) var(--ease),
+    box-shadow var(--dur-2) var(--ease);
+}
+html[data-theme='obsidian'] .voyage__card {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 .voyage__card.is-lit {
   opacity: 1;
   transform: none;
-  border-color: rgba(45, 212, 230, 0.32);
-  box-shadow: var(--shadow-card), 0 0 32px -12px rgba(45, 212, 230, 0.55);
+  border-color: var(--line);
+  box-shadow: var(--shadow-card);
+}
+.voyage__card.is-lit:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-2, var(--surface-hover));
 }
 .voyage__rail-node { display: none; }
 .voyage__no {
@@ -273,7 +271,6 @@ onBeforeUnmount(() => {
 .voyage__card.is-lit .voyage__no {
   color: var(--brand);
   -webkit-text-stroke: 0;
-  text-shadow: var(--text-glow);
 }
 .voyage__title {
   margin: 10px 0 2px;
@@ -304,10 +301,6 @@ onBeforeUnmount(() => {
   text-decoration: none;
 }
 .voyage__link:hover { gap: 8px; }
-@keyframes comet {
-  from { stroke-dashoffset: 1000; }
-  to { stroke-dashoffset: 0; }
-}
 
 /* 窄屏：纵向航线 */
 @media (max-width: 960px) {
@@ -329,7 +322,6 @@ onBeforeUnmount(() => {
     width: 2px;
     border-radius: 2px;
     background: linear-gradient(var(--brand), var(--brand-2));
-    box-shadow: 0 0 10px rgba(45, 212, 230, 0.6);
     transform-origin: top;
     transform: scaleY(0);
     transition: transform 2.6s var(--ease);
@@ -351,9 +343,9 @@ onBeforeUnmount(() => {
   }
   .voyage__card.is-lit .voyage__rail-node {
     color: var(--text-on-brand);
-    background: var(--grad-brand);
+    background: var(--brand);
     border-color: transparent;
-    box-shadow: 0 0 18px rgba(45, 212, 230, 0.7);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 16%, transparent);
   }
   .voyage__no { position: absolute; right: 16px; top: 14px; font-size: var(--fs-20); }
   .voyage__title { margin-top: 0; }

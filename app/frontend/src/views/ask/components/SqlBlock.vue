@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /**
- * 可折叠 SQL 块：按子句换行 + 关键字高亮 + 一键复制（复制原始 SQL）。
- * Props：sql；defaultOpen 是否默认展开；compact 去掉标题行的说明文字
+ * 可折叠 SQL 终端块：IDE 顶栏（三圆点 + READ-ONLY SQL · AST GUARDED 护栏徽标）+ 按子句换行 + 关键字高亮 + 一键复制。
+ * Props：sql；defaultOpen 是否默认展开；compact 去掉标题行的行数说明
  */
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
 import { useMessage } from 'naive-ui';
 import { Check, ChevronDown, Copy, Database } from 'lucide-vue-next';
 import { formatSqlTokens } from '../sql';
@@ -15,6 +15,11 @@ const open = ref(props.defaultOpen);
 const copied = ref(false);
 const tokens = computed(() => formatSqlTokens(props.sql));
 const lineCount = computed(() => tokens.value.filter((t) => t.text === '\n').length + 1);
+
+let copyTimer: number | null = null;
+onBeforeUnmount(() => {
+  if (copyTimer != null) window.clearTimeout(copyTimer);
+});
 
 async function copy() {
   try {
@@ -36,7 +41,11 @@ async function copy() {
   }
   copied.value = true;
   message.success('SQL 已复制');
-  window.setTimeout(() => (copied.value = false), 1600);
+  if (copyTimer != null) window.clearTimeout(copyTimer);
+  copyTimer = window.setTimeout(() => {
+    copied.value = false;
+    copyTimer = null;
+  }, 1600);
 }
 </script>
 
@@ -44,14 +53,20 @@ async function copy() {
   <div class="sql" :class="{ 'is-open': open }">
     <div class="sql__head">
       <button type="button" class="sql__toggle" :aria-expanded="open" @click="open = !open">
-        <Database :size="14" />
+        <span class="sql__dots" aria-hidden="true">
+          <i class="is-red" />
+          <i class="is-amber" />
+          <i class="is-green" />
+        </span>
+        <Database :size="13" class="sql__db" />
         <span class="sql__label">SQL</span>
-        <span v-if="!compact" class="sql__meta">只读 · {{ lineCount }} 行</span>
+        <span class="sql__guard">READ-ONLY SQL · AST GUARDED</span>
+        <span v-if="!compact" class="sql__meta num">{{ lineCount }} 行</span>
         <ChevronDown :size="14" class="sql__chev" />
       </button>
-      <button type="button" class="sql__copy" :aria-label="copied ? '已复制' : '复制 SQL'" @click="copy">
-        <Check v-if="copied" :size="14" />
-        <Copy v-else :size="14" />
+      <button type="button" class="sql__copy" :class="{ 'is-copied': copied }" :aria-label="copied ? '已复制' : '复制 SQL'" @click="copy">
+        <Check v-if="copied" :size="13" />
+        <Copy v-else :size="13" />
         <span>{{ copied ? '已复制' : '复制' }}</span>
       </button>
     </div>
@@ -67,15 +82,21 @@ async function copy() {
 .sql {
   border: 1px solid var(--line);
   border-radius: var(--radius-ctl);
-  background: var(--surface-sunken);
+  background: rgba(5, 9, 20, 0.76);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
   overflow: hidden;
+  transition: border-color var(--dur-2) var(--ease);
+}
+.sql.is-open {
+  border-color: color-mix(in srgb, var(--brand) 36%, var(--line));
 }
 .sql__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 0 6px 0 0;
+  padding: 0 8px 0 0;
+  background: linear-gradient(180deg, rgba(20, 34, 64, 0.78), rgba(10, 18, 36, 0.85));
 }
 .sql__toggle {
   display: flex;
@@ -91,36 +112,104 @@ async function copy() {
   cursor: pointer;
   text-align: left;
 }
-.sql__toggle:hover { color: var(--text-1); }
+.sql__toggle:hover {
+  color: var(--text-1);
+}
+.sql__dots {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 5px;
+  margin-right: 2px;
+}
+.sql__dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  opacity: 0.72;
+  transition: opacity var(--dur-1) var(--ease);
+}
+.sql:hover .sql__dots i,
+.sql.is-open .sql__dots i {
+  opacity: 0.96;
+}
+.sql__dots i.is-red {
+  background: #ff5f56;
+  box-shadow: 0 0 6px rgba(255, 95, 86, 0.45);
+}
+.sql__dots i.is-amber {
+  background: #ffbd2e;
+  box-shadow: 0 0 6px rgba(255, 189, 46, 0.4);
+}
+.sql__dots i.is-green {
+  background: #27c93f;
+  box-shadow: 0 0 6px rgba(39, 201, 63, 0.45);
+}
+.sql__db {
+  flex-shrink: 0;
+  color: var(--brand);
+}
 .sql__label {
   font-family: var(--font-mono);
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: 0.08em;
   color: var(--brand);
 }
-.sql__meta { color: var(--text-3); }
+.sql__guard {
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--brand) 38%, transparent);
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
+  color: color-mix(in srgb, var(--brand) 90%, var(--text-1));
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+@media (max-width: 560px) {
+  .sql__guard {
+    display: none;
+  }
+}
+.sql__meta {
+  color: var(--text-3);
+  white-space: nowrap;
+}
 .sql__chev {
+  flex-shrink: 0;
   margin-left: auto;
   transition: transform var(--dur-2) var(--ease);
 }
-.sql.is-open .sql__chev { transform: rotate(180deg); }
+.sql.is-open .sql__chev {
+  transform: rotate(180deg);
+}
 .sql__copy {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 4px;
-  height: 26px;
+  height: 25px;
   padding: 0 10px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
-  background: transparent;
+  background: rgba(6, 11, 24, 0.45);
   color: var(--text-2);
   font-size: var(--fs-12);
   cursor: pointer;
-  transition: color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease);
+  transition: color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
 }
 .sql__copy:hover {
   color: var(--brand);
   border-color: color-mix(in srgb, var(--brand) 50%, transparent);
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
+}
+.sql__copy.is-copied {
+  color: var(--ok);
+  border-color: color-mix(in srgb, var(--ok) 55%, transparent);
 }
 /* grid 0fr → 1fr 实现高度自适应的展开动画 */
 .sql__body {
@@ -128,11 +217,16 @@ async function copy() {
   grid-template-rows: 0fr;
   transition: grid-template-rows var(--dur-3) var(--ease);
 }
-.sql.is-open .sql__body { grid-template-rows: 1fr; }
-.sql__inner { min-height: 0; overflow: hidden; }
+.sql.is-open .sql__body {
+  grid-template-rows: 1fr;
+}
+.sql__inner {
+  min-height: 0;
+  overflow: hidden;
+}
 .sql__code {
   margin: 0;
-  padding: 10px 14px 14px;
+  padding: 11px 15px 14px;
   border-top: 1px solid var(--line);
   overflow-x: auto;
   font-family: var(--font-mono);

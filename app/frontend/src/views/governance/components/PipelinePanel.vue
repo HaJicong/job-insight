@@ -16,6 +16,7 @@ import { getPipeline, getQuality } from '@/api/admin';
 import type { PipelineResult, QualityResult } from '@/api/types';
 import { alpha, readTokens } from '@/theme/cssVar';
 import { formatDateTime, formatNumber } from '@/utils/format';
+import { escapeHtml } from '@/utils/escape';
 import FlowDag from './FlowDag.vue';
 import QualityTable from './QualityTable.vue';
 import { mainFlow, stateText, summarizeRuns, topoOrder, type NodeRun } from '../flow';
@@ -82,7 +83,7 @@ const ganttOption = computed<EChartsOption>(() => {
     tooltip: {
       formatter: (p: unknown) => {
         const v = (p as { value: [number, number, number, string, string]; seriesName: string }).value;
-        return `<b>${cats[v[0]]}</b> · ${(p as { seriesName: string }).seriesName}<br/>第 ${v[1].toFixed(1)} 分钟开始，耗时 ${(v[2] - v[1]).toFixed(1)} 分钟<br/>${stateText[v[3] as keyof typeof stateText]}${v[4] ? ` · ${v[4]}` : ''}`;
+        return `<b>${escapeHtml(cats[v[0]])}</b> · ${escapeHtml((p as { seriesName: string }).seriesName)}<br/>第 ${v[1].toFixed(1)} 分钟开始，耗时 ${(v[2] - v[1]).toFixed(1)} 分钟<br/>${escapeHtml(stateText[v[3] as keyof typeof stateText])}${v[4] ? ` · ${escapeHtml(v[4])}` : ''}`;
       },
     },
     xAxis: { type: 'value', name: '分钟', min: 0, axisLabel: { formatter: (v: number) => `${v}` } },

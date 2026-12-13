@@ -48,9 +48,19 @@ public class JobSkillController {
         return ApiResponse.ok(jobs.detail(jobId));
     }
 
+    public record CompareReq(List<String> jobIds, Double theta) {
+    }
+
     @PostMapping("/api/jobs/match")
     public ApiResponse<PageResult<Map<String, Object>>> match(@RequestBody JobService.MatchQuery q) {
         return ApiResponse.ok(jobs.match(AuthUser.current().id(), q));
+    }
+
+    @PostMapping("/api/jobs/compare")
+    public ApiResponse<Map<String, Object>> compare(@RequestBody CompareReq req) {
+        return ApiResponse.ok(jobs.compare(AuthUser.current().id(),
+                req == null ? null : req.jobIds(),
+                req == null ? null : req.theta()));
     }
 
     @GetMapping("/api/skills/suggest")

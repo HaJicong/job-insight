@@ -159,14 +159,75 @@ public class IndexService {
         sal.forEach((k, v) -> salaries.put(k, v.stream().mapToLong(Long::longValue).sorted().toArray()));
 
         Map<String, String> categoryCn = new LinkedHashMap<>();
-        rows("SELECT category_code, category_cn FROM ji_ads.dim_category ORDER BY sort_no").forEach(r ->
-                categoryCn.put(Rows.str(r.get("category_code")), Rows.str(r.get("category_cn"))));
+        Map<String, Boolean> categoryIsTech = new LinkedHashMap<>();
+        rows("SELECT category_code, category_cn, is_tech FROM ji_ads.dim_category ORDER BY sort_no").forEach(r -> {
+            String code = Rows.str(r.get("category_code"));
+            categoryCn.put(code, Rows.str(r.get("category_cn")));
+            categoryIsTech.put(code, Rows.truthy(r.get("is_tech")));
+        });
         Map<String, Integer> eduRank = new LinkedHashMap<>();
         rows("SELECT education_level, edu_rank FROM ji_ads.dim_education ORDER BY sort_no").forEach(r ->
                 eduRank.put(Rows.str(r.get("education_level")), Rows.intOr(r.get("edu_rank"), 0)));
 
+        List<Snapshot.CityMeta> cities = new ArrayList<>();
+        Map<String, Snapshot.CityMeta> cityByName = new LinkedHashMap<>();
+        for (Map<String, Object> r : rows("SELECT city, province, region, city_tier FROM ji_ads.dim_city")) {
+            String cname = Rows.str(r.get("city"));
+            if (cname == null || cname.isBlank()) {
+                continue;
+            }
+            Snapshot.CityMeta cm = new Snapshot.CityMeta(cname, Rows.str(r.get("province")),
+                    Rows.str(r.get("region")), Rows.str(r.get("city_tier")));
+            cities.add(cm);
+            cityByName.put(cname, cm);
+        }
+        cities.sort(Comparator.comparingInt((Snapshot.CityMeta c) -> -c.city().length()).thenComparing(Snapshot.CityMeta::city));
+
+        Map<String, List<Snapshot.CommunityNode>> communitiesByScope = new HashMap<>();
+        for (Map<String, Object> r : rows("SELECT scope_category, skill_id, skill_name, community_id, community_label, "
+                + "degree, weighted_degree, betweenness FROM ji_ads.ads_skill_community")) {
+            String sc = Rows.str(r.get("scope_category"));
+            String sid = Rows.str(r.get("skill_id"));
+            if (sc == null || sc.isBlank() || sid == null || sid.isBlank() || r.get("community_id") == null) {
+                continue;
+            }
+            communitiesByScope.computeIfAbsent(sc, k -> new ArrayList<>()).add(new Snapshot.CommunityNode(
+                    sc, sid, Rows.str(r.get("skill_name")), Rows.intOr(r.get("community_id"), 0),
+                    Rows.str(r.get("community_label")), Rows.intOr(r.get("degree"), 0),
+                    d(r.get("weighted_degree")), d(r.get("betweenness"))));
+        }
+        communitiesByScope.values().forEach(l -> l.sort(Comparator
+                .comparingInt(Snapshot.CommunityNode::communityId)
+                .thenComparingDouble((Snapshot.CommunityNode n) -> -n.weightedDegree())
+                .thenComparing(Snapshot.CommunityNode::skillId)));
+
+        Map<String, Map<String, List<Snapshot.CooccurEdge>>> cooccurByScope = new HashMap<>();
+        for (Map<String, Object> r : rows("SELECT scope_category, skill_a, skill_b, a_name, b_name, pair_cnt, support, "
+                + "conf_ab, conf_ba, lift FROM ji_ads.ads_skill_cooccur")) {
+            String sc = Rows.str(r.get("scope_category"));
+            String a = Rows.str(r.get("skill_a"));
+            String b = Rows.str(r.get("skill_b"));
+            if (sc == null || sc.isBlank() || a == null || a.isBlank() || b == null || b.isBlank() || a.equals(b)) {
+                continue;
+            }
+            long pairCnt = lng(r.get("pair_cnt"));
+            double sup = d(r.get("support"));
+            double confAb = d(r.get("conf_ab"));
+            double confBa = d(r.get("conf_ba"));
+            double lift = d(r.get("lift"));
+            Map<String, List<Snapshot.CooccurEdge>> adj = cooccurByScope.computeIfAbsent(sc, k -> new HashMap<>());
+            adj.computeIfAbsent(a, k -> new ArrayList<>())
+                    .add(new Snapshot.CooccurEdge(b, Rows.str(r.get("b_name")), pairCnt, sup, confAb, confBa, lift));
+            adj.computeIfAbsent(b, k -> new ArrayList<>())
+                    .add(new Snapshot.CooccurEdge(a, Rows.str(r.get("a_name")), pairCnt, sup, confBa, confAb, lift));
+        }
+        cooccurByScope.values().forEach(adj -> adj.values().forEach(edges -> edges.sort(
+                Comparator.comparingDouble((Snapshot.CooccurEdge e) -> -e.lift())
+                        .thenComparingLong(e -> -e.pairCnt())
+                        .thenComparing(Snapshot.CooccurEdge::peerId))));
+
         return new Snapshot(true, LocalDateTime.now(), batch, dict, terms, prereqs, market, groups, jobs, byId, bySkill,
-                salaries, categoryCn, eduRank);
+                salaries, categoryCn, eduRank, cities, cityByName, categoryIsTech, communitiesByScope, cooccurByScope);
     }
 
     private Snapshot.Batch loadBatch() {

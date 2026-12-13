@@ -19,7 +19,8 @@ import { computed, ref, useAttrs, watch, type StyleValue } from 'vue';
 import VChart from 'vue-echarts';
 import type { EChartsOption } from 'echarts';
 import type { ECElementEvent } from 'echarts/core';
-import { ensureChinaMap, ensureEchartsGl, optionNeedsGl, optionNeedsMap, setupEcharts, themeName } from '@/theme/echarts';
+import { ensureChinaMap, ensureEchartsGl, ensureEchartsTheme, optionNeedsGl, optionNeedsMap, setupEcharts } from '@/theme/echarts';
+import { themeMode } from '@/theme/mode';
 import EmptyState from '@/components/common/EmptyState.vue';
 import SkeletonBlock from '@/components/common/SkeletonBlock.vue';
 
@@ -46,7 +47,7 @@ const props = withDefaults(
     emptyDescription: '',
     notMerge: false,
     group: undefined,
-    theme: themeName,
+    theme: undefined,
   },
 );
 const emit = defineEmits<{ click: [params: ECElementEvent] }>();
@@ -85,6 +86,7 @@ watch(
 
 const boxStyle = computed(() => [{ height: typeof props.height === 'number' ? `${props.height}px` : props.height }, attrs.style as StyleValue]);
 const updateOptions = computed(() => ({ notMerge: props.notMerge }));
+const resolvedTheme = computed(() => props.theme ?? ensureEchartsTheme(themeMode.value));
 
 defineExpose({ getInstance: () => chart.value?.chart });
 </script>
@@ -102,7 +104,7 @@ defineExpose({ getInstance: () => chart.value?.chart });
       v-bind="chartAttrs"
       class="base-chart__canvas"
       :option="option"
-      :theme="theme"
+      :theme="resolvedTheme"
       :group="group"
       :update-options="updateOptions"
       autoresize

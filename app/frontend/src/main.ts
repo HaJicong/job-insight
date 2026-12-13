@@ -6,6 +6,7 @@ import '@fontsource/barlow-condensed/500.css';
 import '@fontsource/barlow-condensed/600.css';
 import '@/styles/tokens.css';
 import '@/styles/base.css';
+import { initThemeFromLocation } from '@/theme/mode';
 
 import { createApp } from 'vue';
 import { createPinia } from 'pinia';
@@ -14,6 +15,8 @@ import { router } from '@/router';
 import { onUnauthorized } from '@/api/http';
 import { useAuthStore } from '@/stores/auth';
 import { useSystemStore } from '@/stores/system';
+
+initThemeFromLocation();
 
 const app = createApp(App);
 app.use(createPinia());

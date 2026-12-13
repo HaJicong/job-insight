@@ -14,7 +14,7 @@
  *
  * 重叠区间按起点先后裁剪，保证每个字只属于一段。
  */
-import { computed, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { colorOfL1 } from '@/theme/skillColors';
 
 export interface EvidenceMark {
@@ -64,14 +64,70 @@ const pieces = computed<Piece[]>(() => {
 /** marks 变化时换 key 重新播放入场 */
 const playKey = computed(() => props.marks.map((m) => m.id).join('|'));
 
-const tip = ref<{ x: number; y: number; mark: EvidenceMark; color: string } | null>(null);
+const tipEl = ref<HTMLElement | null>(null);
+const tip = ref<{ x: number; y: number; below: boolean; mark: EvidenceMark; color: string } | null>(null);
 
 function onEnter(e: Event, p: Piece) {
   if (!p.mark) return;
   const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-  tip.value = { x: r.left + r.width / 2, y: r.top, mark: p.mark, color: p.color! };
+  const vw = window.innerWidth;
+  const pad = Math.min(120, Math.floor(vw / 2));
+  const x = Math.min(Math.max(r.left + r.width / 2, pad), vw - pad);
+  const below = r.top < 88;
+  const y = below ? r.bottom + 8 : r.top;
+  tip.value = { x, y, below, mark: p.mark, color: p.color! };
+  void nextTick(() => {
+    const el = tipEl.value;
+    if (!el || !tip.value) return;
+    const tr = el.getBoundingClientRect();
+    const margin = 8;
+    let nextX = tip.value.x;
+    if (tr.left < margin) nextX += margin - tr.left;
+    else if (tr.right > vw - margin) nextX -= tr.right - (vw - margin);
+    if (!tip.value.below && tr.top < margin && r.bottom + 8 + tr.height <= window.innerHeight - margin) {
+      tip.value = { ...tip.value, x: nextX, y: r.bottom + 8, below: true };
+      return;
+    }
+    if (nextX !== tip.value.x) tip.value = { ...tip.value, x: nextX };
+  });
   emit('hover', p.mark.id);
 }
+function dismissTip() {
+  if (!tip.value) return;
+  tip.value = null;
+  emit('hover', null);
+}
+
+function onScrollOrResize() {
+  dismissTip();
+}
+
+function addViewportListeners() {
+  window.addEventListener('scroll', onScrollOrResize, { capture: true, passive: true });
+  window.addEventListener('resize', onScrollOrResize, { passive: true });
+}
+
+function removeViewportListeners() {
+  window.removeEventListener('scroll', onScrollOrResize, { capture: true });
+  window.removeEventListener('resize', onScrollOrResize);
+}
+
+watch([() => props.text, playKey], () => {
+  dismissTip();
+});
+
+watch(
+  () => Boolean(tip.value),
+  (open) => {
+    if (open) addViewportListeners();
+    else removeViewportListeners();
+  },
+);
+
+onBeforeUnmount(() => {
+  removeViewportListeners();
+});
+
 function onLeave() {
   tip.value = null;
   emit('hover', null);
@@ -97,7 +153,14 @@ function onLeave() {
       <template v-else>{{ p.text }}</template>
     </template>
     <Teleport to="body">
-      <div v-if="tip" class="evidence-tip" :style="{ left: `${tip.x}px`, top: `${tip.y}px`, '--c': tip.color }" role="tooltip">
+      <div
+        v-if="tip"
+        ref="tipEl"
+        class="evidence-tip"
+        :class="{ 'is-below': tip.below }"
+        :style="{ left: `${tip.x}px`, top: `${tip.y}px`, '--c': tip.color }"
+        role="tooltip"
+      >
         <b>{{ tip.mark.label }}</b>
         <span v-if="tip.mark.level" class="evidence-tip__level">{{ tip.mark.level === 'required' ? '必备' : '加分' }}</span>
         <span v-if="tip.mark.note" class="evidence-tip__note">{{ tip.mark.note }}</span>
@@ -158,18 +221,22 @@ function onLeave() {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  max-width: min(320px, calc(100vw - 16px));
   padding: 8px 12px;
   border-radius: var(--radius-ctl);
-  border: 1px solid color-mix(in srgb, var(--c) 50%, transparent);
-  background: rgba(17, 26, 46, 0.92);
+  border: 1px solid var(--line-strong);
+  background: var(--bg-2);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), 0 0 18px color-mix(in srgb, var(--c) 25%, transparent);
+  box-shadow: var(--shadow-pop);
   font-size: var(--fs-12);
   color: var(--text-1);
   pointer-events: none;
   transform: translate(-50%, calc(-100% - 8px));
   white-space: nowrap;
+}
+.evidence-tip.is-below {
+  transform: translate(-50%, 0);
 }
 .evidence-tip b {
   font-size: var(--fs-14);
@@ -178,5 +245,10 @@ function onLeave() {
 .evidence-tip__level,
 .evidence-tip__note {
   color: var(--text-2);
+}
+.evidence-tip__note {
+  white-space: normal;
+  line-height: 1.5;
+  word-break: break-word;
 }
 </style>

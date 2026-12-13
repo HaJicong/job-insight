@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 校验进度与实时精度：进度条、精度（数字滚动）、Wilson 95% 置信区间标尺（含 0.90 验收线）、召回估计。
+ * 校验进度与实时精度：进度条、精度（数字滚动）、Wilson 95% 置信区间荧光激光标尺（含 0.90 验收线）、召回估计。
  * 口径（契约 §2.7 / plan §5.4）：精度 = ✓ ÷ (✓ + ✗ + ✎)；召回 ≈ ✓ ÷ (✓ + 补漏)。
  * Props：done / total 岗位进度；precision、ciLow、ciHigh、recall（0–1，可空）；pulse 每次提交后递增，触发高亮
  */
@@ -29,12 +29,16 @@ const lo = computed(() => (props.ciLow != null && props.ciLow < 0.5 ? 0 : 0.5));
 const pos = (v: number) => `${((Math.min(Math.max(v, lo.value), 1) - lo.value) / (1 - lo.value)) * 100}%`;
 const ticks = computed(() => (lo.value === 0 ? [0, 0.25, 0.5, 0.75, 1] : [0.5, 0.6, 0.7, 0.8, 0.9, 1]));
 const passed = computed(() => props.precision != null && props.precision >= target);
+const gapPt = computed(() => (props.precision != null && !passed.value ? ((target - props.precision) * 100).toFixed(1) : '0.0'));
 </script>
 
 <template>
   <div class="meter">
     <div class="meter__block">
-      <span class="meter__label">校验进度</span>
+      <span class="meter__label">
+        <span>校验进度</span>
+        <span class="meter__sub-tag num">{{ Math.round(ratio * 100) }}%</span>
+      </span>
       <div class="meter__big num-cond">
         <CountUpNumber :value="done" :duration="600" />
         <small>/ {{ total }} 岗位</small>
@@ -44,13 +48,15 @@ const passed = computed(() => props.precision != null && props.precision >= targ
       </div>
     </div>
 
-    <div class="meter__block">
+    <div class="meter__block" :class="{ 'is-pass-card': passed, 'is-gap-card': precision != null && !passed }">
       <span class="meter__label">
-        实时精度
+        <span>实时精度</span>
         <n-tooltip placement="top" :style="{ maxWidth: '280px' }">
           <template #trigger><b class="meter__hint" tabindex="0">口径</b></template>
           精度 = 正确 ÷（正确 + 错误 + 改名），95% 置信区间用 Wilson 法；验收线 0.90（plan §5.4）。
         </n-tooltip>
+        <span v-if="passed" class="meter__pill is-pass">✓ ≥90% 验收达标</span>
+        <span v-else-if="precision != null" class="meter__pill is-gap num">距验收线 {{ gapPt }}pt</span>
       </span>
       <div class="meter__big num-cond is-precision" :class="{ 'is-pass': passed }">
         <span v-if="pulse > 0" :key="pulse" class="meter__flash" aria-hidden="true" />
@@ -64,15 +70,24 @@ const passed = computed(() => props.precision != null && props.precision >= targ
     </div>
 
     <div class="meter__block is-wide">
-      <span class="meter__label">置信区间</span>
+      <span class="meter__label">
+        <span>置信区间</span>
+        <span class="meter__sub-tag num">WILSON 95% · {{ Math.round(lo * 100) }}–100%</span>
+      </span>
       <div class="scale" aria-hidden="true">
         <div class="scale__track">
-          <span v-if="ciLow != null && ciHigh != null" class="scale__band" :style="{ left: pos(ciLow), width: `calc(${pos(ciHigh)} - ${pos(ciLow)})` }" />
-          <span class="scale__target" :style="{ left: pos(target) }"><em>验收 0.90</em></span>
+          <i v-for="t in ticks" :key="`g-${t}`" class="scale__gridline" :style="{ left: pos(t) }" />
+          <span
+            v-if="ciLow != null && ciHigh != null"
+            class="scale__band"
+            :class="{ 'is-pass': passed }"
+            :style="{ left: pos(ciLow), width: `calc(${pos(ciHigh)} - ${pos(ciLow)})` }"
+          />
+          <span class="scale__target" :class="{ 'is-edge': lo === 0 }" :style="{ left: pos(target) }"><em>验收 0.90</em></span>
           <span v-if="precision != null" class="scale__dot" :class="{ 'is-pass': passed }" :style="{ left: pos(precision) }" />
         </div>
         <div class="scale__ticks num">
-          <span v-for="t in ticks" :key="t" :style="{ left: pos(t) }">{{ Math.round(t * 100) }}</span>
+          <span v-for="t in ticks" :key="t" :class="{ 'is-target': t === target }" :style="{ left: pos(t) }">{{ Math.round(t * 100) }}</span>
         </div>
       </div>
     </div>
@@ -91,25 +106,56 @@ const passed = computed(() => props.precision != null && props.precision >= targ
 <style scoped>
 .meter {
   display: grid;
-  grid-template-columns: minmax(150px, 0.9fr) minmax(170px, 1fr) minmax(240px, 1.6fr) minmax(130px, 0.8fr);
-  gap: 28px;
-  align-items: center;
+  grid-template-columns: minmax(150px, 0.88fr) minmax(205px, 1.12fr) minmax(250px, 1.6fr) minmax(136px, 0.8fr);
+  gap: 14px;
+  align-items: stretch;
 }
-@media (max-width: 1100px) {
-  .meter { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 1150px) {
+  .meter {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .meter {
+    grid-template-columns: 1fr;
+  }
 }
 .meter__block {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  justify-content: space-between;
+  gap: 6px;
   min-width: 0;
+  padding: 12px 15px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-ctl);
+  background: var(--surface-sunken);
+  box-shadow: var(--specular-top);
+  transition: border-color var(--dur-2) var(--ease), background var(--dur-2) var(--ease);
+}
+.meter__block.is-pass-card {
+  border-color: color-mix(in srgb, var(--ok) 48%, transparent);
+  background: color-mix(in srgb, var(--ok) 7%, var(--surface-sunken));
+}
+.meter__block.is-gap-card {
+  border-color: color-mix(in srgb, var(--gap) 42%, transparent);
+  background: color-mix(in srgb, var(--gap) 6%, var(--surface-sunken));
 }
 .meter__label {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   font-size: var(--fs-12);
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
+  color: var(--text-3);
+}
+.meter__sub-tag {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
   color: var(--text-3);
 }
 .meter__hint {
@@ -118,6 +164,28 @@ const passed = computed(() => props.precision != null && props.precision >= targ
   border-radius: 999px;
   font-weight: 400;
   cursor: help;
+}
+.meter__pill {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.meter__pill.is-pass {
+  border: 1px solid color-mix(in srgb, var(--ok) 58%, transparent);
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+  color: var(--ok);
+}
+.meter__pill.is-gap {
+  border: 1px solid color-mix(in srgb, var(--gap) 55%, transparent);
+  background: color-mix(in srgb, var(--gap) 14%, transparent);
+  color: var(--gap);
 }
 .meter__big {
   display: flex;
@@ -134,32 +202,41 @@ const passed = computed(() => props.precision != null && props.precision >= targ
   font-weight: 400;
   color: var(--text-3);
 }
-.meter__big.is-precision { color: var(--gap); text-shadow: var(--glow-gap); }
-.meter__big.is-precision.is-pass { color: var(--ok); text-shadow: 0 0 18px color-mix(in srgb, var(--ok) 50%, transparent); }
-.meter__big.is-recall { color: var(--brand-2); }
-.meter__big.is-precision { position: relative; }
+.meter__big.is-precision {
+  position: relative;
+  color: var(--gap);
+}
+.meter__big.is-precision.is-pass {
+  color: var(--ok);
+}
+.meter__big.is-recall {
+  color: var(--brand-2);
+}
 /* 每次提交后在数字背后闪一下 */
 .meter__flash {
   position: absolute;
   inset: -6px -12px;
   border-radius: var(--radius-ctl);
-  background: radial-gradient(closest-side, color-mix(in srgb, currentColor 30%, transparent), transparent);
+  background: radial-gradient(closest-side, color-mix(in srgb, currentColor 32%, transparent), transparent);
   opacity: 0;
   animation: flash 900ms var(--ease);
   pointer-events: none;
 }
 @keyframes flash {
-  25% { opacity: 1; }
+  25% {
+    opacity: 1;
+  }
 }
 .meter__ci {
   font-size: var(--fs-12);
   color: var(--text-2);
 }
 .meter__bar {
-  height: 6px;
-  margin-top: 6px;
+  height: 7px;
+  margin-top: 4px;
   border-radius: 999px;
-  background: rgba(120, 160, 255, 0.1);
+  border: 1px solid var(--line);
+  background: var(--surface-2, var(--bg-0));
   overflow: hidden;
 }
 .meter__bar i {
@@ -167,70 +244,127 @@ const passed = computed(() => props.precision != null && props.precision >= targ
   height: 100%;
   border-radius: inherit;
   background: var(--grad-brand);
-  box-shadow: 0 0 10px var(--brand);
   transform-origin: left;
   transition: transform var(--dur-3) var(--ease-out-expo);
 }
-/* 区间标尺 */
+
+/* 置信区间标尺 */
 .scale {
   position: relative;
-  padding-top: 22px;
+  margin: 0 6px;
+  padding-top: 24px;
 }
 .scale__track {
   position: relative;
   height: 10px;
   border-radius: 999px;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--risk) 22%, transparent), color-mix(in srgb, var(--gap) 22%, transparent) 60%, color-mix(in srgb, var(--ok) 26%, transparent));
+  border: 1px solid var(--line-strong);
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.06) 0 1px, transparent 1px 10%),
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--risk) 24%, var(--bg-0)),
+      color-mix(in srgb, var(--gap) 24%, var(--bg-0)) 62%,
+      color-mix(in srgb, var(--ok) 30%, var(--bg-0))
+    );
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+.scale__gridline {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  width: 1px;
+  background: var(--line-strong);
+  transform: translateX(-50%);
+  pointer-events: none;
 }
 .scale__band {
   position: absolute;
   top: -3px;
   bottom: -3px;
+  min-width: 6px;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--brand) 70%, transparent);
-  background: color-mix(in srgb, var(--brand) 22%, transparent);
-  box-shadow: 0 0 14px color-mix(in srgb, var(--brand) 40%, transparent);
-  transition: left var(--dur-3) var(--ease-out-expo), width var(--dur-3) var(--ease-out-expo);
+  border: 1px solid color-mix(in srgb, var(--brand) 85%, #ffffff);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--brand) 42%, transparent), color-mix(in srgb, var(--ok) 46%, transparent));
+  transition:
+    left var(--dur-3) var(--ease-out-expo),
+    width var(--dur-3) var(--ease-out-expo);
+}
+.scale__band.is-pass {
+  border-color: color-mix(in srgb, var(--ok) 85%, #ffffff);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--brand) 40%, transparent), color-mix(in srgb, var(--ok) 58%, transparent));
 }
 .scale__target {
   position: absolute;
   top: -8px;
   bottom: -8px;
-  width: 0;
-  border-left: 2px dashed var(--ok);
+  width: 2px;
+  border-radius: 2px;
+  background: var(--ok);
+  transform: translateX(-50%);
+  z-index: 2;
 }
 .scale__target em {
   position: absolute;
-  top: -20px;
-  left: 0;
+  top: -22px;
+  left: 50%;
   transform: translateX(-50%);
-  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ok) 60%, transparent);
+  background: color-mix(in srgb, var(--ok) 14%, var(--surface-1, var(--bg-1)));
+  font-size: 10px;
+  font-weight: 600;
   font-style: normal;
   white-space: nowrap;
   color: var(--ok);
 }
+.scale__target.is-edge em {
+  transform: translateX(-78%);
+}
 .scale__dot {
+  --dot-c: var(--gap);
   position: absolute;
   top: 50%;
-  width: 16px;
-  height: 16px;
+  z-index: 3;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
-  border: 3px solid var(--bg-0);
-  background: var(--gap);
-  box-shadow: 0 0 0 1px var(--gap), 0 0 14px var(--gap);
+  border: 2.5px solid var(--bg-0);
+  background: var(--dot-c);
+  box-shadow: 0 0 0 1.5px var(--dot-c);
   transform: translate(-50%, -50%);
   transition: left var(--dur-3) var(--ease-out-expo);
 }
-.scale__dot.is-pass { background: var(--ok); box-shadow: 0 0 0 1px var(--ok), 0 0 14px var(--ok); }
+.scale__dot::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--dot-c) 68%, transparent);
+}
+.scale__dot.is-pass {
+  --dot-c: var(--ok);
+}
 .scale__ticks {
   position: relative;
   height: 16px;
-  margin-top: 6px;
+  margin-top: 7px;
   font-size: 11px;
   color: var(--text-3);
 }
 .scale__ticks span {
   position: absolute;
   transform: translateX(-50%);
+}
+.scale__ticks span:first-child {
+  transform: translateX(0);
+}
+.scale__ticks span:last-child {
+  transform: translateX(-100%);
+}
+.scale__ticks span.is-target {
+  color: var(--ok);
+  font-weight: 600;
 }
 </style>

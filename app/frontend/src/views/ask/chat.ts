@@ -1,7 +1,7 @@
 /**
  * 问数助手页内的视图模型与常量（不含任何数据，只是展示用的映射与演示输入）。
  */
-import type { AgentChart, AgentMessage, AgentRoute, AskResult } from '@/api/types';
+import type { AgentChart, AgentDrilldown, AgentMessage, AgentRoute, AskResult } from '@/api/types';
 
 /** 对话流里的一项：用户气泡 / 助手回答 / 等待中 / 请求失败 */
 export interface ChatItem {
@@ -16,11 +16,13 @@ export interface ChatItem {
   rejectReason?: string | null;
   suggestions?: string[];
   elapsedMs?: number | null;
+  contextUsed?: boolean;
+  matchedSlots?: Record<string, unknown>;
+  drilldown?: AgentDrilldown | null;
   /** 刚收到的回答：打字机效果 + SQL 默认展开 */
   fresh?: boolean;
   createdAt?: string;
 }
-
 
 export function fromMessage(m: AgentMessage): ChatItem {
   return {
@@ -34,6 +36,9 @@ export function fromMessage(m: AgentMessage): ChatItem {
     route: m.route ?? null,
     rejectReason: m.rejectReason ?? null,
     elapsedMs: m.elapsedMs ?? null,
+    contextUsed: m.contextUsed ?? false,
+    matchedSlots: m.matchedSlots,
+    drilldown: m.drilldown ?? null,
     createdAt: m.createdAt,
   };
 }
@@ -51,6 +56,9 @@ export function fromAskResult(r: AskResult): ChatItem {
     rejectReason: r.rejectReason ?? null,
     suggestions: r.suggestions ?? [],
     elapsedMs: r.elapsedMs,
+    contextUsed: r.contextUsed ?? false,
+    matchedSlots: r.matchedSlots,
+    drilldown: r.drilldown ?? null,
     fresh: true,
   };
 }
@@ -87,8 +95,9 @@ export const defenseLayers: { no: string; title: string; desc: string }[] = [
   { no: '⑤', title: '3 秒超时', desc: 'SET STATEMENT max_statement_time=3 FOR …，慢查询自动中断' },
 ];
 
-export const routeMeta: Record<AgentRoute, { label: string; tone: 'violet' | 'brand' | 'risk'; hint: string }> = {
+export const routeMeta: Record<AgentRoute, { label: string; tone: 'violet' | 'brand' | 'ok' | 'risk'; hint: string }> = {
   llm: { label: '大模型生成', tone: 'violet', hint: '大模型按语义层提示词生成 SQL，经 AST 白名单校验后只读执行' },
+  slot: { label: '实体槽位引擎', tone: 'ok', hint: '离线实体槽位规划器：识别城市/赛道/技能/学历/应届与多轮继承条件，自动生成只读 SQL' },
   intent: { label: '意图匹配', tone: 'brand', hint: '未用大模型：与示例问题做字符二元组相似度匹配，复用其标准 SQL' },
   reject: { label: '已拒答', tone: 'risk', hint: '问题越权、含危险指令或生成的 SQL 未通过校验，不执行任何查询' },
 };

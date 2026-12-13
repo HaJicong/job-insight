@@ -1,19 +1,6 @@
 <script setup lang="ts">
 /**
- * KPI 指标块：标签 + 滚动数字 + 单位，口径说明悬停显示（plan §9.4「所有数字悬停显示口径」）。
- * Props：
- * - label      指标名
- * - value      数值（null 显示 —）
- * - unit       单位（如「个」「元/月」）
- * - decimals   小数位
- * - format     自定义格式化（如 formatSalary），优先于 decimals
- * - hint       口径说明，悬停 ⓘ 显示（如「样本 n = 1,234，中位数」）
- * - icon       lucide 图标组件
- * - tone       brand | violet | ok | gap | risk（图标与数字高光色）
- * - size       md 28px | lg 40px | xl 56px（大屏）
- * - delta      变化量（0–1 比率，正绿负红，带 ±）
- * - deltaLabel 变化说明（如「较上批」）
- * - loading    骨架
+ * KPI 指标块：标签 + 滚动数字 + 单位 + 底部能量细线，口径说明悬停显示（plan §9.4「所有数字悬停显示口径」）。
  */
 import type { Component } from 'vue';
 import { NTooltip } from 'naive-ui';
@@ -66,12 +53,13 @@ withDefaults(
       </n-tooltip>
     </div>
     <div class="kpi__value">
-      <SkeletonBlock v-if="loading" :width="120" :height="size === 'xl' ? 48 : size === 'lg' ? 36 : 26" />
+      <SkeletonBlock v-if="loading" :width="120" :height="size === 'xl' ? 48 : size === 'lg' ? 36 : 28" />
       <template v-else>
         <CountUpNumber :value="value" :decimals="decimals" :format="format" class="kpi__num" />
         <span v-if="unit && value != null" class="kpi__unit">{{ unit }}</span>
       </template>
     </div>
+    <div class="kpi__bar" aria-hidden="true"><i /></div>
     <div v-if="delta != null || $slots.footer" class="kpi__foot">
       <span v-if="delta != null" class="kpi__delta num" :class="delta >= 0 ? 'is-up' : 'is-down'">{{ formatSignedPercent(delta, 1) }}</span>
       <span v-if="deltaLabel" class="kpi__delta-label">{{ deltaLabel }}</span>
@@ -83,10 +71,15 @@ withDefaults(
 <style scoped>
 .kpi {
   --tone: var(--brand);
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 6px;
   min-width: 0;
+  transition: transform var(--dur-1) var(--ease);
+}
+.kpi:hover {
+  transform: translateY(-1px);
 }
 .kpi[data-tone='violet'] { --tone: var(--brand-2); }
 .kpi[data-tone='ok'] { --tone: var(--ok); }
@@ -107,14 +100,17 @@ withDefaults(
   height: 26px;
   border-radius: 8px;
   color: var(--tone);
-  background: color-mix(in srgb, var(--tone) 14%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 30%, transparent);
+  background: color-mix(in srgb, var(--tone) 16%, transparent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--tone) 36%, transparent),
+    0 0 12px color-mix(in srgb, var(--tone) 22%, transparent);
 }
 .kpi__label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
+  font-weight: 500;
 }
 .kpi__hint {
   display: inline-grid;
@@ -124,8 +120,9 @@ withDefaults(
   background: none;
   color: var(--text-3);
   cursor: help;
+  transition: color var(--dur-1) var(--ease);
 }
-.kpi__hint:hover { color: var(--text-1); }
+.kpi__hint:hover { color: var(--brand); }
 .kpi__value {
   display: flex;
   align-items: baseline;
@@ -133,17 +130,39 @@ withDefaults(
   min-height: 36px;
 }
 .kpi__num {
-  font-size: var(--fs-28);
-  font-weight: 600;
-  line-height: 1.15;
+  font-family: var(--font-num-cond);
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.1;
   color: var(--text-1);
-  text-shadow: 0 0 18px color-mix(in srgb, var(--tone) 35%, transparent);
+  text-shadow: 0 0 22px color-mix(in srgb, var(--tone) 42%, transparent);
 }
 .kpi[data-size='lg'] .kpi__num { font-size: var(--fs-40); }
-.kpi[data-size='xl'] .kpi__num { font-size: var(--fs-56); font-family: var(--font-num-cond); }
+.kpi[data-size='xl'] .kpi__num { font-size: var(--fs-56); }
 .kpi__unit {
   font-size: var(--fs-12);
+  font-weight: 500;
   color: var(--text-3);
+}
+.kpi__bar {
+  height: 2px;
+  width: 100%;
+  max-width: 96px;
+  border-radius: 999px;
+  background: rgba(130, 175, 255, 0.14);
+  overflow: hidden;
+}
+.kpi__bar i {
+  display: block;
+  width: 56%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--tone), transparent);
+  transition: width var(--dur-2) var(--ease);
+}
+.kpi:hover .kpi__bar i {
+  width: 92%;
 }
 .kpi__foot {
   display: flex;
@@ -154,4 +173,35 @@ withDefaults(
 }
 .kpi__delta.is-up { color: var(--ok); }
 .kpi__delta.is-down { color: var(--risk); }
+
+/* ========== Round 4: Obsidian Precision Instrument Overrides ========== */
+html[data-theme='obsidian'] .kpi:hover {
+  transform: none;
+}
+html[data-theme='obsidian'] .kpi__icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+}
+html[data-theme='obsidian'] .kpi__num {
+  font-size: 36px;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  text-shadow: none;
+  color: var(--text-1);
+}
+html[data-theme='obsidian'] .kpi__bar {
+  max-width: 100%;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.07);
+}
+html[data-theme='obsidian'] .kpi__bar i {
+  width: 28px;
+  background: color-mix(in srgb, var(--tone) 75%, transparent);
+}
+html[data-theme='obsidian'] .kpi:hover .kpi__bar i {
+  width: 44px;
+}
 </style>

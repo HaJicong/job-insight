@@ -206,3 +206,14 @@ ALTER TABLE skill_candidate_online
   ADD COLUMN IF NOT EXISTS created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   ADD COLUMN IF NOT EXISTS updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   ADD INDEX IF NOT EXISTS idx_source_key (source, norm_key);
+
+CREATE TABLE IF NOT EXISTS student_job_bookmark (
+  user_id     BIGINT       NOT NULL,
+  job_id      VARCHAR(191) NOT NULL,
+  status      VARCHAR(16)  NOT NULL DEFAULT 'saved' COMMENT 'saved / applied / interview / offer',
+  note        VARCHAR(255) NULL,
+  created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, job_id),
+  KEY idx_user_updated (user_id, updated_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='学生意向岗位备选池与投递状态';

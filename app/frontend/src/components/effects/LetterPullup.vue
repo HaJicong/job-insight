@@ -44,9 +44,17 @@ const letters = computed(() => Array.from(props.text));
 .letter-pullup__char {
   display: inline-block;
   opacity: 0;
-  transform: translateY(70%);
-  filter: blur(6px);
-  animation: pullup 820ms var(--ease-out-expo) forwards;
+  transform: translateY(56%);
+  filter: blur(5px);
+  animation: pullup 540ms var(--ease-out-expo) forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .letter-pullup__char {
+    opacity: 1;
+    transform: none;
+    filter: none;
+    animation: none;
+  }
 }
 .letter-pullup__char.is-gradient {
   background-image: linear-gradient(100deg, var(--text-1) 0%, var(--brand) 45%, var(--brand-2) 100%);

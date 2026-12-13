@@ -4,21 +4,38 @@
  * 用法：<JobDetailDrawer v-model:show="open" :job-id="id" />
  * Props：show（v-model:show）、jobId（null 时不请求）；内部调用 getJob(jobId)。
  * 内容：标题、公司、城市、薪资与同城同类分位、标签；JD 原文证据高亮（skills[].spans，按技能大类着色，必备带描边）；
- *      技能列表与每个技能的证据来源链（原文证据 → 抽取方式/模型 → 提示词版本 → 归一规则号 → 人工校验状态）。
- * 联动：悬停技能行高亮原文片段；点原文片段展开对应技能的来源链。
+ *      技能列表与每个技能的证据来源链（原文证据 → 抽取方式/模型 → 提示词版本 → 归一规则号 → 人工校验状态）；
+ *      F6 底栏统一收藏/对比操作（直连 shortlist store，赋能全站任意钻取入口）。
  */
 import { computed, nextTick, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { NButton, NDrawer, NDrawerContent } from 'naive-ui';
+import { NButton, NDrawer, NDrawerContent, useMessage } from 'naive-ui';
 import { useWindowSize } from '@vueuse/core';
-import { AlertTriangle, Building2, CalendarDays, Check, ChevronDown, ExternalLink, MapPin, RefreshCw, ScanSearch } from 'lucide-vue-next';
+import {
+  AlertTriangle,
+  ArrowRight,
+  Bookmark,
+  Building2,
+  CalendarDays,
+  Check,
+  ChevronDown,
+  ExternalLink,
+  GitCompareArrows,
+  MapPin,
+  RefreshCw,
+  ScanSearch,
+  ShieldCheck,
+} from 'lucide-vue-next';
 import { getJob } from '@/api/jobs';
 import type { JobDetail, JobSkill } from '@/api/types';
 import EvidenceHighlighter, { type EvidenceMark } from '@/components/common/EvidenceHighlighter.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
 import SkeletonBlock from '@/components/common/SkeletonBlock.vue';
+import { useAuthStore } from '@/stores/auth';
+import { useShortlistStore } from '@/stores/shortlist';
 import { colorOfL1 } from '@/theme/skillColors';
 import { formatSalary } from '@/utils/format';
+import { safeExternalUrl } from '@/utils/escape';
 import EvidenceChain from './EvidenceChain.vue';
 import SalaryPercentileBar from './SalaryPercentileBar.vue';
 import { categorySourceLabel, skillTypeLabel } from './labels';
@@ -27,12 +44,16 @@ const props = defineProps<{ show: boolean; jobId: string | null }>();
 const emit = defineEmits<{ 'update:show': [value: boolean] }>();
 
 const router = useRouter();
+const message = useMessage();
+const auth = useAuthStore();
+const shortlist = useShortlistStore();
 const { width: winW } = useWindowSize();
 const drawerWidth = computed(() => Math.min(820, winW.value));
 
 const job = ref<JobDetail | null>(null);
 const loading = ref(false);
 const error = ref('');
+const bookmarkPending = ref(false);
 let seq = 0;
 
 async function load(id: string) {
@@ -53,12 +74,51 @@ async function load(id: string) {
   }
 }
 
+// ---------- F6 收藏与横向对比 ----------
+const bookmarked = computed(() => (job.value ? shortlist.isBookmarked(job.value.jobId) : false));
+const compared = computed(() => (job.value ? shortlist.isCompared(job.value.jobId) : false));
+
+async function onToggleBookmark() {
+  if (!job.value || bookmarkPending.value) return;
+  bookmarkPending.value = true;
+  try {
+    const res = await shortlist.toggleBookmark(job.value.jobId);
+    if (res.ok) {
+      message.success(res.message || (res.bookmarked ? '已加入意向备选池' : '已移出意向备选池'));
+    } else {
+      message.warning(res.message || '收藏操作失败，请稍后重试');
+    }
+  } finally {
+    bookmarkPending.value = false;
+  }
+}
+
+function onToggleCompare() {
+  if (!job.value) return;
+  const res = shortlist.toggleCompare(job.value.jobId);
+  if (res.full) {
+    message.warning('最多同时对比 4 个岗位，请先移出其他岗位');
+    return;
+  }
+  if (res.added) {
+    message.success(`已加入对比（${shortlist.compareCount}/4）`);
+  } else {
+    message.info('已移出对比列表');
+  }
+}
+
+function goCompare() {
+  emit('update:show', false);
+  void router.push({ path: '/app/shortlist', query: { tab: 'compare' } });
+}
+
 // ---------- 技能与证据 ----------
 const keyOf = (s: JobSkill, i: number) => `${s.skillId ?? s.skillName}#${i}`;
 /** 必备在前、加分在后，保持后端原顺序 */
 const sortedOf = (list: JobSkill[]) => [...list].sort((a, b) => Number(a.level !== 'required') - Number(b.level !== 'required'));
 
 const skills = computed(() => sortedOf(job.value?.skills ?? []).map((s, i) => ({ ...s, key: keyOf(s, i), color: colorOfL1(s.categoryL1) })));
+const safeJobUrl = computed(() => safeExternalUrl(job.value?.jobUrl));
 const requiredCnt = computed(() => skills.value.filter((s) => s.level === 'required').length);
 const groundedRatio = computed(() => (skills.value.length ? skills.value.filter((s) => s.grounded).length / skills.value.length : 0));
 
@@ -128,10 +188,11 @@ const salaryRange = computed(() => {
   return `${formatSalary(j.salaryMin)} – ${formatSalary(j.salaryMax)} / 月`;
 });
 
-// 打开时按 jobId 拉详情（同一岗位重复打开复用结果，上次失败则重试）
+// 打开时按 jobId 拉详情并确保备选池状态已同步（同一岗位重复打开复用结果，上次失败则重试）
 watch(
   () => [props.show, props.jobId] as const,
   ([show, id]) => {
+    if (show) void shortlist.ensureLoaded();
     if (show && id && (job.value?.jobId !== id || error.value)) void load(id);
   },
   { immediate: true },
@@ -212,9 +273,15 @@ function openInLens() {
         <!-- 技能与证据来源链 -->
         <section class="jd-sec">
           <header class="jd-sec__head">
-            <h3>技能标签 · 证据来源链</h3>
+            <div class="jd-sec__title-wrap">
+              <h3>技能标签 · 证据来源链</h3>
+              <span v-if="skills.length" class="jd-prov-pill num" :class="groundedRatio >= 0.8 ? 'is-ok' : 'is-warn'">
+                <ShieldCheck :size="13" />
+                原文定位率 {{ Math.round(groundedRatio * 100) }}% · 零幻觉证据链
+              </span>
+            </div>
             <span class="jd-sec__stat num">
-              {{ skills.length }} 项 · 必备 {{ requiredCnt }} · 加分 {{ skills.length - requiredCnt }} · 原文定位率 {{ Math.round(groundedRatio * 100) }}%
+              {{ skills.length }} 项 · 必备 {{ requiredCnt }} · 加分 {{ skills.length - requiredCnt }}
             </span>
           </header>
           <p v-if="!skills.length" class="text-12 text-ink-3">该岗位暂无技能标签。</p>
@@ -247,15 +314,49 @@ function openInLens() {
 
       <template v-if="job && !loading" #footer>
         <div class="jd-foot">
-          <span class="jd-foot__id num">{{ job.jobId }}</span>
-          <n-button v-if="job.jobUrl" tag="a" :href="job.jobUrl" target="_blank" rel="noopener noreferrer" size="small" quaternary>
-            <template #icon><ExternalLink :size="14" /></template>
-            原始链接
-          </n-button>
-          <n-button v-if="job.descCleaned" size="small" type="primary" @click="openInLens">
-            <template #icon><ScanSearch :size="14" /></template>
-            用 JD 透镜重新解析
-          </n-button>
+          <span class="jd-foot__id num" :title="job.jobId">{{ job.jobId }}</span>
+          <div class="jd-foot__actions">
+            <template v-if="auth.isAuthenticated">
+              <button
+                type="button"
+                class="jd-act"
+                :class="{ 'is-bookmarked': bookmarked }"
+                :disabled="bookmarkPending"
+                :aria-pressed="bookmarked"
+                @click="onToggleBookmark"
+              >
+                <Bookmark :size="14" :fill="bookmarked ? 'currentColor' : 'none'" />
+                <span>{{ bookmarked ? '已收藏' : '收藏' }}</span>
+              </button>
+              <button
+                type="button"
+                class="jd-act"
+                :class="{ 'is-compared': compared }"
+                :aria-pressed="compared"
+                @click="onToggleCompare"
+              >
+                <GitCompareArrows :size="14" />
+                <span>{{ compared ? '移出对比' : '加入对比' }}</span>
+              </button>
+              <button
+                v-if="shortlist.compareCount >= 2"
+                type="button"
+                class="jd-act is-go-compare num"
+                @click="goCompare"
+              >
+                <span>去对比 ({{ shortlist.compareCount }})</span>
+                <ArrowRight :size="13" />
+              </button>
+            </template>
+            <n-button v-if="safeJobUrl" tag="a" :href="safeJobUrl" target="_blank" rel="noopener noreferrer" size="small" quaternary>
+              <template #icon><ExternalLink :size="14" /></template>
+              原始链接
+            </n-button>
+            <n-button v-if="job.descCleaned" size="small" type="primary" @click="openInLens">
+              <template #icon><ScanSearch :size="14" /></template>
+              用 JD 透镜重新解析
+            </n-button>
+          </div>
         </div>
       </template>
     </n-drawer-content>
@@ -304,7 +405,7 @@ function openInLens() {
   padding: 16px 20px;
   border-radius: var(--radius-card);
   border: 1px solid var(--line);
-  background: linear-gradient(120deg, rgba(45, 212, 230, 0.08), rgba(124, 140, 255, 0.04) 60%, transparent);
+  background: var(--surface-2, var(--bg-2));
 }
 .jd-salary__main {
   display: flex;
@@ -320,14 +421,15 @@ function openInLens() {
   font-weight: 600;
   line-height: 36px;
   color: var(--text-1);
-  text-shadow: var(--text-glow);
 }
 .jd-salary__sub {
   font-size: var(--fs-12);
   color: var(--text-2);
 }
 @media (max-width: 560px) {
-  .jd-salary { grid-template-columns: 1fr; }
+  .jd-salary {
+    grid-template-columns: 1fr;
+  }
 }
 /* 标签 */
 .jd-tags {
@@ -343,7 +445,7 @@ function openInLens() {
   padding: 0 10px;
   border-radius: 999px;
   border: 1px solid var(--line);
-  background: rgba(120, 160, 255, 0.06);
+  background: var(--surface-2, var(--bg-2));
   font-size: var(--fs-12);
   color: var(--text-2);
 }
@@ -361,16 +463,43 @@ function openInLens() {
 .jd-sec__head {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 6px 16px;
+  gap: 8px 16px;
   margin-bottom: 10px;
+}
+.jd-sec__title-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
 }
 .jd-sec__head h3 {
   margin: 0;
   font-size: var(--fs-14);
   font-weight: 600;
   color: var(--text-1);
+}
+.jd-prov-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.jd-prov-pill.is-ok {
+  color: var(--ok);
+  border: 1px solid color-mix(in srgb, var(--ok) 46%, transparent);
+  background: color-mix(in srgb, var(--ok) 12%, transparent);
+}
+.jd-prov-pill.is-warn {
+  color: var(--gap);
+  border: 1px solid color-mix(in srgb, var(--gap) 46%, transparent);
+  background: color-mix(in srgb, var(--gap) 12%, transparent);
 }
 .jd-sec__stat {
   font-size: var(--fs-12);
@@ -417,17 +546,20 @@ function openInLens() {
 .jd-skill {
   border-radius: var(--radius-ctl);
   border: 1px solid var(--line);
-  background: rgba(17, 26, 46, 0.5);
+  background: var(--surface-1, var(--surface));
   transition:
     border-color var(--dur-1) var(--ease),
+    background var(--dur-1) var(--ease),
     box-shadow var(--dur-1) var(--ease);
 }
-.jd-skill.is-hover,
-.jd-skill.is-open {
-  border-color: color-mix(in srgb, var(--c) 45%, transparent);
-}
 .jd-skill.is-hover {
-  box-shadow: 0 0 16px -4px color-mix(in srgb, var(--c) 45%, transparent);
+  border-color: color-mix(in srgb, var(--c) 52%, var(--line));
+  background: var(--surface-2, var(--bg-2));
+}
+.jd-skill.is-open {
+  border-color: color-mix(in srgb, var(--brand) 48%, var(--line-strong));
+  background: var(--surface-2, var(--bg-2));
+  box-shadow: var(--shadow-card);
 }
 .jd-skill__row {
   display: flex;
@@ -448,7 +580,6 @@ function openInLens() {
   flex-shrink: 0;
   border-radius: 2px;
   background: var(--c);
-  box-shadow: 0 0 8px var(--c);
 }
 .jd-skill__name {
   font-size: var(--fs-14);
@@ -483,29 +614,95 @@ function openInLens() {
   font-size: 11px;
   color: var(--ok);
 }
-.jd-skill__grounded.is-no { color: var(--gap); }
+.jd-skill__grounded.is-no {
+  color: var(--gap);
+}
 .jd-skill__chev {
   flex-shrink: 0;
   color: var(--text-3);
   transition: transform var(--dur-2) var(--ease);
 }
-.jd-skill.is-open .jd-skill__chev { transform: rotate(180deg); }
+.jd-skill.is-open .jd-skill__chev {
+  transform: rotate(180deg);
+}
 .jd-skill__chain {
   padding: 4px 14px 14px;
 }
 @media (max-width: 560px) {
-  .jd-skill__meta { display: none; }
+  .jd-skill__meta {
+    display: none;
+  }
 }
 /* 底栏 */
 .jd-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 8px 12px;
   width: 100%;
 }
 .jd-foot__id {
-  margin-right: auto;
+  max-width: 180px;
+  overflow: hidden;
   font-size: var(--fs-12);
   color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.jd-foot__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.jd-act {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--surface-2, var(--bg-2));
+  color: var(--text-2);
+  font-size: var(--fs-12);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color var(--dur-1) var(--ease),
+    border-color var(--dur-1) var(--ease),
+    background var(--dur-1) var(--ease);
+}
+.jd-act:hover:not(:disabled) {
+  color: var(--text-1);
+  border-color: var(--line-strong);
+  background: var(--surface-hover);
+}
+.jd-act:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.jd-act.is-bookmarked {
+  color: var(--gap);
+  border-color: color-mix(in srgb, var(--gap) 52%, transparent);
+  background: color-mix(in srgb, var(--gap) 14%, var(--surface-sunken));
+}
+.jd-act.is-compared {
+  color: var(--brand);
+  border-color: color-mix(in srgb, var(--brand) 58%, transparent);
+  background: color-mix(in srgb, var(--brand) 14%, var(--surface-sunken));
+}
+.jd-act.is-go-compare {
+  color: var(--brand);
+  border-color: color-mix(in srgb, var(--brand) 38%, var(--line));
+  background: transparent;
+}
+.jd-act.is-go-compare:hover {
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
 }
 </style>
