@@ -14,6 +14,25 @@ bash deploy/down.sh      # 停止；加 --purge 连数据卷删除
 - 浏览器打开 `http://<服务器地址>:8088/`：「游客体验」直接进入学生端；管理员 `admin` 的口令在 `deploy/.env` 的 `JI_ADMIN_PASSWORD`；数据大屏 `/screen` 免登录。
 - 数仓真实回流后演示数据被整体替换，页面「演示数据」角标自动消失；端口、大模型接入与回流对接见 `deploy/README.md` 与 `spec3.md` §9。
 
+## v0.4.0 核心能力升级
+
+- **六项求职闭环能力**：
+  - **F1 JD 个人契合度诊断**：对照个人技能档案拆解目标 JD 必备/加分项缺口，生成简历改写与面试准备建议。
+  - **F2 问数多轮追问与结果下钻**：支持多轮上下文追问、离线实体槽位规划，并可从问数结果行直接下钻查看对应岗位。
+  - **F3 全赛道适配罗盘 & What-If 模拟器**：横向对比全部技术赛道适配度，并对增删技能进行薪资与可投岗位反事实模拟。
+  - **F4 黄金技术栈组合推荐**：融合 Louvain 技能社区与 Lift 关联提升度，推荐高协同技术栈组合。
+  - **F5 纯浏览器端本地 PDF 简历解析**：基于 `pdfjs-dist` 懒加载在浏览器本地解析文本与技能标签，简历原文件不上传服务器。
+  - **F6 意向岗位备选池与多岗位对比**：新增 `/app/shortlist` 页面，支持备选岗位收藏/投递状态管理及 2–4 岗位技能需求对比矩阵。
+- **Obsidian Flagship 视觉系统与双主题切换**：默认启用 Obsidian 主题，URL 附加 `?theme=r3` 可切回 R3 主题。
+- **本地构建与测试验证**：
+  ```bash
+  # 后端测试（113 项，含鉴权、SQL 护栏与 v0.4.0 核心业务单测）
+  cd app/backend && mvn test
+
+  # 前端类型检查（vue-tsc -b）与构建
+  cd app/frontend && npm run build
+  ```
+
 ## 在虚拟机上的运行顺序（每步把 JI-REPORT 报告块贴回对话）
 
 ```bash
@@ -48,10 +67,10 @@ bash bin/collect_report.sh                              # 任何一步出错时
 | `prompts/` | 提示词单一来源（批处理与后端共用） |
 | `domain_packs/it/` | 领域包：岗位类别定义、技能类型、few-shot |
 | `eval/` | 标注规范、问数评测集；金标准缺省放 `eval/gold/` |
-| `sql/mariadb/` | 源业务库、云端 `ji_ads` 镜像（生成）、`ji_app` 业务库、校验表列契约、问数语义视图 |
+| `sql/mariadb/` | 源业务库、云端 `ji_ads` 镜像（生成）、`ji_app` 业务库、`migrate_v04_bookmarks.sql`（v0.4.0 备选池增量迁移）、校验表列契约、问数语义视图 |
 | `datax/` | 入仓任务模板（回流任务由 `gen_export.py` 运行时生成） |
 | `azkaban/` | `jobinsight.project` 与三个 `.flow` |
-| `app/` | `contract.md` 前后端接口契约与响应样例；`backend/` Spring Boot；`frontend/` Vue 3 |
+| `app/` | v0.4.0 业务系统：`contract.md` 前后端接口契约与响应样例；`backend/` Spring Boot；`frontend/` Vue 3（Obsidian / R3 双主题） |
 | `deploy/` | Docker Compose、Nginx、MariaDB 初始化脚本与虚拟演示数据、`up.sh` / `down.sh` |
 | `dev/demodata/` | 虚拟演示数据生成器（固定种子） |
 

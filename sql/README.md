@@ -31,3 +31,14 @@ seed 后即可用演示账号登录：`admin / admin123`（管理员）、`analy
 - 系统：`sys_user`、`sys_role`、`sys_user_role`、`sys_login_log`、`sys_operation_log`、`user_saved_view`、`data_pipeline_run_log`、`agent_chat_session`、`agent_chat_message`
 
 字段与数据口径详见 `../docs/data/CLEAN_SCHEMA.md` 与 `../docs/data/PIPELINE.md`。
+
+## 智岗罗盘数仓与业务库脚本（sql/mariadb/）
+
+| 文件 | 用途 |
+| --- | --- |
+| `job_raw_db.sql` | 源业务库 `job_raw_db` 及 `job_raw` 表建表脚本（RAW 25 字段，供 DataX 同步入仓 ODS） |
+| `ji_ads_mirror.sql` | 云端 `ji_ads` 回流库镜像建表脚本（由 `pipeline/src/jiwh/tools/gen_export.py` 自动生成，含回流表、`__stg` 切换表、`ads_sync_batch` 与 `pipeline_run_log`） |
+| `ji_app.sql` | 云端 `ji_app` 业务库全量建表与契约表扩展脚本（含用户、技能档案、学习路线、JD 解析、问数会话、校验轮次及 v0.4.0 备选池表 `student_job_bookmark`） |
+| `migrate_v04_bookmarks.sql` | v0.4.0 存量库幂等增量迁移脚本（仅创建 `ji_app.student_job_bookmark`，供 v0.3 存量数据卷平滑升级） |
+| `review_pull_contract.sql` | 三张回流契约表（`llm_review_record`、`skill_alias_pending`、`skill_candidate_online`）定义，供数仓拉回人工校验与标签治理结果 |
+| `semantic_views.sql` | 云端 `ji_ads` 库上供自然语言问数（Text2SQL）使用的 4 个只读语义视图（`v_q_job`、`v_q_job_skill`、`v_q_city_stats`、`v_q_skill_stats`）及 `ji_reader` 只读账号授权模板 |

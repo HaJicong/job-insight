@@ -11,7 +11,7 @@
 | `.env.example` | `deploy/.env` 的字段说明；实际 `.env` 由 `up.sh` 生成，已被 `.gitignore` 排除 |
 | `mariadb/00_users.sh`、`mariadb/50_grants.sh` | 初始化时建账号、按最小权限授权 |
 | `mariadb/demo/50_ji_demo.sql.gz` | 演示数据（`dev/demodata/gen_demo.py` 生成） |
-| `nginx/default.conf`、`web.Dockerfile` | 前端静态资源与 `/api` 反代 |
+| `nginx/default.conf`、`web.Dockerfile` | 前端静态资源与 `/api` 反代；`web.Dockerfile` 确保 `.mjs` 映射为 `application/javascript`，供纯浏览器端 PDF 解析 Worker（`pdf.worker.min.mjs`）正常加载 |
 
 构建上下文是仓库根目录，排除项见根目录 `.dockerignore`。
 
@@ -41,7 +41,16 @@ bash deploy/down.sh --purge  # 连数据卷一起删除；下次启动重新初�
 | 40 | `sql/mariadb/semantic_views.sql` | 4 个语义视图 `v_q_*` |
 | 50 | `mariadb/50_grants.sh` | `ji_app`：`ji_app.*` 增删改查、`ji_ads.*` 只读；`ji_reader`：只读 4 个视图；`ji_loader`：`ji_ads.*` 读写与建表换表 |
 
-改了初始化脚本或表结构后，只有 `down.sh --purge` 重建才会生效。
+改了首次初始化脚本后，需 `down.sh --purge` 重建才会重新执行；针对 v0.4.0 新增表可按下方步骤平滑升级，无需清库。
+
+### v0.4.0 存量库平滑升级
+
+- **全新部署**：首次初始化执行 `sql/mariadb/ji_app.sql` 时会自动创建意向岗位备选池表 `student_job_bookmark`，无需额外操作。
+- **v0.3 存量数据卷**：无需 `down.sh --purge` 重建，使用数据库 `root` 账号一次性执行幂等增量脚本即可（`IF NOT EXISTS`，可安全重复执行；`ji_app` 已拥有 `ji_app.*` 读写权限，无需额外授权）：
+  ```bash
+  mysql -u root -p < sql/mariadb/migrate_v04_bookmarks.sql
+  ```
+- **迁移前降级保护**：在完成迁移之前，`/api/career/bookmarks` 接口会优雅降级并返回 `tableReady: false`，不影响其余页面正常使用。
 
 ## 演示数据
 
