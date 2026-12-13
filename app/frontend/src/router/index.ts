@@ -4,6 +4,7 @@
  */
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
+import { syncThemeForRoute } from '@/theme/mode';
 import { safeRedirect } from '@/utils/route';
 
 declare module 'vue-router' {
@@ -30,6 +31,7 @@ const routes: RouteRecordRaw[] = [
       { path: 'check', name: 'check', component: () => import('@/views/check/index.vue'), meta: { title: '技能体检' } },
       { path: 'roadmap', name: 'roadmap', component: () => import('@/views/roadmap/index.vue'), meta: { title: '学习路线' } },
       { path: 'jobs', name: 'jobs', component: () => import('@/views/jobs/index.vue'), meta: { title: '岗位匹配' } },
+      { path: 'shortlist', name: 'shortlist', component: () => import('@/views/shortlist/index.vue'), meta: { title: '意向备选池' } },
       { path: 'insight', name: 'insight', component: () => import('@/views/insight/index.vue'), meta: { title: '六维分析' } },
       { path: 'ask', name: 'ask', component: () => import('@/views/ask/index.vue'), meta: { title: '问数助手' } },
       {
@@ -61,6 +63,10 @@ router.beforeEach((to) => {
     return safeRedirect(to.query.redirect);
   }
   return true;
+});
+
+router.beforeResolve((to) => {
+  syncThemeForRoute(to.path, to.query.theme);
 });
 
 router.afterEach((to) => {

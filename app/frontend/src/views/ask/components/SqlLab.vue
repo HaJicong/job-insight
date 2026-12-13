@@ -319,14 +319,13 @@ code {
   --c: var(--brand);
   border-color: var(--brand);
   background: color-mix(in srgb, var(--brand) 10%, var(--surface-sunken));
-  box-shadow: 0 0 22px -6px color-mix(in srgb, var(--brand) 65%, transparent);
   overflow: hidden;
 }
 .layer[data-state='scan']::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--brand) 30%, transparent), transparent);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--brand) 28%, transparent), transparent);
   animation: scan 0.65s linear infinite;
   pointer-events: none;
 }
@@ -338,20 +337,16 @@ code {
   --c: var(--ok);
   border-color: color-mix(in srgb, var(--ok) 62%, transparent);
   background: color-mix(in srgb, var(--ok) 9%, var(--surface-sunken));
-  box-shadow: 0 0 20px -6px color-mix(in srgb, var(--ok) 60%, transparent);
 }
 .layer[data-state='standby'] {
   --c: var(--brand);
   border-color: color-mix(in srgb, var(--brand) 52%, transparent);
-  background:
-    linear-gradient(90deg, color-mix(in srgb, var(--brand) 11%, var(--surface-sunken)), color-mix(in srgb, var(--brand-2) 6%, var(--surface-sunken)));
-  box-shadow: 0 0 18px -7px color-mix(in srgb, var(--brand) 55%, transparent);
+  background: color-mix(in srgb, var(--brand) 9%, var(--surface-sunken));
 }
 .layer[data-state='block'] {
   --c: var(--risk);
   border-color: color-mix(in srgb, var(--risk) 78%, transparent);
   background: color-mix(in srgb, var(--risk) 12%, var(--surface-sunken));
-  box-shadow: 0 0 26px -5px color-mix(in srgb, var(--risk) 75%, transparent);
   animation: hit 420ms var(--ease);
 }
 .layer.is-shielded {
@@ -410,7 +405,6 @@ code {
 .layer__tag.is-block {
   color: var(--bg-0);
   background: var(--risk);
-  box-shadow: 0 0 12px color-mix(in srgb, var(--risk) 60%, transparent);
 }
 .layer__tag.is-pass {
   color: var(--bg-0);
@@ -423,7 +417,7 @@ code {
 }
 .layer__tag.is-shielded {
   border: 1px solid var(--line);
-  background: rgba(8, 14, 28, 0.6);
+  background: var(--surface-sunken);
   color: var(--text-3);
   font-weight: 500;
 }
@@ -465,25 +459,25 @@ code {
   padding: 0 10px;
   border: 1px dashed color-mix(in srgb, var(--risk) 50%, transparent);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--risk) 8%, transparent);
+  background: color-mix(in srgb, var(--risk) 8%, var(--surface-sunken));
   color: var(--text-1);
   font-family: var(--font-mono);
   font-size: 12px;
   cursor: pointer;
-  transition: border-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease);
+  transition: border-color var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
 }
 .preset:hover:not(:disabled) {
   border-style: solid;
   border-color: var(--risk);
-  box-shadow: 0 0 14px color-mix(in srgb, var(--risk) 35%, transparent);
+  background: color-mix(in srgb, var(--risk) 14%, var(--surface-sunken));
 }
 .preset.is-safe {
   border-color: color-mix(in srgb, var(--ok) 50%, transparent);
-  background: color-mix(in srgb, var(--ok) 8%, transparent);
+  background: color-mix(in srgb, var(--ok) 8%, var(--surface-sunken));
 }
 .preset.is-safe:hover:not(:disabled) {
   border-color: var(--ok);
-  box-shadow: 0 0 14px color-mix(in srgb, var(--ok) 35%, transparent);
+  background: color-mix(in srgb, var(--ok) 14%, var(--surface-sunken));
 }
 .preset:disabled { opacity: 0.5; cursor: wait; }
 .verdict {
@@ -494,9 +488,9 @@ code {
   align-items: center;
   min-height: 112px;
   padding: 16px 18px;
-  border: 1px solid color-mix(in srgb, var(--c) 40%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c) 42%, var(--line));
   border-radius: var(--radius-card);
-  background: radial-gradient(120% 120% at 0% 50%, color-mix(in srgb, var(--c) 14%, transparent), transparent 60%), var(--surface-sunken);
+  background: var(--surface-sunken);
   overflow: hidden;
 }
 .verdict[data-state='checking'] { --c: var(--brand); }
@@ -511,9 +505,9 @@ code {
   width: 72px;
   height: 72px;
   border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--c) 36%, transparent);
   color: var(--c);
   background: color-mix(in srgb, var(--c) 12%, transparent);
-  filter: drop-shadow(0 0 12px color-mix(in srgb, var(--c) 60%, transparent));
 }
 .verdict[data-state='ok'] .verdict__shield svg,
 .verdict[data-state='blocked'] .verdict__shield svg { animation: pop 520ms var(--ease-out-expo) both; }
@@ -577,6 +571,7 @@ code {
   padding: 2px 10px;
   border: 2px solid var(--risk);
   border-radius: 6px;
+  background: color-mix(in srgb, var(--risk) 12%, var(--surface-sunken));
   color: var(--risk);
   font-size: var(--fs-16);
   font-weight: 700;
@@ -658,7 +653,7 @@ code {
   padding: 2px 9px;
   border-radius: 999px;
   border: 1px solid var(--line-strong);
-  background: rgba(120, 160, 255, 0.06);
+  background: var(--surface-2, var(--bg-2));
   font-size: var(--fs-12);
   line-height: 1.4;
   color: var(--text-2);

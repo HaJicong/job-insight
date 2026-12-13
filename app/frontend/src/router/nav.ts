@@ -1,6 +1,6 @@
 /** 侧栏导航配置（AppLayout 使用）。新增页面：在 router/index.ts 加路由，再在这里挂入口。 */
 import type { Component } from 'vue';
-import { Bot, Gauge, MonitorPlay, Radar, Route, ScanSearch, ShieldCheck, Stethoscope, Target } from 'lucide-vue-next';
+import { BookmarkCheck, Bot, Gauge, MonitorPlay, Radar, Route, ScanSearch, ShieldCheck, Stethoscope, Target } from 'lucide-vue-next';
 
 export interface NavItem {
   label: string;
@@ -30,6 +30,7 @@ export const navGroups: NavGroup[] = [
       { label: '技能体检', to: '/app/check', icon: Stethoscope, badge: 'S2' },
       { label: '学习路线', to: '/app/roadmap', icon: Route, badge: 'S3' },
       { label: '岗位匹配', to: '/app/jobs', icon: Target, badge: 'S4' },
+      { label: '意向备选池', to: '/app/shortlist', icon: BookmarkCheck, badge: 'S4+' },
     ],
   },
   {

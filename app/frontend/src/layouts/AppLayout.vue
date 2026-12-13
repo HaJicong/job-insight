@@ -10,6 +10,7 @@ import StarfieldGrid from '@/components/effects/StarfieldGrid.vue';
 import SideNav from '@/components/layout/SideNav.vue';
 import TopBar from '@/components/layout/TopBar.vue';
 import { openCommandPalette } from '@/utils/commandPalette';
+import { isObsidian } from '@/theme/mode';
 
 const collapsed = useLocalStorage('jc.sidebarCollapsed', false);
 const drawer = ref(false);
@@ -17,7 +18,7 @@ const drawer = ref(false);
 
 <template>
   <div class="shell" :class="{ 'is-collapsed': collapsed }">
-    <div class="shell__bg" aria-hidden="true">
+    <div v-if="!isObsidian" class="shell__bg" aria-hidden="true">
       <div class="shell__aurora" />
       <StarfieldGrid :stars="85" :grid-opacity="0.045" />
     </div>
@@ -96,5 +97,14 @@ const drawer = ref(false);
   .shell__side { display: none; }
   .shell__main { margin-left: 0; }
   .shell__content { padding: 16px 16px 40px; }
+}
+
+/* ========== Round 4: Obsidian Shell Overrides ========== */
+html[data-theme='obsidian'] .shell__side {
+  background: var(--bg-1);
+  border-right: 1px solid var(--line);
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 </style>

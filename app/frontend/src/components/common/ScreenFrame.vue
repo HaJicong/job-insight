@@ -11,6 +11,7 @@
  */
 import { computed, ref } from 'vue';
 import { useElementSize } from '@vueuse/core';
+import { isObsidian } from '@/theme/mode';
 
 const props = withDefaults(defineProps<{ title?: string; corner?: number; flow?: boolean; tone?: 'brand' | 'violet'; padding?: string }>(), {
   title: '',
@@ -27,7 +28,7 @@ const w = computed(() => Math.max(width.value, 1));
 const h = computed(() => Math.max(height.value, 1));
 const perimeter = computed(() => 2 * (w.value + h.value));
 const corners = computed(() => {
-  const c = props.corner;
+  const c = isObsidian.value ? Math.min(props.corner, 12) : props.corner;
   const W = w.value - 1;
   const H = h.value - 1;
   return [`1,${c} 1,1 ${c},1`, `${W - c},1 ${W},1 ${W},${c}`, `${W},${H - c} ${W},${H} ${W - c},${H}`, `${c},${H} 1,${H} 1,${H - c}`];
@@ -164,5 +165,50 @@ const pins = computed(() => {
 @keyframes frame-flow {
   from { stroke-dashoffset: 0; }
   to { stroke-dashoffset: calc(var(--perimeter) * -1); }
+}
+
+/* ---------- Round 4 Obsidian Pilot ---------- */
+html[data-theme='obsidian'] .frame {
+  background: rgba(11, 15, 23, 0.82);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+html[data-theme='obsidian'] .frame__line {
+  stroke: rgba(255, 255, 255, 0.08);
+  stroke-width: 1;
+}
+html[data-theme='obsidian'] .frame__flow {
+  display: none;
+  animation: none;
+  filter: none;
+}
+html[data-theme='obsidian'] .frame__pin {
+  display: none;
+  filter: none;
+}
+html[data-theme='obsidian'] .frame__corner {
+  stroke: color-mix(in srgb, var(--tone) 42%, rgba(255, 255, 255, 0.24));
+  stroke-width: 1;
+  filter: none;
+}
+html[data-theme='obsidian'] .frame__head {
+  padding-bottom: 7px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+html[data-theme='obsidian'] .frame__head::after {
+  display: none;
+}
+html[data-theme='obsidian'] .frame__title {
+  padding-left: 0;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--text-1);
+  text-shadow: none;
+}
+html[data-theme='obsidian'] .frame__title::before {
+  display: none;
 }
 </style>

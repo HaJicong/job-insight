@@ -408,12 +408,8 @@ const proficientCnt = computed(() => skills.value.filter((s) => s.level === 'pro
   gap: 10px;
   padding: 12px 14px 14px;
   border-radius: var(--radius-ctl);
-  border: 1px solid color-mix(in srgb, var(--brand) 26%, var(--line));
-  background:
-    radial-gradient(90% 140% at 0% 0%, rgba(45, 212, 230, 0.09), transparent 60%),
-    radial-gradient(80% 140% at 100% 0%, rgba(124, 140, 255, 0.09), transparent 60%),
-    var(--surface-sunken);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--line);
+  background: var(--surface-sunken);
 }
 .pe__presets-head {
   display: flex;
@@ -430,7 +426,6 @@ const proficientCnt = computed(() => skills.value.filter((s) => s.level === 'pro
   font-weight: 600;
   letter-spacing: 0.06em;
   color: var(--brand);
-  text-shadow: 0 0 14px rgba(45, 212, 230, 0.35);
 }
 .pe__presets-hint {
   font-size: 12px;
@@ -455,43 +450,32 @@ const proficientCnt = computed(() => skills.value.filter((s) => s.level === 'pro
   min-width: 0;
   padding: 9px 12px;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--p-c) 34%, var(--line));
-  background:
-    linear-gradient(135deg, color-mix(in srgb, var(--p-c) 14%, transparent), rgba(16, 26, 48, 0.7) 70%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  border: 1px solid var(--line);
+  background: var(--surface-1, var(--surface));
   color: var(--text-1);
   text-align: left;
   cursor: pointer;
   transition:
     transform var(--dur-1) var(--ease),
-    border-color var(--dur-2) var(--ease),
-    box-shadow var(--dur-2) var(--ease),
-    background var(--dur-2) var(--ease);
+    border-color var(--dur-1) var(--ease),
+    box-shadow var(--dur-1) var(--ease),
+    background var(--dur-1) var(--ease);
 }
 .pe-preset:hover:not(:disabled) {
-  transform: translateY(-1.5px);
-  border-color: color-mix(in srgb, var(--p-c) 75%, #fff);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.18),
-    0 0 22px -4px color-mix(in srgb, var(--p-c) 55%, transparent);
+  transform: translateY(-1px);
+  border-color: var(--p-c);
+  background: var(--surface-2, var(--bg-2));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--p-c) 38%, transparent);
 }
 .pe-preset.is-active {
   border-color: var(--p-c);
-  background:
-    linear-gradient(135deg, color-mix(in srgb, var(--p-c) 26%, transparent), rgba(18, 29, 53, 0.88) 78%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    0 0 0 1px color-mix(in srgb, var(--p-c) 35%, transparent),
-    0 0 26px -4px color-mix(in srgb, var(--p-c) 62%, transparent);
+  background: color-mix(in srgb, var(--p-c) 12%, var(--surface-2, var(--bg-2)));
+  box-shadow: 0 0 0 1px var(--p-c);
 }
 .pe-preset.is-highlighted {
-  border-color: color-mix(in srgb, var(--p-c) 88%, #fff);
-  background:
-    linear-gradient(135deg, color-mix(in srgb, var(--p-c) 24%, transparent), rgba(18, 29, 53, 0.9) 76%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.24),
-    0 0 0 2px color-mix(in srgb, var(--p-c) 55%, transparent),
-    0 0 28px -2px color-mix(in srgb, var(--p-c) 68%, transparent);
+  border-color: var(--p-c);
+  background: color-mix(in srgb, var(--p-c) 14%, var(--surface-2, var(--bg-2)));
+  box-shadow: 0 0 0 2px var(--p-c);
 }
 .pe-preset:disabled {
   opacity: 0.7;
@@ -504,11 +488,9 @@ const proficientCnt = computed(() => skills.value.filter((s) => s.level === 'pro
   width: 30px;
   height: 30px;
   border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--p-c) 42%, transparent);
   color: var(--p-c);
-  background: color-mix(in srgb, var(--p-c) 16%, var(--bg-1));
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--p-c) 48%, transparent),
-    0 0 12px color-mix(in srgb, var(--p-c) 35%, transparent);
+  background: color-mix(in srgb, var(--p-c) 12%, var(--surface-sunken));
 }
 .pe-preset__body {
   display: flex;
@@ -634,7 +616,6 @@ const proficientCnt = computed(() => skills.value.filter((s) => s.level === 'pro
   height: 7px;
   border-radius: 50%;
   background: var(--c);
-  box-shadow: 0 0 8px var(--c);
 }
 .pe-chip.is-familiar .pe-chip__dot {
   background: transparent;
@@ -654,7 +635,8 @@ const proficientCnt = computed(() => skills.value.filter((s) => s.level === 'pro
 }
 .is-familiar .pe-chip__level {
   color: var(--text-2);
-  background: rgba(120, 160, 255, 0.12);
+  border: 1px solid var(--line);
+  background: var(--surface-2, var(--bg-2));
 }
 .pe-chip__level:hover { filter: brightness(1.15); }
 .pe-chip__del {

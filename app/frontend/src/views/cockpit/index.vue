@@ -1051,4 +1051,121 @@ const trendOption = computed<EChartsOption>(() => {
     transform: translateY(10px);
   }
 }
+
+/* ========== Round 4: Obsidian Cockpit Precision Instrument Overrides ========== */
+
+/* Tier 0 — Hero (sole focal ambient zone on page) */
+html[data-theme='obsidian'] .cp__hero.glass-card,
+html[data-theme='obsidian'] .cp__hero.glass-card.is-glow {
+  background: linear-gradient(180deg, rgba(24, 29, 40, 0.94), rgba(14, 17, 23, 0.98));
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow:
+    0 20px 52px -12px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+html[data-theme='obsidian'] .cp__hero.grad-border::before {
+  display: none;
+}
+html[data-theme='obsidian'] .cp__hero::after {
+  background: radial-gradient(circle, rgba(45, 212, 230, 0.08), rgba(124, 140, 255, 0.025) 45%, transparent 70%);
+}
+html[data-theme='obsidian'] .cp__watermark {
+  opacity: 0.035;
+  animation: none;
+}
+html[data-theme='obsidian'] .cp__gauge {
+  background: radial-gradient(circle, rgba(45, 212, 230, 0.05), transparent 66%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+}
+html[data-theme='obsidian'] .cp__gauge.is-ghost {
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.03), transparent 68%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+}
+html[data-theme='obsidian'] .cp__ghost-ticks line {
+  stroke: rgba(255, 255, 255, 0.14);
+}
+html[data-theme='obsidian'] .cp__ghost-ticks line.is-major {
+  stroke: rgba(255, 255, 255, 0.3);
+}
+html[data-theme='obsidian'] .cp__ghost-track {
+  stroke: rgba(45, 212, 230, 0.28);
+}
+html[data-theme='obsidian'] .cp__ghost-inner {
+  stroke: rgba(255, 255, 255, 0.1);
+}
+html[data-theme='obsidian'] .cp__ghost-title {
+  text-shadow: none;
+}
+html[data-theme='obsidian'] .cp__next {
+  background: var(--surface-sunken);
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--gap);
+  box-shadow: none;
+}
+html[data-theme='obsidian'] .cp__next-skill,
+html[data-theme='obsidian'] .cp__next-num {
+  text-shadow: none;
+}
+
+/* Tier 1 — Radar Empty Presets & Steps (.cp__mid) */
+html[data-theme='obsidian'] .cp__radar-empty-icon {
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+html[data-theme='obsidian'] .cp__preset {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  box-shadow: none;
+  transition:
+    transform var(--dur-1) var(--ease),
+    background-color var(--dur-2) var(--ease),
+    border-color var(--dur-2) var(--ease),
+    box-shadow var(--dur-2) var(--ease);
+}
+html[data-theme='obsidian'] .cp__preset:hover {
+  background: var(--surface-hover);
+  border-color: color-mix(in srgb, var(--p-c) 50%, var(--line-strong));
+  box-shadow: none;
+}
+html[data-theme='obsidian'] .steps::before {
+  height: 1px;
+  background: var(--line);
+  opacity: 1;
+}
+html[data-theme='obsidian'] .step {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  transition:
+    transform var(--dur-2) var(--ease),
+    background-color var(--dur-2) var(--ease),
+    border-color var(--dur-2) var(--ease),
+    box-shadow var(--dur-2) var(--ease);
+}
+html[data-theme='obsidian'] .step:hover {
+  transform: translateY(-2px);
+  background: var(--surface-hover);
+  border-color: var(--line-strong);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.36);
+}
+html[data-theme='obsidian'] .step__no {
+  background: var(--surface-sunken);
+  border-color: var(--line);
+  color: var(--text-3);
+}
+html[data-theme='obsidian'] .step__icon {
+  background: var(--surface-1);
+  border: 1px solid color-mix(in srgb, var(--tone) 34%, var(--line));
+  box-shadow: none;
+}
+
+/* Tier 2 — Market News (.cp__news) */
+html[data-theme='obsidian'] .news-kpis li {
+  background: var(--surface-sunken);
+  border-color: var(--line);
+}
+html[data-theme='obsidian'] .headlines li i {
+  width: 7px;
+  height: 7px;
+  box-shadow: none;
+}
 </style>

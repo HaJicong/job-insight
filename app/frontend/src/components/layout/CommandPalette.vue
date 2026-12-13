@@ -9,6 +9,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { useMessage } from 'naive-ui';
 import {
   ArrowRight,
+  BookmarkCheck,
   Bot,
   BrainCircuit,
   CheckCircle2,
@@ -177,6 +178,16 @@ const ITEMS: CommandPaletteItem[] = [
     keywords: '05 s4 jobs 岗位 匹配 投递 溯源',
     icon: Target,
     to: '/app/jobs',
+  },
+  {
+    id: 'nav-shortlist',
+    group: '五步求职领航主线',
+    title: '意向备选池与多岗位横向对比',
+    subtitle: '收藏追踪投递进度（收藏/投递/面试/Offer）并对比 2–4 岗技能矩阵',
+    badge: 'S4+ · 备选',
+    keywords: 's4+ shortlist bookmark 备选池 收藏 投递 面试 offer 对比 矩阵',
+    icon: BookmarkCheck,
+    to: '/app/shortlist',
   },
   {
     id: 'nav-ask',
@@ -530,11 +541,9 @@ onBeforeUnmount(() => {
   align-items: flex-start;
   justify-content: center;
   padding: clamp(48px, 10vh, 104px) 16px 24px;
-  background:
-    radial-gradient(60% 50% at 50% 18%, rgba(45, 212, 230, 0.1), transparent 72%),
-    rgba(4, 8, 18, 0.72);
-  -webkit-backdrop-filter: blur(10px) saturate(140%);
-  backdrop-filter: blur(10px) saturate(140%);
+  background: rgba(0, 0, 0, 0.72);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
   outline: none;
 }
 
@@ -546,17 +555,9 @@ onBeforeUnmount(() => {
   max-width: 640px;
   max-height: min(78vh, 660px);
   border-radius: 18px;
-  border: 1px solid rgba(45, 212, 230, 0.34);
-  background:
-    radial-gradient(120% 70% at 15% 0%, rgba(45, 212, 230, 0.11), transparent 58%),
-    radial-gradient(100% 70% at 88% 0%, rgba(124, 140, 255, 0.12), transparent 58%),
-    rgba(12, 20, 38, 0.93);
-  box-shadow:
-    0 32px 90px -12px rgba(0, 0, 0, 0.76),
-    0 0 54px -14px rgba(45, 212, 230, 0.36),
-    inset 0 1px 0 rgba(255, 255, 255, 0.16);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--line-strong);
+  background: var(--surface-1, var(--bg-2));
+  box-shadow: var(--shadow-pop), var(--specular-top);
   overflow: hidden;
 }
 
@@ -565,9 +566,10 @@ onBeforeUnmount(() => {
   top: 0;
   left: 10%;
   right: 10%;
-  height: 1.5px;
+  height: 1px;
   border-radius: 999px;
-  background: linear-gradient(90deg, transparent, rgba(45, 212, 230, 0.85), rgba(124, 140, 255, 0.75), transparent);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--brand) 42%, var(--line-strong)), transparent);
+  opacity: 0.75;
   pointer-events: none;
 }
 
@@ -578,13 +580,12 @@ onBeforeUnmount(() => {
   gap: 11px;
   padding: 15px 18px;
   border-bottom: 1px solid var(--line);
-  background: rgba(6, 11, 22, 0.42);
+  background: var(--surface-sunken);
 }
 .cmd-head__icon {
   display: grid;
   place-items: center;
   color: var(--brand);
-  filter: drop-shadow(0 0 8px rgba(45, 212, 230, 0.45));
   flex-shrink: 0;
 }
 .cmd-head__input {
@@ -611,31 +612,31 @@ onBeforeUnmount(() => {
   height: 24px;
   border: 0;
   border-radius: 6px;
-  background: rgba(130, 175, 255, 0.1);
+  background: var(--surface-2, var(--bg-2));
   color: var(--text-3);
   cursor: pointer;
-  transition: all var(--dur-1) var(--ease);
+  transition: color var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
 }
 .cmd-head__clear:hover {
   color: var(--text-1);
-  background: rgba(130, 175, 255, 0.2);
+  background: var(--surface-hover);
 }
 .cmd-head__esc {
   flex-shrink: 0;
   padding: 2px 8px;
   border: 1px solid var(--line-strong);
   border-radius: 6px;
-  background: rgba(16, 26, 48, 0.72);
+  background: var(--surface-2, var(--bg-2));
   color: var(--text-3);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.08em;
   cursor: pointer;
-  transition: all var(--dur-1) var(--ease);
+  transition: color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease);
 }
 .cmd-head__esc:hover {
   color: var(--brand);
-  border-color: rgba(45, 212, 230, 0.5);
+  border-color: color-mix(in srgb, var(--brand) 50%, var(--line-strong));
 }
 
 /* 列表主体 */
@@ -648,7 +649,7 @@ onBeforeUnmount(() => {
 .cmd-group + .cmd-group {
   margin-top: 10px;
   padding-top: 8px;
-  border-top: 1px solid rgba(130, 175, 255, 0.11);
+  border-top: 1px solid var(--line);
 }
 .cmd-group__head {
   display: flex;
@@ -666,7 +667,7 @@ onBeforeUnmount(() => {
   color: var(--text-2);
 }
 .cmd-group[data-tone='gov'] .cmd-group__title {
-  color: #c084fc;
+  color: var(--l1-ai_ml);
 }
 .cmd-group__tag {
   font-size: 10.5px;
@@ -700,11 +701,9 @@ onBeforeUnmount(() => {
     box-shadow var(--dur-1) var(--ease);
 }
 .cmd-item.is-active {
-  border-color: rgba(45, 212, 230, 0.42);
-  background: linear-gradient(90deg, rgba(45, 212, 230, 0.16), rgba(124, 140, 255, 0.12) 65%, rgba(16, 26, 48, 0.4));
-  box-shadow:
-    inset 2px 0 0 var(--brand),
-    0 6px 20px -10px rgba(45, 212, 230, 0.35);
+  border-color: color-mix(in srgb, var(--brand) 36%, var(--line));
+  background: var(--surface-2, var(--surface-hover));
+  box-shadow: inset 2px 0 0 var(--brand);
 }
 
 .cmd-item__icon {
@@ -714,20 +713,19 @@ onBeforeUnmount(() => {
   width: 36px;
   height: 36px;
   border-radius: 10px;
-  border: 1px solid rgba(130, 175, 255, 0.22);
-  background: rgba(16, 26, 48, 0.78);
+  border: 1px solid var(--line);
+  background: var(--surface-sunken);
   color: var(--brand);
-  transition: all var(--dur-1) var(--ease);
+  transition: color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
 }
 .cmd-group[data-tone='gov'] .cmd-item__icon {
-  color: #c084fc;
-  border-color: rgba(192, 132, 252, 0.28);
+  color: var(--l1-ai_ml);
+  border-color: color-mix(in srgb, var(--l1-ai_ml) 28%, var(--line));
 }
 .cmd-item.is-active .cmd-item__icon {
-  color: #fff;
-  border-color: rgba(45, 212, 230, 0.65);
-  background: linear-gradient(135deg, rgba(45, 212, 230, 0.36), rgba(124, 140, 255, 0.34));
-  box-shadow: 0 0 14px rgba(45, 212, 230, 0.35);
+  color: var(--brand);
+  border-color: color-mix(in srgb, var(--brand) 52%, transparent);
+  background: var(--brand-soft, color-mix(in srgb, var(--brand) 14%, var(--surface-sunken)));
 }
 
 .cmd-item__main {
@@ -752,8 +750,8 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
   padding: 0 6px;
   border-radius: 999px;
-  border: 1px solid rgba(61, 220, 151, 0.42);
-  background: rgba(61, 220, 151, 0.12);
+  border: 1px solid color-mix(in srgb, var(--ok) 42%, transparent);
+  background: color-mix(in srgb, var(--ok) 12%, transparent);
   color: var(--ok);
   font-size: 10.5px;
   line-height: 18px;
@@ -783,8 +781,8 @@ onBeforeUnmount(() => {
   gap: 4px;
   padding: 2px 8px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 181, 71, 0.42);
-  background: linear-gradient(135deg, rgba(255, 181, 71, 0.14), rgba(192, 132, 252, 0.14));
+  border: 1px solid color-mix(in srgb, var(--gap) 42%, transparent);
+  background: var(--gap-soft, color-mix(in srgb, var(--gap) 12%, transparent));
   color: var(--gap);
   font-size: 11px;
   font-weight: 600;
@@ -793,8 +791,8 @@ onBeforeUnmount(() => {
 .cmd-item__badge {
   padding: 2px 9px;
   border-radius: 999px;
-  border: 1px solid rgba(130, 175, 255, 0.24);
-  background: rgba(6, 10, 20, 0.56);
+  border: 1px solid var(--line);
+  background: var(--surface-sunken);
   color: var(--text-2);
   font-size: 11.5px;
   font-weight: 600;
@@ -802,15 +800,15 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 .cmd-group[data-tone='stage'] .cmd-item__badge {
-  border-color: rgba(45, 212, 230, 0.38);
-  background: rgba(45, 212, 230, 0.11);
+  border-color: color-mix(in srgb, var(--brand) 38%, transparent);
+  background: var(--brand-soft, color-mix(in srgb, var(--brand) 12%, transparent));
   color: var(--brand);
 }
 .cmd-item__arrow {
   color: var(--brand);
   opacity: 0;
   transform: translateX(-4px);
-  transition: all var(--dur-1) var(--ease);
+  transition: opacity var(--dur-1) var(--ease), transform var(--dur-1) var(--ease);
 }
 .cmd-item.is-active .cmd-item__arrow {
   opacity: 1;
@@ -844,16 +842,16 @@ onBeforeUnmount(() => {
 }
 .cmd-empty__reset {
   padding: 5px 14px;
-  border: 1px solid rgba(45, 212, 230, 0.42);
+  border: 1px solid color-mix(in srgb, var(--brand) 42%, transparent);
   border-radius: 999px;
-  background: rgba(45, 212, 230, 0.12);
+  background: var(--brand-soft, color-mix(in srgb, var(--brand) 12%, transparent));
   color: var(--brand);
   font-size: var(--fs-12);
   cursor: pointer;
-  transition: all var(--dur-1) var(--ease);
+  transition: background var(--dur-1) var(--ease);
 }
 .cmd-empty__reset:hover {
-  background: rgba(45, 212, 230, 0.22);
+  background: color-mix(in srgb, var(--brand) 20%, transparent);
 }
 
 /* 底部操作提示与遥测栏 */
@@ -864,7 +862,7 @@ onBeforeUnmount(() => {
   gap: 12px;
   padding: 10px 18px;
   border-top: 1px solid var(--line);
-  background: rgba(6, 10, 20, 0.66);
+  background: var(--surface-sunken);
   font-size: var(--fs-12);
   color: var(--text-3);
 }
@@ -883,7 +881,7 @@ onBeforeUnmount(() => {
   padding: 1px 6px;
   border: 1px solid var(--line-strong);
   border-radius: 5px;
-  background: rgba(16, 26, 48, 0.78);
+  background: var(--surface-2, var(--bg-2));
   font-family: var(--font-num);
   font-size: 11px;
   color: var(--text-2);
@@ -905,7 +903,6 @@ onBeforeUnmount(() => {
   height: 6px;
   border-radius: 50%;
   background: var(--brand);
-  box-shadow: 0 0 8px var(--brand);
 }
 
 /* 过渡动效 */

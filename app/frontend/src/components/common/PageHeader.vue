@@ -94,4 +94,44 @@ withDefaults(defineProps<{ title: string; description?: string; eyebrow?: string
   align-items: center;
   gap: 10px;
 }
+
+/* ========== Round 4: Obsidian PageHeader Overrides ========== */
+:where(html[data-theme='obsidian']) .page-header {
+  padding: 4px 0 20px;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+html[data-theme='obsidian'] .page-header::before,
+html[data-theme='obsidian'] .page-header__dot {
+  display: none;
+}
+html[data-theme='obsidian'] .page-header__eyebrow-row {
+  margin-bottom: 6px;
+}
+html[data-theme='obsidian'] .page-header__pill {
+  gap: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+html[data-theme='obsidian'] .page-header__pill .eyebrow {
+  color: var(--text-3);
+  letter-spacing: 0.16em;
+}
+html[data-theme='obsidian'] .page-header__title {
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  text-shadow: none;
+}
+html[data-theme='obsidian'] .page-header__desc {
+  margin-top: 8px;
+  max-width: 720px;
+  color: var(--text-2);
+}
 </style>

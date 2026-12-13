@@ -383,12 +383,8 @@ const rowClass = (r: LlmEval) => (isChamp(r) ? 'is-champ' : '');
   width: 260px;
   height: 260px;
   border-radius: 50%;
-  background: radial-gradient(circle, color-mix(in srgb, var(--gap) 28%, transparent), transparent 70%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--gap) 18%, transparent), transparent 68%);
   pointer-events: none;
-  animation: glow 4s ease-in-out infinite;
-}
-@keyframes glow {
-  50% { opacity: 0.5; transform: scale(0.9); }
 }
 .champ__eyebrow {
   display: flex;
@@ -407,7 +403,6 @@ const rowClass = (r: LlmEval) => (isChamp(r) ? 'is-champ' : '');
   font-weight: 700;
   line-height: 1.15;
   color: var(--text-1);
-  text-shadow: var(--glow-gap);
 }
 .champ__sub {
   margin: 2px 0 18px;
@@ -426,8 +421,8 @@ const rowClass = (r: LlmEval) => (isChamp(r) ? 'is-champ' : '');
   min-width: 0;
   padding: 10px 12px;
   border-radius: var(--radius-ctl);
-  border: 1px solid rgba(255, 181, 71, 0.22);
-  background: rgba(6, 10, 20, 0.42);
+  border: 1px solid color-mix(in srgb, var(--gap) 24%, var(--line));
+  background: var(--surface-sunken);
 }
 .champ__nums > div > span {
   display: flex;
@@ -462,7 +457,7 @@ const rowClass = (r: LlmEval) => (isChamp(r) ? 'is-champ' : '');
   padding: 12px 16px;
   border: 1px solid var(--line);
   border-radius: var(--radius-ctl);
-  background: var(--surface);
+  background: var(--surface-1, var(--surface));
   animation: slide var(--dur-3) var(--ease) both;
 }
 @keyframes slide {
@@ -482,7 +477,7 @@ const rowClass = (r: LlmEval) => (isChamp(r) ? 'is-champ' : '');
   padding: 2px 0;
   border-radius: 6px;
   border: 1px solid var(--line-strong);
-  background: rgba(120, 160, 255, 0.08);
+  background: var(--surface-2, var(--bg-2));
   font-family: var(--font-sans);
   font-size: 13px;
   font-weight: 600;
@@ -515,7 +510,7 @@ const rowClass = (r: LlmEval) => (isChamp(r) ? 'is-champ' : '');
   padding: 1px 8px;
   border-radius: 999px;
   border: 1px solid var(--line-strong);
-  background: rgba(120, 160, 255, 0.08);
+  background: var(--surface-2, var(--bg-2));
   font-family: var(--font-sans);
   font-size: var(--fs-12);
   line-height: 1.45;
@@ -538,10 +533,10 @@ const rowClass = (r: LlmEval) => (isChamp(r) ? 'is-champ' : '');
 .arena__table :deep(.n-data-table-td--fixed-right),
 .arena__table :deep(.n-data-table-th--fixed-left),
 .arena__table :deep(.n-data-table-th--fixed-right) {
-  background-color: var(--bg-1);
+  background-color: var(--surface-1, var(--bg-1));
 }
 .arena__table :deep(.is-champ td) {
-  background: color-mix(in srgb, var(--gap) 8%, var(--bg-1)) !important;
+  background: color-mix(in srgb, var(--gap) 8%, var(--surface-1, var(--bg-1))) !important;
 }
 .arena__table :deep(.sys) {
   display: inline-flex;
@@ -549,7 +544,7 @@ const rowClass = (r: LlmEval) => (isChamp(r) ? 'is-champ' : '');
   gap: 6px;
   font-family: var(--font-mono);
 }
-.arena__table :deep(.sys__crown) { color: var(--gap); filter: drop-shadow(0 0 6px var(--gap)); }
+.arena__table :deep(.sys__crown) { color: var(--gap); }
 .arena__table :deep(.sys__tag) {
   padding: 0 6px;
   border-radius: 999px;
@@ -565,12 +560,12 @@ const rowClass = (r: LlmEval) => (isChamp(r) ? 'is-champ' : '');
   width: 22px;
   height: 22px;
   border-radius: 6px;
-  background: rgba(120, 160, 255, 0.1);
+  background: var(--surface-2, var(--bg-2));
   font-family: var(--font-num);
   font-size: 12px;
   color: var(--text-2);
 }
-.arena__table :deep(.rank-1) { color: var(--bg-0); background: var(--gap); box-shadow: var(--glow-gap); }
+.arena__table :deep(.rank-1) { color: var(--bg-0); background: var(--gap); }
 .arena__table :deep(.f1) { color: var(--text-1); }
 .arena__table :deep(.ci) { color: var(--text-2); font-size: var(--fs-12); }
 .arena__table :deep(.score-baseline) {
@@ -579,7 +574,7 @@ const rowClass = (r: LlmEval) => (isChamp(r) ? 'is-champ' : '');
   padding: 2px 8px;
   border-radius: 999px;
   border: 1px solid var(--line-strong);
-  background: rgba(120, 160, 255, 0.08);
+  background: var(--surface-2, var(--bg-2));
   font-family: var(--font-sans);
   font-size: var(--fs-12);
   line-height: 1.4;

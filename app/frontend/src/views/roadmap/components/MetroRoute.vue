@@ -170,14 +170,7 @@ const stationIndex = (key: string) => nodes.value.findIndex((n) => n.key === key
 <template>
   <div ref="box" class="metro" :class="{ 'has-focus': activeStage != null }">
     <svg :viewBox="`0 0 ${layout.W} ${layout.H}`" :width="layout.W" :height="layout.H" class="metro__svg" role="img" aria-label="学习路线地铁图">
-      <defs>
-        <filter id="metro-glow" x="-50%" y="-50%" width="200%" height="200%">
-          <feGaussianBlur stdDeviation="3" result="b" />
-          <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
-        </filter>
-      </defs>
-
-      <!-- 线路底光 + 线路 + 沿轨能量脉冲列车 -->
+      <!-- 线路底轨 + 线路 -->
       <g class="metro__lines">
         <path v-for="s in segments" :key="`${s.key}-halo`" :d="s.d" class="metro__halo" :style="{ stroke: s.color }" :class="{ 'is-dim': dim(s.stage) }" />
         <path
@@ -188,15 +181,6 @@ const stationIndex = (key: string) => nodes.value.findIndex((n) => n.key === key
           class="metro__line"
           :class="{ 'is-dim': dim(s.stage) }"
           :style="{ stroke: s.color, color: s.color, animationDelay: `${s.i * 110}ms` }"
-        />
-        <path
-          v-for="s in segments"
-          :key="`${s.key}-comet`"
-          :d="s.d"
-          pathLength="100"
-          class="metro__comet"
-          :class="{ 'is-dim': dim(s.stage) }"
-          :style="{ animationDelay: `${s.i * 220}ms` }"
         />
       </g>
 
@@ -262,34 +246,19 @@ const stationIndex = (key: string) => nodes.value.findIndex((n) => n.key === key
 }
 .metro__halo {
   fill: none;
-  stroke-width: 15;
+  stroke-width: 12;
   stroke-linecap: round;
-  opacity: 0.18;
+  opacity: 0.12;
   transition: opacity var(--dur-2) var(--ease);
 }
 .metro__line {
   fill: none;
-  stroke-width: 5.5;
+  stroke-width: 5;
   stroke-linecap: round;
   stroke-dasharray: 1;
   stroke-dashoffset: 0;
-  filter: drop-shadow(0 0 6px currentColor);
   animation: metro-draw 520ms var(--ease) both;
   transition: opacity var(--dur-2) var(--ease);
-}
-.metro__comet {
-  fill: none;
-  stroke: #ffffff;
-  stroke-width: 3;
-  stroke-linecap: round;
-  stroke-dasharray: 10 90;
-  filter: drop-shadow(0 0 5px #fff) drop-shadow(0 0 10px var(--brand));
-  opacity: 0.85;
-  animation: metro-comet 2.8s linear infinite;
-}
-@keyframes metro-comet {
-  from { stroke-dashoffset: 100; }
-  to { stroke-dashoffset: 0; }
 }
 .metro__prereq {
   fill: none;
@@ -322,9 +291,7 @@ const stationIndex = (key: string) => nodes.value.findIndex((n) => n.key === key
   fill: var(--bg-0);
   stroke: var(--c);
   stroke-width: 3.5;
-  transition:
-    fill var(--dur-3) var(--ease),
-    filter var(--dur-2) var(--ease);
+  transition: fill var(--dur-3) var(--ease);
 }
 .metro__core {
   fill: var(--c);
@@ -332,15 +299,12 @@ const stationIndex = (key: string) => nodes.value.findIndex((n) => n.key === key
 }
 .metro__node.is-done .metro__dot {
   fill: var(--c);
-  filter: drop-shadow(0 0 6px var(--c));
 }
 .metro__node.is-active .metro__ring,
 .metro__node.is-station:hover .metro__ring {
-  fill: color-mix(in srgb, var(--c) 28%, transparent);
-}
-.metro__node.is-active .metro__dot,
-.metro__node.is-station:hover .metro__dot {
-  filter: drop-shadow(0 0 8px var(--c));
+  fill: color-mix(in srgb, var(--c) 24%, transparent);
+  stroke: var(--c);
+  stroke-width: 1.5;
 }
 .metro__check {
   fill: none;
@@ -361,8 +325,8 @@ const stationIndex = (key: string) => nodes.value.findIndex((n) => n.key === key
 }
 .metro__sub.is-ok { fill: var(--ok); }
 .metro__tail-pill {
-  fill: rgba(61, 220, 151, 0.14);
-  stroke: rgba(61, 220, 151, 0.48);
+  fill: color-mix(in srgb, var(--ok) 14%, var(--surface-sunken));
+  stroke: color-mix(in srgb, var(--ok) 48%, transparent);
   stroke-width: 1;
 }
 .metro__tail {
@@ -372,7 +336,7 @@ const stationIndex = (key: string) => nodes.value.findIndex((n) => n.key === key
   font-weight: 700;
 }
 .metro__stage rect {
-  fill: rgba(11, 18, 34, 0.92);
+  fill: var(--bg-2);
   stroke-width: 1;
 }
 .metro__stage text {
@@ -383,7 +347,6 @@ const stationIndex = (key: string) => nodes.value.findIndex((n) => n.key === key
   fill: var(--bg-1);
   stroke: var(--c);
   stroke-width: 2.5;
-  filter: drop-shadow(0 0 8px var(--c));
 }
 .metro__terminal-core {
   fill: var(--c);

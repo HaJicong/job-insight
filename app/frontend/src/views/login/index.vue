@@ -212,7 +212,7 @@ const telemetryItems = [
         </div>
       </aside>
 
-      <GlowBorderCard class="login__card-shell" resting :glow-radius="22">
+      <GlowBorderCard class="login__card-shell" resting :glow-radius="16">
         <section class="card" aria-label="登录与注册">
           <span class="card__specular" aria-hidden="true" />
           <div class="card__mobile-brand"><BrandMark :size="36" /></div>
@@ -310,9 +310,9 @@ const telemetryItems = [
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(52% 46% at 22% 16%, rgba(45, 212, 230, 0.14), transparent 72%),
-    radial-gradient(46% 52% at 86% 22%, rgba(124, 140, 255, 0.16), transparent 72%),
-    radial-gradient(48% 44% at 64% 90%, rgba(192, 132, 252, 0.08), transparent 74%);
+    radial-gradient(52% 46% at 22% 16%, rgba(45, 212, 230, 0.07), transparent 72%),
+    radial-gradient(46% 52% at 86% 22%, rgba(124, 140, 255, 0.08), transparent 72%),
+    radial-gradient(48% 44% at 64% 90%, rgba(192, 132, 252, 0.04), transparent 74%);
 }
 .login__back {
   position: absolute;
@@ -323,9 +323,9 @@ const telemetryItems = [
   align-items: center;
   gap: 6px;
   padding: 5px 12px;
-  border: 1px solid rgba(130, 175, 255, 0.18);
+  border: 1px solid var(--line);
   border-radius: 999px;
-  background: rgba(11, 19, 37, 0.56);
+  background: var(--surface-1, var(--surface));
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
   color: var(--text-2);
@@ -335,8 +335,8 @@ const telemetryItems = [
 }
 .login__back:hover {
   color: var(--brand);
-  border-color: rgba(45, 212, 230, 0.45);
-  box-shadow: 0 0 16px rgba(45, 212, 230, 0.22);
+  border-color: var(--line-strong);
+  background: var(--surface-2, var(--bg-2));
 }
 
 .login__inner {
@@ -368,9 +368,8 @@ const telemetryItems = [
   gap: 8px;
   padding: 5px 13px;
   border-radius: 999px;
-  border: 1px solid rgba(45, 212, 230, 0.36);
-  background: linear-gradient(135deg, rgba(45, 212, 230, 0.12), rgba(124, 140, 255, 0.1));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 22px -6px rgba(45, 212, 230, 0.35);
+  border: 1px solid var(--line-strong);
+  background: var(--surface-1, var(--surface));
 }
 .login__eyebrow-pill .eyebrow {
   letter-spacing: 0.18em;
@@ -380,8 +379,6 @@ const telemetryItems = [
   height: 6px;
   border-radius: 50%;
   background: var(--brand);
-  box-shadow: 0 0 10px var(--brand);
-  animation: login-pulse 2.4s ease-in-out infinite;
 }
 .login__headline {
   margin: 14px 0 10px;
@@ -414,12 +411,10 @@ const telemetryItems = [
   gap: 11px;
   align-items: flex-start;
   padding: 11px 13px;
-  border: 1px solid rgba(130, 175, 255, 0.18);
+  border: 1px solid var(--line);
   border-radius: 13px;
-  background:
-    radial-gradient(120% 100% at 0% 0%, rgba(45, 212, 230, 0.07), transparent 65%),
-    rgba(13, 22, 42, 0.64);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  background: var(--surface-1, var(--surface));
+  box-shadow: var(--specular-top);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
   cursor: default;
@@ -435,14 +430,9 @@ const telemetryItems = [
 .login__feature-card:hover,
 .login__feature-card.is-focus {
   transform: translateY(-2px);
-  border-color: rgba(45, 212, 230, 0.52);
-  background:
-    radial-gradient(130% 110% at 0% 0%, rgba(45, 212, 230, 0.16), rgba(124, 140, 255, 0.08) 58%, transparent),
-    rgba(17, 29, 54, 0.82);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.15),
-    0 12px 28px -12px rgba(0, 0, 0, 0.55),
-    0 0 22px -6px rgba(45, 212, 230, 0.34);
+  border-color: color-mix(in srgb, var(--brand) 52%, transparent);
+  background: var(--surface-2, var(--surface-hover));
+  box-shadow: var(--shadow-card);
 }
 .login__feature-icon {
   display: grid;
@@ -452,15 +442,15 @@ const telemetryItems = [
   height: 34px;
   border-radius: 10px;
   color: var(--brand);
-  background: rgba(45, 212, 230, 0.11);
-  box-shadow: inset 0 0 0 1px rgba(45, 212, 230, 0.3);
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 28%, transparent);
   transition: all var(--dur-2) var(--ease);
 }
 .login__feature-card:hover .login__feature-icon,
 .login__feature-card.is-focus .login__feature-icon {
-  color: #fff;
-  background: linear-gradient(135deg, rgba(45, 212, 230, 0.38), rgba(124, 140, 255, 0.34));
-  box-shadow: inset 0 0 0 1px rgba(45, 212, 230, 0.65), 0 0 14px rgba(45, 212, 230, 0.42);
+  color: var(--text-on-brand);
+  background: var(--brand);
+  box-shadow: none;
 }
 .login__feature-copy {
   min-width: 0;
@@ -480,21 +470,18 @@ const telemetryItems = [
 }
 .login__feature-code {
   flex-shrink: 0;
-  padding: 1px 7px;
-  border-radius: 999px;
-  border: 1px solid rgba(130, 175, 255, 0.28);
-  background: rgba(6, 10, 20, 0.48);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-style: normal;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.08em;
-  color: var(--text-2);
-  transition: all var(--dur-1) var(--ease);
+  letter-spacing: 0.06em;
+  color: var(--text-3);
+  transition: color var(--dur-1) var(--ease);
 }
 .login__feature-card:hover .login__feature-code,
 .login__feature-card.is-focus .login__feature-code {
   color: var(--brand);
-  border-color: rgba(45, 212, 230, 0.5);
 }
 .login__feature-copy p {
   margin: 4px 0 0;
@@ -511,9 +498,9 @@ const telemetryItems = [
   gap: 6px 9px;
   margin-top: 20px;
   padding: 7px 14px;
-  border: 1px solid rgba(130, 175, 255, 0.18);
+  border: 1px solid var(--line);
   border-radius: 999px;
-  background: rgba(8, 14, 28, 0.66);
+  background: var(--surface-sunken);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
   font-family: var(--font-num-cond);
@@ -532,7 +519,6 @@ const telemetryItems = [
   height: 6px;
   border-radius: 50%;
   background: var(--ok);
-  box-shadow: 0 0 8px var(--ok);
 }
 .login__telemetry-sep {
   color: var(--brand);
@@ -565,7 +551,7 @@ const telemetryItems = [
 /* 右侧锥形追光玻璃登录卡外壳 */
 .login__card-shell {
   border-radius: 20px;
-  box-shadow: var(--shadow-pop), 0 0 60px -20px rgba(45, 212, 230, 0.42);
+  box-shadow: var(--shadow-pop);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
 }
@@ -573,12 +559,17 @@ const telemetryItems = [
   position: relative;
   padding: 28px 32px 24px;
   border-radius: inherit;
-  background:
-    radial-gradient(120% 80% at 50% 0%, rgba(45, 212, 230, 0.07), transparent 62%),
-    rgba(14, 22, 42, 0.34);
+  background: var(--surface-strong);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    inset 0 0 0 1px rgba(130, 175, 255, 0.14);
+    var(--specular-top),
+    inset 0 0 0 1px var(--line);
+}
+html[data-theme='obsidian'] .login__back,
+html[data-theme='obsidian'] .login__feature-card,
+html[data-theme='obsidian'] .login__telemetry,
+html[data-theme='obsidian'] .login__card-shell {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 .card__specular {
   position: absolute;
@@ -587,8 +578,8 @@ const telemetryItems = [
   right: 14%;
   height: 1px;
   border-radius: 999px;
-  background: linear-gradient(90deg, transparent, rgba(45, 212, 230, 0.72), rgba(124, 140, 255, 0.6), transparent);
-  opacity: 0.85;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--brand) 55%, transparent), transparent);
+  opacity: 0.7;
   pointer-events: none;
 }
 .card__mobile-brand { display: none; }
@@ -616,10 +607,6 @@ const telemetryItems = [
   line-height: 1.5;
   text-align: center;
   color: var(--text-2);
-}
-
-@keyframes login-pulse {
-  50% { opacity: 0.38; }
 }
 
 @media (min-width: 1680px) {

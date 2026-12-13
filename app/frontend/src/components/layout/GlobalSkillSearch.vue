@@ -11,6 +11,7 @@ import { Search } from 'lucide-vue-next';
 import { suggestSkills } from '@/api/jobs';
 import { colorOfL1 } from '@/theme/skillColors';
 import { commandPaletteOpen } from '@/utils/commandPalette';
+import { isObsidian } from '@/theme/mode';
 
 const router = useRouter();
 const select = ref<InstanceType<typeof NSelect> | null>(null);
@@ -22,13 +23,31 @@ let seq = 0;
 const showKbd = useMediaQuery('(min-width: 1601px)');
 
 // 给左侧放大镜留位置；宽屏展示 / 快捷键徽标时同步预留右侧间距
-const selectTheme = computed(() => ({
-  peers: {
-    InternalSelection: {
-      paddingSingle: showKbd.value ? '0 34px 0 34px' : '0 12px 0 34px',
+const selectTheme = computed(() => {
+  const pad = {
+    paddingSingle: showKbd.value ? '0 34px 0 34px' : '0 12px 0 34px',
+  };
+  if (!isObsidian.value) {
+    return { peers: { InternalSelection: pad } };
+  }
+  return {
+    peers: {
+      InternalSelection: {
+        ...pad,
+        heightMedium: '32px',
+        borderRadius: '8px',
+        color: 'var(--surface-1)',
+        colorActive: 'var(--surface-sunken)',
+        border: '1px solid var(--line)',
+        borderHover: '1px solid var(--line-strong)',
+        borderFocus: '1px solid rgba(45, 212, 230, 0.62)',
+        borderActive: '1px solid rgba(45, 212, 230, 0.62)',
+        boxShadowFocus: '0 0 0 2px rgba(45, 212, 230, 0.14)',
+        boxShadowActive: '0 0 0 2px rgba(45, 212, 230, 0.14)',
+      },
     },
-  },
-}));
+  };
+});
 
 const search = useDebounceFn(async (q: string) => {
   const query = q.trim();
@@ -128,6 +147,16 @@ onKeyStroke('/', (e) => {
 }
 @media (max-width: 1600px) {
   .global-search__kbd { display: none; }
+}
+
+/* ========== Round 4: Obsidian GlobalSkillSearch Overrides ========== */
+html[data-theme='obsidian'] .global-search__kbd {
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface-sunken);
+  color: var(--text-3);
+  line-height: 18px;
 }
 </style>
 

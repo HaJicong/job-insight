@@ -20,8 +20,9 @@ export function safeExternalUrl(raw?: string | null): string | null {
   if (!raw) return null;
   const trimmed = raw.trim();
   if (!trimmed) return null;
+  if (!/^https?:\/\//i.test(trimmed)) return null;
   try {
-    const parsed = new URL(trimmed, window.location.origin);
+    const parsed = new URL(trimmed);
     if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
       return parsed.href;
     }

@@ -174,7 +174,7 @@ function scrollToSection(id: string) {
             </span>
           </div>
 
-          <LetterPullup as="h1" text="智岗罗盘" gradient class="hero__title" :delay="110" :start-delay="180" />
+          <LetterPullup as="h1" text="智岗罗盘" gradient class="hero__title" :delay="55" :start-delay="40" />
           <p class="hero__subtitle">用企业级数仓与可溯源大模型，<span class="inline-block">给每个大学生一张求职航海图</span></p>
 
           <!-- 硬核技术底座徽标带 -->
@@ -215,7 +215,7 @@ function scrollToSection(id: string) {
           </div>
 
           <!-- 实时数仓 KPI -->
-          <div class="kpis glass grad-border">
+          <div class="kpis glass">
             <KpiTile
               v-for="k in kpis"
               :key="k.key"
@@ -309,7 +309,12 @@ function scrollToSection(id: string) {
   gap: 24px;
   height: 68px;
   padding: 0 clamp(16px, 4vw, 56px);
-  background: linear-gradient(180deg, rgba(6, 10, 20, 0.9), rgba(6, 10, 20, 0.28) 75%, transparent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--bg-0) 90%, transparent),
+    color-mix(in srgb, var(--bg-0) 28%, transparent) 75%,
+    transparent
+  );
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
 }
@@ -336,16 +341,17 @@ function scrollToSection(id: string) {
 }
 .nav__link:hover {
   color: var(--text-1);
-  background: rgba(130, 175, 255, 0.1);
+  background: var(--surface-2, var(--bg-2));
 }
 .nav__link--screen {
   color: var(--brand);
-  border-color: rgba(45, 212, 230, 0.28);
-  background: rgba(45, 212, 230, 0.08);
+  border-color: color-mix(in srgb, var(--brand) 30%, transparent);
+  background: color-mix(in srgb, var(--brand) 8%, transparent);
 }
 .nav__link--screen:hover {
   border-color: var(--brand);
-  box-shadow: 0 0 16px rgba(45, 212, 230, 0.3);
+  background: color-mix(in srgb, var(--brand) 14%, transparent);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--brand) 24%, transparent);
 }
 .nav__right {
   display: flex;
@@ -359,9 +365,9 @@ function scrollToSection(id: string) {
   gap: 6px;
   height: 28px;
   padding: 0 8px 0 10px;
-  border: 1px solid rgba(45, 212, 230, 0.32);
+  border: 1px solid var(--line-strong);
   border-radius: 999px;
-  background: rgba(11, 19, 37, 0.72);
+  background: var(--surface-1, var(--surface));
   color: var(--text-1);
   font-size: 12px;
   font-weight: 600;
@@ -371,15 +377,16 @@ function scrollToSection(id: string) {
 .nav__cmd svg { color: var(--brand); }
 .nav__cmd kbd {
   padding: 1px 5px;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line);
   border-radius: 4px;
-  background: rgba(6, 10, 20, 0.65);
+  background: var(--surface-sunken);
   font-size: 10px;
   color: var(--brand);
 }
 .nav__cmd:hover {
   border-color: var(--brand);
-  box-shadow: 0 0 16px rgba(45, 212, 230, 0.28);
+  background: var(--surface-2, var(--bg-2));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--brand) 22%, transparent);
 }
 @media (max-width: 720px) {
   .nav__cmd kbd { display: none; }
@@ -403,7 +410,7 @@ function scrollToSection(id: string) {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(60% 60% at 72% 50%, transparent 40%, rgba(6, 10, 20, 0.48) 100%),
+    radial-gradient(60% 60% at 72% 50%, transparent 40%, color-mix(in srgb, var(--bg-0) 48%, transparent) 100%),
     linear-gradient(180deg, transparent 86%, var(--bg-0) 100%);
 }
 .hero__inner {
@@ -419,7 +426,7 @@ function scrollToSection(id: string) {
 .hero__copy { min-width: 0; }
 .hero__eyebrow-wrap {
   opacity: 0;
-  animation: fade-up 650ms var(--ease) 80ms forwards;
+  animation: fade-up 420ms var(--ease) 0ms forwards;
 }
 .hero__eyebrow-pill {
   display: inline-flex;
@@ -427,20 +434,14 @@ function scrollToSection(id: string) {
   gap: 8px;
   padding: 4px 14px 4px 10px;
   border-radius: 999px;
-  border: 1px solid rgba(45, 212, 230, 0.35);
-  background: linear-gradient(90deg, rgba(45, 212, 230, 0.12), rgba(124, 140, 255, 0.1));
-  box-shadow: 0 0 24px -6px rgba(45, 212, 230, 0.35);
+  border: 1px solid var(--line-strong);
+  background: var(--surface-1, var(--surface));
 }
 .hero__pulse {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: var(--brand);
-  box-shadow: 0 0 10px var(--brand);
-  animation: pulse-dot 2s ease-in-out infinite;
-}
-@keyframes pulse-dot {
-  50% { transform: scale(1.35); opacity: 0.55; }
 }
 
 .hero__title {
@@ -449,7 +450,16 @@ function scrollToSection(id: string) {
   font-weight: 800;
   line-height: 1.04;
   letter-spacing: 0.1em;
-  filter: drop-shadow(0 0 36px rgba(45, 212, 230, 0.32));
+}
+html[data-theme='obsidian'] .hero__copy :deep(.letter-pullup__char.is-gradient) {
+  background-image: linear-gradient(
+    180deg,
+    #ffffff 0%,
+    #e5eaf2 56%,
+    color-mix(in srgb, var(--text-2) 80%, transparent) 100%
+  );
+  background-size: 100% 100%;
+  background-position: 0 0;
 }
 .hero__subtitle {
   margin: 0;
@@ -458,31 +468,33 @@ function scrollToSection(id: string) {
   letter-spacing: 0.03em;
   color: var(--text-1);
   opacity: 0;
-  animation: fade-up 750ms var(--ease) 700ms forwards;
+  animation: fade-up 480ms var(--ease) 160ms forwards;
 }
 
 .hero__pillars {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  align-items: center;
+  gap: 6px 0;
   margin: 18px 0 0;
   padding: 0;
   list-style: none;
   opacity: 0;
-  animation: fade-up 750ms var(--ease) 880ms forwards;
+  animation: fade-up 480ms var(--ease) 240ms forwards;
 }
 .hero__pillars li {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: 999px;
-  background: rgba(16, 26, 48, 0.72);
-  box-shadow: var(--specular-top);
-  color: var(--text-1);
+  padding: 2px 12px 2px 0;
+  color: var(--text-2);
   font-size: var(--fs-12);
   font-weight: 500;
+  line-height: 1.4;
+}
+.hero__pillars li + li {
+  padding-left: 12px;
+  border-left: 1px solid var(--line);
 }
 .hero__pillars svg {
   color: var(--brand);
@@ -496,7 +508,7 @@ function scrollToSection(id: string) {
   gap: 14px;
   margin-top: 28px;
   opacity: 0;
-  animation: fade-up 750ms var(--ease) 1040ms forwards;
+  animation: fade-up 500ms var(--ease) 300ms forwards;
 }
 .cta-main {
   min-width: 168px;
@@ -513,19 +525,18 @@ function scrollToSection(id: string) {
   height: 48px;
   padding: 0 20px;
   border-radius: var(--radius-ctl);
-  border: 1px solid rgba(45, 212, 230, 0.55);
-  background: linear-gradient(135deg, rgba(16, 28, 52, 0.88), rgba(24, 34, 68, 0.88));
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2, var(--bg-2));
   color: var(--text-1);
   font-size: var(--fs-16);
   font-weight: 600;
   text-decoration: none;
-  box-shadow:
-    var(--specular-top),
-    0 10px 28px -10px rgba(45, 212, 230, 0.48);
+  box-shadow: var(--specular-top), 0 4px 16px -6px rgba(0, 0, 0, 0.45);
   overflow: hidden;
   transition:
     transform var(--dur-1) var(--ease),
     border-color var(--dur-1) var(--ease),
+    background var(--dur-1) var(--ease),
     box-shadow var(--dur-1) var(--ease);
 }
 .cta-screen svg {
@@ -534,8 +545,8 @@ function scrollToSection(id: string) {
 .cta-screen em {
   padding: 1px 7px;
   border-radius: 999px;
-  background: rgba(45, 212, 230, 0.18);
-  border: 1px solid rgba(45, 212, 230, 0.45);
+  background: color-mix(in srgb, var(--brand) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--brand) 36%, transparent);
   color: var(--brand);
   font-style: normal;
   font-size: 11px;
@@ -545,9 +556,10 @@ function scrollToSection(id: string) {
 .cta-screen:hover {
   transform: translateY(-2px);
   border-color: var(--brand);
+  background: var(--surface-hover);
   box-shadow:
     var(--specular-top),
-    0 14px 36px -8px rgba(45, 212, 230, 0.72);
+    0 12px 30px -8px color-mix(in srgb, var(--brand) 48%, transparent);
 }
 
 .kpis {
@@ -557,7 +569,7 @@ function scrollToSection(id: string) {
   margin-top: 28px;
   padding: 18px 8px;
   opacity: 0;
-  animation: fade-up 800ms var(--ease) 1180ms forwards;
+  animation: fade-up 520ms var(--ease) 360ms forwards;
 }
 .kpis > * {
   padding: 0 18px;
@@ -574,7 +586,7 @@ function scrollToSection(id: string) {
   gap: 8px;
   margin-top: 16px;
   opacity: 0;
-  animation: fade-up 800ms var(--ease) 1320ms forwards;
+  animation: fade-up 520ms var(--ease) 420ms forwards;
 }
 .hero__orbit-label {
   font-size: 12px;
@@ -590,7 +602,7 @@ function scrollToSection(id: string) {
   padding: 4px 11px;
   border-radius: 999px;
   border: 1px solid var(--line);
-  background: rgba(11, 19, 37, 0.65);
+  background: var(--surface-1, var(--surface));
   color: var(--text-2);
   font-size: 12px;
   text-decoration: none;
@@ -601,7 +613,7 @@ function scrollToSection(id: string) {
   font-weight: 700;
 }
 .orbit-chip.is-lit {
-  border-color: rgba(45, 212, 230, 0.3);
+  border-color: color-mix(in srgb, var(--brand) 30%, var(--line));
   color: var(--text-1);
 }
 .orbit-chip.is-lit b {
@@ -610,8 +622,8 @@ function scrollToSection(id: string) {
 .orbit-chip:hover,
 .orbit-chip.is-focus {
   border-color: var(--brand);
-  background: rgba(45, 212, 230, 0.14);
-  box-shadow: 0 0 16px rgba(45, 212, 230, 0.35);
+  background: color-mix(in srgb, var(--brand) 12%, var(--surface-2, var(--bg-2)));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--brand) 26%, transparent);
   transform: translateY(-1px);
 }
 
@@ -643,16 +655,21 @@ function scrollToSection(id: string) {
   font-size: var(--fs-12);
   letter-spacing: 0.18em;
   cursor: pointer;
-  animation: bob 2.4s ease-in-out infinite;
+  transition:
+    color var(--dur-1) var(--ease),
+    transform var(--dur-1) var(--ease);
 }
-.hero__scroll:hover { color: var(--brand); }
+.hero__scroll:hover {
+  color: var(--brand);
+  transform: translate(-50%, 3px);
+}
 
 /* ---------- 五步导航 ---------- */
 .voyage-sec {
   position: relative;
   padding: 76px clamp(16px, 4vw, 56px) 104px;
   overflow: hidden;
-  background: radial-gradient(70% 60% at 50% 100%, rgba(124, 140, 255, 0.1), transparent 70%);
+  background: radial-gradient(70% 60% at 50% 100%, var(--aurora-indigo), transparent 70%);
 }
 .voyage-sec__inner {
   position: relative;
@@ -689,9 +706,6 @@ function scrollToSection(id: string) {
   from { opacity: 0; transform: translateY(14px); }
   to { opacity: 1; transform: none; }
 }
-@keyframes bob {
-  50% { transform: translate(-50%, 6px); }
-}
 
 /* ---------- 响应式 ---------- */
 @media (max-width: 1180px) {
@@ -711,6 +725,9 @@ function scrollToSection(id: string) {
   .nav__links { display: none; }
   .hero { padding-top: 84px; padding-bottom: 80px; }
   .hero__title { letter-spacing: 0.06em; }
+  .hero__pillars { gap: 8px 14px; }
+  .hero__pillars li,
+  .hero__pillars li + li { padding: 0; border-left: 0; }
   .hero__dial { top: 40px; right: -40%; width: 110vw; opacity: 0.26; }
   .hero__cta :deep(.n-button),
   .cta-screen { flex: 1 1 100%; justify-content: center; }

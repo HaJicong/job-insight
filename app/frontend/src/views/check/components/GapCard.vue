@@ -122,56 +122,33 @@ const roiText = computed(() => {
   min-width: 0;
   padding: 14px 16px;
   border-radius: var(--radius-ctl);
-  border: 1px solid color-mix(in srgb, var(--gap) 42%, transparent);
-  background:
-    linear-gradient(135deg, color-mix(in srgb, var(--gap) 9%, transparent), transparent 55%),
-    rgba(17, 26, 46, 0.64);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--line);
+  background: var(--surface-1, var(--surface));
   overflow: hidden;
-  animation: gap-in 520ms var(--ease) both;
-  animation-delay: calc(var(--i) * 60ms);
+  animation: gap-in 420ms var(--ease) both;
+  animation-delay: calc(var(--i) * 50ms);
   transition:
-    transform var(--dur-2) var(--ease),
-    border-color var(--dur-2) var(--ease),
-    box-shadow var(--dur-2) var(--ease);
+    transform var(--dur-1) var(--ease),
+    border-color var(--dur-1) var(--ease),
+    background var(--dur-1) var(--ease);
 }
 .gap:hover {
-  transform: translateY(-1.5px);
-  border-color: var(--podium);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    0 0 24px -4px color-mix(in srgb, var(--podium) 46%, transparent);
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--podium) 72%, var(--line-strong));
+  background: var(--surface-2, var(--bg-2));
 }
-/* 领奖台 Top 1 / 2 / 3 全息高光 */
+/* Top 1 / 2 / 3 领奖台层次（无静息霓虹光晕） */
 .gap.is-top-1 {
-  --podium: #ffd166;
-  border-color: rgba(255, 209, 102, 0.62);
-  background:
-    radial-gradient(95% 90% at 15% 0%, rgba(255, 209, 102, 0.17), transparent 62%),
-    linear-gradient(135deg, rgba(255, 181, 71, 0.12), rgba(17, 26, 46, 0.78) 65%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 236, 179, 0.24),
-    0 0 28px -8px rgba(255, 209, 102, 0.36);
+  --podium: var(--gap);
+  border-color: color-mix(in srgb, var(--gap) 50%, var(--line));
 }
 .gap.is-top-2 {
-  --podium: #38e8f8;
-  border-color: rgba(56, 232, 248, 0.54);
-  background:
-    radial-gradient(95% 90% at 15% 0%, rgba(56, 232, 248, 0.14), transparent 62%),
-    linear-gradient(135deg, rgba(45, 212, 230, 0.1), rgba(17, 26, 46, 0.76) 65%);
-  box-shadow:
-    inset 0 1px 0 rgba(186, 248, 255, 0.2),
-    0 0 24px -8px rgba(45, 212, 230, 0.32);
+  --podium: var(--brand);
+  border-color: color-mix(in srgb, var(--brand) 46%, var(--line));
 }
 .gap.is-top-3 {
-  --podium: #fb923c;
-  border-color: rgba(251, 146, 60, 0.54);
-  background:
-    radial-gradient(95% 90% at 15% 0%, rgba(251, 146, 60, 0.15), transparent 62%),
-    linear-gradient(135deg, rgba(251, 146, 60, 0.1), rgba(17, 26, 46, 0.76) 65%);
-  box-shadow:
-    inset 0 1px 0 rgba(254, 215, 170, 0.18),
-    0 0 24px -8px rgba(251, 146, 60, 0.3);
+  --podium: var(--l1-embedded);
+  border-color: color-mix(in srgb, var(--l1-embedded) 46%, var(--line));
 }
 .gap__specular {
   position: absolute;
@@ -181,7 +158,6 @@ const roiText = computed(() => {
   height: 2px;
   border-radius: 999px;
   background: linear-gradient(90deg, transparent, var(--podium), transparent);
-  box-shadow: 0 0 12px var(--podium);
   pointer-events: none;
 }
 .gap__head {
@@ -198,9 +174,8 @@ const roiText = computed(() => {
   height: 21px;
   padding: 0 8px;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--podium) 65%, transparent);
-  background: color-mix(in srgb, var(--podium) 18%, rgba(8, 14, 28, 0.75));
-  box-shadow: 0 0 12px color-mix(in srgb, var(--podium) 28%, transparent);
+  border: 1px solid color-mix(in srgb, var(--podium) 54%, transparent);
+  background: color-mix(in srgb, var(--podium) 14%, var(--surface-sunken));
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.03em;
@@ -235,7 +210,6 @@ const roiText = computed(() => {
   height: 7px;
   border-radius: 50%;
   background: var(--c);
-  box-shadow: 0 0 6px var(--c);
 }
 .gap__cost {
   display: inline-flex;
@@ -248,7 +222,7 @@ const roiText = computed(() => {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: rgba(120, 160, 255, 0.18);
+  background: var(--line-strong);
 }
 .gap__cost i.on { background: var(--podium); }
 .gap__subrow {
@@ -276,7 +250,6 @@ const roiText = computed(() => {
 .gap__facts .is-down { color: var(--text-3); }
 .gap__facts .gap__unlock {
   color: var(--gap);
-  text-shadow: 0 0 10px color-mix(in srgb, var(--gap) 50%, transparent);
 }
 .gap__roi {
   display: inline-flex;
@@ -286,7 +259,7 @@ const roiText = computed(() => {
   padding: 0 8px;
   border-radius: 999px;
   border: 1px solid color-mix(in srgb, var(--brand) 36%, var(--line));
-  background: color-mix(in srgb, var(--brand) 10%, rgba(10, 18, 34, 0.7));
+  background: color-mix(in srgb, var(--brand) 10%, var(--surface-sunken));
   font-size: 11px;
   color: var(--brand);
   white-space: nowrap;
@@ -295,22 +268,22 @@ const roiText = computed(() => {
   display: flex;
   height: 8px;
   border-radius: 999px;
-  background: rgba(120, 160, 255, 0.1);
+  background: var(--surface-sunken);
+  box-shadow: inset 0 0 0 1px var(--line);
   overflow: hidden;
 }
 .gap__bar i {
   display: block;
   height: 100%;
   transform-origin: left;
-  animation: bar-grow 900ms var(--ease-out-expo) both;
-  animation-delay: calc(var(--i) * 60ms + 200ms);
+  animation: bar-grow 820ms var(--ease-out-expo) both;
+  animation-delay: calc(var(--i) * 50ms + 160ms);
 }
 .gap__bar-base {
-  background: linear-gradient(90deg, color-mix(in srgb, var(--brand) 45%, transparent), var(--brand));
+  background: var(--brand);
 }
 .gap__bar-plus {
-  background: repeating-linear-gradient(135deg, var(--gap) 0 6px, color-mix(in srgb, var(--gap) 70%, transparent) 6px 10px);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--gap) 60%, transparent);
+  background: repeating-linear-gradient(135deg, var(--gap) 0 6px, color-mix(in srgb, var(--gap) 68%, transparent) 6px 10px);
 }
 .gap__foot {
   display: flex;
@@ -336,8 +309,8 @@ const roiText = computed(() => {
   height: 24px;
   padding: 0 10px;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--brand) 48%, transparent);
-  background: linear-gradient(135deg, rgba(45, 212, 230, 0.16), rgba(124, 140, 255, 0.14));
+  border: 1px solid color-mix(in srgb, var(--brand) 52%, var(--line));
+  background: color-mix(in srgb, var(--brand) 12%, var(--surface-2, var(--bg-2)));
   font-family: var(--font-sans);
   font-size: 11px;
   font-weight: 600;
@@ -348,18 +321,17 @@ const roiText = computed(() => {
     transform var(--dur-1) var(--ease),
     border-color var(--dur-1) var(--ease),
     background var(--dur-1) var(--ease),
-    box-shadow var(--dur-1) var(--ease);
+    color var(--dur-1) var(--ease);
 }
 .gap__try:hover:not(:disabled) {
   transform: translateY(-1px);
   border-color: var(--brand);
-  background: linear-gradient(135deg, rgba(45, 212, 230, 0.28), rgba(124, 140, 255, 0.22));
-  box-shadow: 0 0 16px rgba(45, 212, 230, 0.35);
-  color: var(--text-1);
+  background: var(--brand);
+  color: var(--text-on-brand);
 }
 .gap__try.is-added {
-  border-color: color-mix(in srgb, var(--ok) 45%, transparent);
-  background: color-mix(in srgb, var(--ok) 12%, transparent);
+  border-color: color-mix(in srgb, var(--ok) 48%, var(--line));
+  background: color-mix(in srgb, var(--ok) 12%, var(--surface-sunken));
   color: var(--ok);
   cursor: default;
 }

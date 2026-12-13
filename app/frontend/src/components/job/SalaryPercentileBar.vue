@@ -90,7 +90,7 @@ const tip = computed(() => {
     0 0 14px rgba(45, 212, 230, 0.16);
 }
 .is-empty .spb__track {
-  background: rgba(120, 160, 255, 0.12);
+  background: var(--line);
   box-shadow: none;
 }
 .spb__tick {
@@ -98,7 +98,7 @@ const tip = computed(() => {
   top: 1px;
   bottom: 1px;
   width: 1px;
-  background: rgba(6, 10, 20, 0.55);
+  background: color-mix(in srgb, var(--bg-0) 55%, transparent);
   box-shadow: 1px 0 0 rgba(255, 255, 255, 0.25);
   pointer-events: none;
 }
@@ -106,7 +106,7 @@ const tip = computed(() => {
   top: 0;
   bottom: 0;
   width: 1.5px;
-  background: rgba(6, 10, 20, 0.72);
+  background: color-mix(in srgb, var(--bg-0) 72%, transparent);
   box-shadow: 1px 0 0 rgba(255, 255, 255, 0.38);
 }
 .spb__cursor {

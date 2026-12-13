@@ -314,9 +314,7 @@ function openJobs() {
 .skill-hero__glow {
   position: absolute;
   inset: -20px -26px -18px -26px;
-  background:
-    radial-gradient(85% 130% at 8% 0%, color-mix(in srgb, var(--c) 26%, transparent), transparent 68%),
-    radial-gradient(65% 100% at 92% 0%, rgba(124, 140, 255, 0.14), transparent 72%);
+  background: radial-gradient(80% 120% at 8% 0%, color-mix(in srgb, var(--c) 8%, transparent), transparent 66%);
   pointer-events: none;
   z-index: 0;
 }
@@ -336,15 +334,14 @@ function openJobs() {
   gap: 6px;
   padding: 2px 9px 2px 7px;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--c) 38%, transparent);
-  background: color-mix(in srgb, var(--c) 11%, rgba(6, 10, 20, 0.5));
+  border: 1px solid color-mix(in srgb, var(--c) 32%, var(--line));
+  background: color-mix(in srgb, var(--c) 8%, var(--surface-sunken));
 }
 .skill-hero__dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
   background: var(--c);
-  box-shadow: 0 0 8px var(--c);
 }
 .skill-hero__id {
   padding: 1px 7px;
@@ -352,8 +349,8 @@ function openJobs() {
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--text-3);
-  background: rgba(5, 9, 19, 0.55);
-  border: 1px solid rgba(130, 175, 255, 0.16);
+  background: var(--surface-sunken);
+  border: 1px solid var(--line);
 }
 .skill-title {
   margin: 0;
@@ -362,7 +359,6 @@ function openJobs() {
   line-height: 36px;
   letter-spacing: 0.01em;
   color: var(--text-1);
-  text-shadow: 0 0 26px color-mix(in srgb, var(--c) 58%, transparent);
   word-break: break-word;
 }
 .profile__tags {
@@ -382,18 +378,14 @@ function openJobs() {
   font-size: var(--fs-12);
   font-weight: 600;
   color: var(--text-1);
-  background: color-mix(in srgb, var(--c) 18%, rgba(10, 16, 32, 0.72));
-  border: 1px solid color-mix(in srgb, var(--c) 52%, transparent);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    0 0 14px color-mix(in srgb, var(--c) 28%, transparent);
+  background: color-mix(in srgb, var(--c) 14%, var(--surface-2, var(--bg-2)));
+  border: 1px solid color-mix(in srgb, var(--c) 40%, var(--line));
 }
 .l1-badge i {
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: var(--c);
-  box-shadow: 0 0 8px var(--c);
 }
 .tag {
   --c: var(--text-2);
@@ -406,17 +398,16 @@ function openJobs() {
   font-size: var(--fs-12);
   font-weight: 500;
   color: var(--c);
-  background: color-mix(in srgb, var(--c) 13%, rgba(8, 14, 28, 0.65));
-  border: 1px solid color-mix(in srgb, var(--c) 36%, transparent);
+  background: color-mix(in srgb, var(--c) 10%, var(--surface-sunken));
+  border: 1px solid color-mix(in srgb, var(--c) 34%, var(--line));
 }
 .tag.is-emerging {
   font-weight: 600;
-  box-shadow: 0 0 14px color-mix(in srgb, var(--c) 26%, transparent);
 }
 .tag.is-cost {
   color: var(--text-2);
-  background: rgba(8, 14, 28, 0.68);
-  border-color: rgba(130, 175, 255, 0.22);
+  background: var(--surface-sunken);
+  border-color: var(--line);
 }
 .tag.is-cost b {
   font-weight: 600;
@@ -432,11 +423,10 @@ function openJobs() {
   width: 4px;
   height: 9px;
   border-radius: 2px;
-  background: rgba(130, 175, 255, 0.2);
+  background: var(--line-strong);
 }
 .cost-pips i.is-on {
   background: var(--gap);
-  box-shadow: 0 0 6px rgba(255, 181, 71, 0.55);
 }
 
 /* ---------- 主体容器 ---------- */
@@ -463,7 +453,7 @@ function openJobs() {
   }
 }
 .metric {
-  --m-c: rgba(130, 175, 255, 0.45);
+  --m-c: var(--line-strong);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -471,30 +461,30 @@ function openJobs() {
   gap: 6px;
   padding: 11px 12px 10px;
   border-radius: var(--radius-ctl);
-  border: 1px solid rgba(130, 175, 255, 0.18);
-  background:
-    radial-gradient(120% 100% at 0% 0%, color-mix(in srgb, var(--m-c) 10%, transparent), transparent 65%),
-    linear-gradient(180deg, rgba(17, 29, 54, 0.82), rgba(9, 16, 31, 0.86));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  border: 1px solid var(--line);
+  background: var(--surface-1, var(--surface));
+  box-shadow: var(--specular-top);
   overflow: hidden;
   transition:
     border-color var(--dur-1) var(--ease),
+    background var(--dur-1) var(--ease),
     transform var(--dur-1) var(--ease);
 }
 .metric:hover {
   transform: translateY(-1px);
-  border-color: color-mix(in srgb, var(--m-c) 62%, transparent);
+  border-color: var(--line-strong);
+  background: var(--surface-2, var(--surface-hover));
 }
 .metric[data-tone='brand'] {
   --m-c: var(--brand);
 }
 .metric[data-tone='ok'] {
   --m-c: var(--ok);
-  border-color: rgba(61, 220, 151, 0.32);
+  border-color: color-mix(in srgb, var(--ok) 32%, var(--line));
 }
 .metric[data-tone='risk'] {
   --m-c: var(--risk);
-  border-color: rgba(255, 93, 115, 0.3);
+  border-color: color-mix(in srgb, var(--risk) 32%, var(--line));
 }
 .metric__label {
   display: flex;
@@ -526,25 +516,21 @@ function openJobs() {
   letter-spacing: 0.02em;
   line-height: 28px;
   color: var(--text-1);
-  text-shadow: 0 0 18px rgba(45, 212, 230, 0.2);
 }
 .metric__value[data-tone='brand'] {
-  text-shadow: 0 0 20px rgba(45, 212, 230, 0.38);
+  color: var(--brand);
 }
 .metric__value[data-tone='ok'] {
   color: var(--ok);
-  text-shadow: 0 0 20px rgba(61, 220, 151, 0.42);
 }
 .metric__value[data-tone='risk'] {
   color: var(--risk);
-  text-shadow: 0 0 18px rgba(255, 93, 115, 0.36);
 }
 .metric__value[data-tone='muted'] {
   font-family: var(--font-sans);
   font-size: var(--fs-14);
   font-weight: 500;
   color: var(--text-3);
-  text-shadow: none;
 }
 .metric__line {
   height: 2px;
@@ -565,9 +551,9 @@ function openJobs() {
   gap: 8px;
   padding: 11px 14px 12px;
   border-radius: var(--radius-ctl);
-  border: 1px solid rgba(130, 175, 255, 0.16);
-  background: rgba(8, 14, 28, 0.62);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--line);
+  background: var(--surface-1, var(--surface));
+  box-shadow: var(--specular-top);
 }
 .level-card__head {
   display: flex;
@@ -603,13 +589,12 @@ function openJobs() {
 }
 .level-card__legend .is-req i {
   background: var(--c);
-  box-shadow: 0 0 8px var(--c);
 }
 .level-card__legend .is-pref {
   color: var(--text-3);
 }
 .level-card__legend .is-pref i {
-  background: rgba(124, 140, 255, 0.55);
+  background: color-mix(in srgb, var(--brand-2) 55%, transparent);
 }
 .level-card__bar {
   display: flex;
@@ -617,19 +602,18 @@ function openJobs() {
   height: 7px;
   border-radius: 999px;
   overflow: hidden;
-  background: rgba(5, 9, 19, 0.72);
+  background: var(--surface-sunken);
 }
 .level-card__req {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--c) 45%, transparent), var(--c));
-  box-shadow: 0 0 10px color-mix(in srgb, var(--c) 45%, transparent);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--c) 55%, transparent), var(--c));
   transition: width var(--dur-2) var(--ease);
 }
 .level-card__pref {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, rgba(124, 140, 255, 0.25), rgba(124, 140, 255, 0.55));
+  background: color-mix(in srgb, var(--brand-2) 45%, transparent);
   transition: width var(--dur-2) var(--ease);
 }
 
@@ -640,11 +624,9 @@ function openJobs() {
   gap: 10px;
   padding: 13px 14px 14px;
   border-radius: 12px;
-  border: 1px solid rgba(130, 175, 255, 0.15);
-  background:
-    radial-gradient(120% 90% at 0% 0%, rgba(45, 212, 230, 0.04), transparent 60%),
-    rgba(11, 19, 36, 0.64);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--line);
+  background: var(--surface-1, var(--surface));
+  box-shadow: var(--specular-top);
 }
 .block__head {
   display: flex;
@@ -695,7 +677,7 @@ function openJobs() {
   grid-template-columns: 24px 76px minmax(0, 1fr) 68px;
 }
 .bars__row:hover {
-  background: rgba(28, 44, 78, 0.48);
+  background: var(--surface-2, var(--surface-hover));
 }
 
 .bars__rank {
@@ -707,13 +689,13 @@ function openJobs() {
   font-size: 11px;
   font-weight: 700;
   color: var(--text-3);
-  background: rgba(5, 9, 19, 0.55);
-  border: 1px solid rgba(130, 175, 255, 0.14);
+  background: var(--surface-sunken);
+  border: 1px solid var(--line);
 }
 .bars__rank.is-top {
   color: var(--c);
-  background: color-mix(in srgb, var(--c) 14%, rgba(5, 9, 19, 0.6));
-  border-color: color-mix(in srgb, var(--c) 42%, transparent);
+  background: color-mix(in srgb, var(--c) 14%, var(--surface-sunken));
+  border-color: color-mix(in srgb, var(--c) 40%, var(--line));
 }
 
 .bars__name {
@@ -731,16 +713,14 @@ function openJobs() {
   position: relative;
   height: 7px;
   border-radius: 999px;
-  background: rgba(5, 9, 19, 0.72);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
+  background: var(--surface-sunken);
   overflow: hidden;
 }
 .bars__track b {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--c) 40%, transparent), var(--c));
-  box-shadow: 0 0 10px color-mix(in srgb, var(--c) 42%, transparent);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--c) 55%, transparent), var(--c));
   transition: width var(--dur-2) var(--ease);
 }
 
@@ -772,24 +752,20 @@ function openJobs() {
   width: 100%;
   padding: 5px 8px 5px 6px;
   border-radius: 9px;
-  border: 1px solid rgba(130, 175, 255, 0.12);
-  background: rgba(7, 13, 26, 0.46);
+  border: 1px solid var(--line);
+  background: var(--surface-sunken);
   color: var(--text-1);
   text-align: left;
   cursor: pointer;
   transition:
     transform var(--dur-1) var(--ease),
     background var(--dur-1) var(--ease),
-    border-color var(--dur-1) var(--ease),
-    box-shadow var(--dur-1) var(--ease);
+    border-color var(--dur-1) var(--ease);
 }
 .co-row:hover {
   transform: translateX(2px);
-  border-color: color-mix(in srgb, var(--c) 52%, transparent);
-  background:
-    radial-gradient(100% 120% at 0% 50%, color-mix(in srgb, var(--c) 14%, transparent), transparent 70%),
-    rgba(24, 38, 68, 0.78);
-  box-shadow: 0 0 16px -4px color-mix(in srgb, var(--c) 32%, transparent);
+  border-color: color-mix(in srgb, var(--c) 50%, var(--line-strong));
+  background: var(--surface-2, var(--surface-hover));
 }
 .co-row:focus-visible {
   outline: 2px solid var(--brand);
@@ -813,8 +789,8 @@ function openJobs() {
   font-size: 11px;
   font-weight: 700;
   color: var(--ok);
-  background: rgba(61, 220, 151, 0.12);
-  border: 1px solid rgba(61, 220, 151, 0.28);
+  background: color-mix(in srgb, var(--ok) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ok) 28%, transparent);
 }
 .co-row__pair {
   font-style: normal;
@@ -839,6 +815,5 @@ function openJobs() {
   height: 40px;
   font-weight: 600;
   letter-spacing: 0.02em;
-  box-shadow: 0 0 22px rgba(45, 212, 230, 0.25);
 }
 </style>

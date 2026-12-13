@@ -11,6 +11,7 @@ import DataModeBadge from '@/components/common/DataModeBadge.vue';
 import GlobalSkillSearch from './GlobalSkillSearch.vue';
 import { useAuthStore } from '@/stores/auth';
 import { navGroups } from '@/router/nav';
+import { isObsidian } from '@/theme/mode';
 
 defineEmits<{ menu: []; openPalette: [] }>();
 
@@ -88,8 +89,8 @@ function onMenu(key: string) {
         <span class="topbar__cmd-label">导览</span>
         <kbd class="topbar__cmd-kbd">Ctrl K</kbd>
       </button>
-      <DataModeBadge size="sm" />
-      <n-button secondary size="small" class="topbar__profile" @click="router.push('/app/check')">
+      <DataModeBadge v-if="!isObsidian" size="sm" />
+      <n-button v-if="!isObsidian" secondary size="small" class="topbar__profile" @click="router.push('/app/check')">
         <template #icon><IdCard :size="15" /></template>
         <span class="topbar__profile-text">技能档案</span>
       </n-button>
@@ -311,6 +312,100 @@ function onMenu(key: string) {
   .topbar__cmd { width: 30px; height: 30px; padding: 0; justify-content: center; }
   .topbar__right :deep(.demo-badge) { display: none; }
   .topbar__profile { display: none; }
+}
+
+/* ========== Round 4: Obsidian TopBar Overrides ========== */
+html[data-theme='obsidian'] .topbar {
+  background: rgba(10, 11, 14, 0.86);
+  border-bottom: 1px solid var(--line);
+  box-shadow: none;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+html[data-theme='obsidian'] .voyage-rail {
+  gap: 4px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+html[data-theme='obsidian'] .voyage-rail__step {
+  position: relative;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+  color: var(--text-3);
+}
+html[data-theme='obsidian'] .voyage-rail__step:hover {
+  color: var(--text-1);
+  background: rgba(255, 255, 255, 0.045);
+}
+html[data-theme='obsidian'] .voyage-rail__step.is-passed {
+  color: var(--text-2);
+}
+html[data-theme='obsidian'] .voyage-rail__step.is-active {
+  color: var(--text-1);
+  font-weight: 600;
+  background: transparent;
+  box-shadow: none;
+}
+html[data-theme='obsidian'] .voyage-rail__step.is-active::after {
+  content: '';
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: -2px;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--brand);
+}
+html[data-theme='obsidian'] .voyage-rail__sep {
+  opacity: 0.35;
+}
+@media (min-width: 1281px) and (max-width: 1460px) {
+  html[data-theme='obsidian'] .voyage-rail {
+    display: inline-flex;
+  }
+}
+html[data-theme='obsidian'] .topbar__cmd {
+  height: 30px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--surface-1);
+  box-shadow: none;
+  color: var(--text-2);
+  font-weight: 500;
+}
+html[data-theme='obsidian'] .topbar__cmd:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-2);
+  color: var(--text-1);
+  box-shadow: none;
+}
+html[data-theme='obsidian'] .topbar__cmd-icon {
+  color: var(--text-2);
+}
+html[data-theme='obsidian'] .topbar__cmd:hover .topbar__cmd-icon {
+  color: var(--brand);
+}
+html[data-theme='obsidian'] .topbar__cmd-kbd {
+  border-color: var(--line);
+  background: var(--surface-sunken);
+  color: var(--text-3);
+}
+html[data-theme='obsidian'] .topbar__user {
+  border-color: var(--line);
+  background: var(--surface-1);
+}
+html[data-theme='obsidian'] .topbar__user:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-2);
+}
+html[data-theme='obsidian'] .topbar__avatar {
+  width: 26px;
+  height: 26px;
+  background: var(--brand-soft);
+  border: 1px solid rgba(45, 212, 230, 0.28);
+  color: var(--brand);
 }
 </style>
 

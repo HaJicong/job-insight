@@ -1,22 +1,26 @@
 <script setup lang="ts">
 /**
- * 岗位匹配卡（全息追光 + 三阶能量分环 + 分格能量条）：
- * 匹配分环（<θ 琥珀 / ≥θ 青绿 / ≥80% 且学历达标 双光晕优选）、标题公司城市、薪资与同城同类分位、
- * 标识（高匹配优选 / 可投 / 应届友好 / 经验门槛偏高 / 学历不达标）、分格技能能量条与技能芯片。
- * Props：job（契约 JobMatch）、theta；事件：open
+ * 岗位匹配卡（Obsidian 三阶层级 + F6 收藏/对比操作）：
+ * - Tier 1（< θ）：中性 surface-1 与 --line 描边
+ * - Tier 2（可投）：顶部细 --ok 基准线
+ * - Tier 3（≥80% 且学历达标）：surface-2 提亮 + 1.5px 顶部品牌光束 + 3px 精密外环
+ * - 内置收藏（Bookmark）与横向对比（GitCompareArrows）操作按钮，严格阻止冒泡以免误触抽屉打开。
  */
 import { computed, ref } from 'vue';
-import { AlertTriangle, Award, Check, GraduationCap, Sparkles } from 'lucide-vue-next';
+import { useMessage } from 'naive-ui';
+import { AlertTriangle, Award, Bookmark, Check, GitCompareArrows, GraduationCap, Sparkles } from 'lucide-vue-next';
 import type { JobMatch } from '@/api/types';
 import SkillChip from '@/components/common/SkillChip.vue';
 import SalaryPercentileBar from '@/components/job/SalaryPercentileBar.vue';
 import { useDimsStore } from '@/stores/dims';
-import { prefersReducedMotion } from '@/utils/motion';
+import { useShortlistStore } from '@/stores/shortlist';
 
 const props = defineProps<{ job: JobMatch; theta: number }>();
 defineEmits<{ open: [] }>();
 
 const dims = useDimsStore();
+const shortlist = useShortlistStore();
+const message = useMessage();
 const uid = `jmr-${Math.random().toString(36).slice(2, 8)}`;
 
 const score = computed(() => Math.round(props.job.matchScore * 100));
@@ -25,27 +29,40 @@ const eligible = computed(() => over.value && props.job.eduOk);
 const isHigh = computed(() => score.value >= 80 && props.job.eduOk);
 const expLabel = computed(() => dims.dims?.buckets.find((b) => b.type === 'exp' && b.code === props.job.expBucket)?.label ?? '');
 
+const bookmarked = computed(() => shortlist.isBookmarked(props.job.jobId));
+const compared = computed(() => shortlist.isCompared(props.job.jobId));
+const bookmarkPending = ref(false);
+
+async function onToggleBookmark() {
+  if (bookmarkPending.value) return;
+  bookmarkPending.value = true;
+  try {
+    const res = await shortlist.toggleBookmark(props.job.jobId);
+    if (res.ok) {
+      message.success(res.message || (res.bookmarked ? '已加入意向备选池' : '已移出意向备选池'));
+    } else {
+      message.warning(res.message || '收藏操作失败，请稍后重试');
+    }
+  } finally {
+    bookmarkPending.value = false;
+  }
+}
+
+function onToggleCompare() {
+  const res = shortlist.toggleCompare(props.job.jobId);
+  if (res.full) {
+    message.warning('最多同时对比 4 个岗位，请先移出其他岗位');
+    return;
+  }
+  if (res.added) {
+    message.success(`已加入对比（${shortlist.compareCount}/4）`);
+  } else {
+    message.info('已移出对比列表');
+  }
+}
+
 const r = 22;
 const circ = 2 * Math.PI * r;
-
-/** 指针追光聚光 */
-const spotOn = ref(false);
-const spot = ref({ x: 50, y: 0 });
-function onPointerMove(e: PointerEvent) {
-  if (prefersReducedMotion()) return;
-  const el = e.currentTarget as HTMLElement | null;
-  if (!el) return;
-  const rect = el.getBoundingClientRect();
-  if (!rect.width || !rect.height) return;
-  spot.value = {
-    x: Math.round(((e.clientX - rect.left) / rect.width) * 1000) / 10,
-    y: Math.round(((e.clientY - rect.top) / rect.height) * 1000) / 10,
-  };
-  spotOn.value = true;
-}
-function onPointerLeave() {
-  spotOn.value = false;
-}
 
 /** 技能条：已具备在前、缺失必备、缺失加分；每个技能一格 */
 const segments = computed(() => [
@@ -61,18 +78,11 @@ const l1Of = (name: string) => l1ByName.value.get(name) ?? null;
   <article
     class="jm-card"
     :class="{ 'is-edu-no': !job.eduOk, 'is-eligible': eligible, 'is-high': isHigh }"
-    :data-spot="spotOn"
-    :style="{ '--spot-x': `${spot.x}%`, '--spot-y': `${spot.y}%` }"
     tabindex="0"
     role="button"
-    @pointermove="onPointerMove"
-    @pointerleave="onPointerLeave"
     @click="$emit('open')"
     @keydown.enter="$emit('open')"
   >
-    <span class="jm-card__specular" aria-hidden="true" />
-    <span class="jm-card__spot" aria-hidden="true" />
-
     <div class="jm-card__top">
       <!-- 三阶匹配分环 -->
       <div
@@ -98,7 +108,7 @@ const l1Of = (name: string) => l1ByName.value.get(name) ?? null;
             transform="rotate(-90 28 28)"
           />
         </svg>
-        <span class="jm-ring__num num">{{ score }}<small>%</small></span>
+        <span class="jm-ring__num num-cond">{{ score }}<small>%</small></span>
       </div>
 
       <div class="jm-card__main">
@@ -123,7 +133,7 @@ const l1Of = (name: string) => l1ByName.value.get(name) ?? null;
       <span class="flag is-muted">{{ job.categoryCn }}</span>
     </div>
 
-    <!-- 分格能量技能条 -->
+    <!-- 分格技能条 -->
     <div class="jm-card__skills">
       <div class="jm-bar" :class="{ 'is-empty': !segments.length }" :aria-label="`已具备 ${job.have.length} 项，缺失 ${job.missing.length} 项`">
         <i
@@ -142,92 +152,126 @@ const l1Of = (name: string) => l1ByName.value.get(name) ?? null;
         <SkillChip v-for="m in job.missing" :key="`m-${m.skillId}`" :name="m.skillName" status="missing" size="sm" :level="m.required ? 'required' : undefined" />
       </div>
     </div>
+
+    <!-- F6 快捷收藏 / 横向对比操作栏 -->
+    <footer class="jm-card__foot">
+      <span class="jm-card__date num">{{ job.postedDate ? `发布于 ${job.postedDate}` : '点击查看 JD 原文与证据链' }}</span>
+      <div class="jm-card__actions">
+        <button
+          type="button"
+          class="jm-act"
+          :class="{ 'is-bookmarked': bookmarked }"
+          :disabled="bookmarkPending"
+          :aria-pressed="bookmarked"
+          :title="bookmarked ? '已加入意向备选池，点击移出' : '加入意向备选池'"
+          @click.stop="onToggleBookmark"
+          @keydown.enter.stop.prevent="onToggleBookmark"
+          @keydown.space.stop.prevent="onToggleBookmark"
+        >
+          <Bookmark :size="13" :fill="bookmarked ? 'currentColor' : 'none'" />
+          <span>{{ bookmarked ? '已收藏' : '收藏' }}</span>
+        </button>
+        <button
+          type="button"
+          class="jm-act"
+          :class="{ 'is-compared': compared }"
+          :aria-pressed="compared"
+          :title="compared ? '已加入横向对比，点击移出' : '加入多岗位横向对比（最多 4 个）'"
+          @click.stop="onToggleCompare"
+          @keydown.enter.stop.prevent="onToggleCompare"
+          @keydown.space.stop.prevent="onToggleCompare"
+        >
+          <GitCompareArrows :size="13" />
+          <span>{{ compared ? '已选对比' : '对比' }}</span>
+        </button>
+      </div>
+    </footer>
   </article>
 </template>
 
 <style scoped>
+/* Tier 1 (< θ): 中性 surface-1 + 细线边框 */
 .jm-card {
-  --spot-c: var(--brand);
   position: relative;
   display: flex;
   flex-direction: column;
   gap: 12px;
   min-width: 0;
-  padding: 16px 18px;
+  padding: 16px 18px 14px;
   border-radius: var(--radius-card);
   border: 1px solid var(--line);
-  background: var(--surface);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
+  background: var(--surface-1, var(--surface));
   box-shadow: var(--shadow-card);
   overflow: hidden;
   cursor: pointer;
   outline: none;
   transition:
-    transform var(--dur-2) var(--ease),
-    border-color var(--dur-2) var(--ease),
+    transform var(--dur-1) var(--ease),
+    border-color var(--dur-1) var(--ease),
+    background var(--dur-1) var(--ease),
     box-shadow var(--dur-2) var(--ease),
     opacity var(--dur-2) var(--ease);
 }
-.jm-card__specular {
-  position: absolute;
-  top: 0;
-  left: 12%;
-  right: 12%;
-  height: 1px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--spot-c) 55%, rgba(255, 255, 255, 0.7)), transparent);
-  opacity: 0.7;
-  pointer-events: none;
-}
-.jm-card__spot {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: radial-gradient(320px circle at var(--spot-x, 50%) var(--spot-y, 0%), color-mix(in srgb, var(--spot-c) 14%, transparent), transparent 72%);
-  opacity: 0;
-  transition: opacity var(--dur-2) var(--ease);
-  pointer-events: none;
-}
-.jm-card[data-spot='true'] .jm-card__spot {
-  opacity: 1;
-}
 .jm-card:hover,
 .jm-card:focus-visible {
-  transform: translateY(-2px);
-  border-color: color-mix(in srgb, var(--spot-c) 52%, transparent);
+  transform: translateY(-1px);
+  border-color: var(--line-strong);
   box-shadow: var(--shadow-pop);
 }
-.jm-card.is-eligible {
-  --spot-c: var(--ok);
-  border-color: color-mix(in srgb, var(--ok) 30%, var(--line));
+.jm-card:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
 }
+
+/* Tier 2 (eligible): 顶部细 --ok 基准线 */
+.jm-card.is-eligible::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: color-mix(in srgb, var(--ok) 62%, transparent);
+  pointer-events: none;
+}
+
+/* Tier 3 (is-high, ≥ 80% && eduOk): surface-2 提亮 + 品牌细边 + 1.5px 顶部光束 */
 .jm-card.is-high {
-  --spot-c: var(--brand);
-  border-color: color-mix(in srgb, var(--brand) 44%, color-mix(in srgb, var(--ok) 35%, transparent));
-  box-shadow:
-    var(--shadow-card),
-    0 0 32px -12px rgba(45, 212, 230, 0.34);
+  background: var(--surface-2, var(--bg-2));
+  border-color: color-mix(in srgb, var(--brand) 38%, var(--line));
 }
-/* 学历不达标：整卡置灰 */
+.jm-card.is-high::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1.5px;
+  background: linear-gradient(90deg, transparent, var(--brand) 22%, var(--ok) 78%, transparent);
+  pointer-events: none;
+}
+.jm-card.is-high:hover,
+.jm-card.is-high:focus-visible {
+  border-color: color-mix(in srgb, var(--brand) 58%, var(--line-strong));
+}
+
+/* 学历不达标：整卡降权置灰 */
 .jm-card.is-edu-no {
-  opacity: 0.55;
-  filter: grayscale(0.7);
+  opacity: 0.56;
+  filter: grayscale(0.68);
 }
-.jm-card.is-edu-no:hover { opacity: 0.85; }
-.jm-card__top,
-.jm-card__flags,
-.jm-card__skills {
-  position: relative;
-  z-index: 1;
+.jm-card.is-edu-no:hover {
+  opacity: 0.86;
 }
+
 .jm-card__top {
   display: flex;
   align-items: center;
   gap: 14px;
   min-width: 0;
 }
-/* 三阶匹配分环：<θ 琥珀，≥θ 青绿，isHigh 青翠双光晕 */
+
+/* 三阶匹配分环：<θ 琥珀，≥θ 品牌青，isHigh 精密 3px 外细环 */
 .jm-ring {
   position: relative;
   flex-shrink: 0;
@@ -241,14 +285,13 @@ const l1Of = (name: string) => l1ByName.value.get(name) ?? null;
 }
 .jm-ring.is-high {
   --tone: var(--ok);
-  background: radial-gradient(circle, rgba(45, 212, 230, 0.14) 0%, rgba(61, 220, 151, 0.08) 55%, transparent 74%);
   box-shadow:
-    0 0 18px -2px rgba(45, 212, 230, 0.42),
-    0 0 26px -4px rgba(61, 220, 151, 0.34);
+    0 0 0 2px var(--surface-2, var(--bg-2)),
+    0 0 0 3px color-mix(in srgb, var(--brand) 48%, transparent);
 }
 .jm-ring__track {
   fill: none;
-  stroke: rgba(120, 160, 255, 0.14);
+  stroke: var(--line);
   stroke-width: 5;
 }
 .jm-ring__bar {
@@ -256,12 +299,10 @@ const l1Of = (name: string) => l1ByName.value.get(name) ?? null;
   stroke: var(--tone);
   stroke-width: 5;
   stroke-linecap: round;
-  filter: drop-shadow(0 0 5px var(--tone));
   transition: stroke-dasharray var(--dur-3) var(--ease);
 }
 .jm-ring.is-high .jm-ring__bar {
-  stroke-width: 5.5;
-  filter: drop-shadow(0 0 7px rgba(45, 212, 230, 0.72));
+  stroke-width: 5.2;
 }
 .jm-ring__num {
   position: absolute;
@@ -269,19 +310,15 @@ const l1Of = (name: string) => l1ByName.value.get(name) ?? null;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-family: var(--font-num-cond);
   font-size: var(--fs-16);
   font-weight: 600;
   color: var(--text-1);
-}
-.jm-ring.is-high .jm-ring__num {
-  color: #eef4fc;
-  text-shadow: 0 0 12px rgba(45, 212, 230, 0.65);
 }
 .jm-ring__num small {
   font-size: 10px;
   color: var(--text-3);
 }
+
 .jm-card__main {
   min-width: 0;
   flex: 1;
@@ -320,6 +357,7 @@ const l1Of = (name: string) => l1ByName.value.get(name) ?? null;
 .jm-card__salary :deep(.spb) {
   width: 100%;
 }
+
 .jm-card__flags {
   display: flex;
   flex-wrap: wrap;
@@ -332,48 +370,55 @@ const l1Of = (name: string) => l1ByName.value.get(name) ?? null;
   height: 22px;
   padding: 0 8px;
   border-radius: 999px;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line);
+  background: var(--surface-sunken);
   font-size: 11px;
   color: var(--text-2);
 }
 .flag.is-high {
-  position: relative;
-  overflow: hidden;
   font-weight: 600;
-  color: #e6fff9;
-  border-color: rgba(45, 212, 230, 0.62);
-  background: linear-gradient(120deg, rgba(45, 212, 230, 0.24) 0%, rgba(61, 220, 151, 0.28) 50%, rgba(124, 140, 255, 0.22) 100%);
-  box-shadow: 0 0 14px -3px rgba(45, 212, 230, 0.5);
+  color: var(--text-1);
+  border-color: color-mix(in srgb, var(--brand) 48%, var(--line));
+  background: color-mix(in srgb, var(--brand) 14%, var(--surface-sunken));
 }
-.flag.is-high::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(110deg, transparent 25%, rgba(255, 255, 255, 0.28) 50%, transparent 75%);
-  background-size: 220% 100%;
-  animation: flag-sheen 3.6s ease-in-out infinite;
-  pointer-events: none;
+.flag.is-ok {
+  color: var(--ok);
+  border-color: color-mix(in srgb, var(--ok) 45%, transparent);
+  background: color-mix(in srgb, var(--ok) 10%, transparent);
 }
-.flag.is-ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); background: color-mix(in srgb, var(--ok) 10%, transparent); }
-.flag.is-brand { color: var(--brand); border-color: color-mix(in srgb, var(--brand) 40%, transparent); background: color-mix(in srgb, var(--brand) 8%, transparent); }
-.flag.is-gap { color: var(--gap); border-color: color-mix(in srgb, var(--gap) 45%, transparent); background: color-mix(in srgb, var(--gap) 8%, transparent); }
-.flag.is-risk { color: var(--risk); border-color: color-mix(in srgb, var(--risk) 45%, transparent); background: color-mix(in srgb, var(--risk) 8%, transparent); }
-.flag.is-muted { color: var(--text-3); }
+.flag.is-brand {
+  color: var(--brand);
+  border-color: color-mix(in srgb, var(--brand) 40%, transparent);
+  background: color-mix(in srgb, var(--brand) 8%, transparent);
+}
+.flag.is-gap {
+  color: var(--gap);
+  border-color: color-mix(in srgb, var(--gap) 45%, transparent);
+  background: color-mix(in srgb, var(--gap) 8%, transparent);
+}
+.flag.is-risk {
+  color: var(--risk);
+  border-color: color-mix(in srgb, var(--risk) 45%, transparent);
+  background: color-mix(in srgb, var(--risk) 8%, transparent);
+}
+.flag.is-muted {
+  color: var(--text-3);
+}
+
 .jm-card__skills {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px 12px;
 }
-/* 分格能量电池条 */
 .jm-bar {
   display: flex;
   gap: 3px;
-  height: 9px;
+  height: 8px;
   border-radius: 4px;
 }
 .jm-bar.is-empty {
-  background: rgba(120, 160, 255, 0.08);
+  background: var(--surface-sunken);
 }
 .jm-bar i {
   flex: 1;
@@ -381,18 +426,16 @@ const l1Of = (name: string) => l1ByName.value.get(name) ?? null;
   border-radius: 3px;
 }
 .jm-bar i.is-have {
-  background: linear-gradient(180deg, color-mix(in srgb, #fff 20%, var(--ok)), var(--ok));
-  box-shadow: 0 0 9px color-mix(in srgb, var(--ok) 52%, transparent);
+  background: var(--ok);
 }
 .jm-bar i.is-miss-req {
-  background: linear-gradient(180deg, color-mix(in srgb, #fff 14%, var(--gap)), var(--gap));
-  box-shadow: 0 0 6px color-mix(in srgb, var(--gap) 32%, transparent);
+  background: var(--gap);
 }
 .jm-bar i.is-miss-pref {
   border: 1px solid color-mix(in srgb, var(--gap) 45%, transparent);
   background: repeating-linear-gradient(
     135deg,
-    color-mix(in srgb, var(--gap) 78%, transparent) 0 3px,
+    color-mix(in srgb, var(--gap) 74%, transparent) 0 3px,
     color-mix(in srgb, var(--gap) 16%, transparent) 3px 6px
   );
 }
@@ -402,29 +445,110 @@ const l1Of = (name: string) => l1ByName.value.get(name) ?? null;
   font-size: 11px;
   white-space: nowrap;
 }
-.jm-card__legend .is-have { color: var(--ok); }
-.jm-card__legend .is-miss { color: var(--gap); }
+.jm-card__legend .is-have {
+  color: var(--ok);
+}
+.jm-card__legend .is-miss {
+  color: var(--gap);
+}
 .jm-card__chips {
   grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
+
+/* 底部操作栏：对齐卡底，隔离卡片点击 */
+.jm-card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.jm-card__date {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.jm-card__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.jm-act {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--surface-sunken);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color var(--dur-1) var(--ease),
+    border-color var(--dur-1) var(--ease),
+    background var(--dur-1) var(--ease),
+    box-shadow var(--dur-1) var(--ease);
+}
+.jm-act:hover:not(:disabled) {
+  color: var(--text-1);
+  border-color: var(--line-strong);
+  background: var(--surface-hover);
+}
+.jm-act:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.jm-act.is-bookmarked {
+  color: var(--gap);
+  border-color: color-mix(in srgb, var(--gap) 52%, transparent);
+  background: color-mix(in srgb, var(--gap) 14%, var(--surface-sunken));
+}
+.jm-act.is-bookmarked:hover:not(:disabled) {
+  color: var(--gap);
+  border-color: color-mix(in srgb, var(--gap) 72%, transparent);
+  background: color-mix(in srgb, var(--gap) 20%, var(--surface-sunken));
+}
+.jm-act.is-compared {
+  color: var(--brand);
+  border-color: color-mix(in srgb, var(--brand) 62%, transparent);
+  background: color-mix(in srgb, var(--brand) 14%, var(--surface-sunken));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--brand) 26%, transparent);
+}
+.jm-act.is-compared:hover:not(:disabled) {
+  color: var(--brand);
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 20%, var(--surface-sunken));
+}
+
 @media (max-width: 560px) {
-  .jm-card__top { flex-wrap: wrap; }
+  .jm-card__top {
+    flex-wrap: wrap;
+  }
   .jm-card__salary {
     width: 100%;
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
   }
-  .jm-card__salary :deep(.spb) { width: 50%; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .flag.is-high::after { display: none; }
-}
-@keyframes flag-sheen {
-  0%, 30% { background-position: 150% 0; }
-  100% { background-position: -80% 0; }
+  .jm-card__salary :deep(.spb) {
+    width: 50%;
+  }
+  .jm-card__foot {
+    flex-wrap: wrap;
+  }
 }
 </style>

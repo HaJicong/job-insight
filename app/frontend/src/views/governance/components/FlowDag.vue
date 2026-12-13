@@ -191,7 +191,7 @@ const tip = computed(() => {
   padding: 8px 14px;
   border-radius: var(--radius-ctl);
   border: 1px solid var(--line);
-  background: rgba(6, 10, 20, 0.48);
+  background: var(--surface-sunken);
   font-size: 12px;
   color: var(--text-2);
 }
@@ -217,13 +217,12 @@ const tip = computed(() => {
   overflow: visible;
 }
 .dag__lane {
-  fill: color-mix(in srgb, var(--lane) 4%, rgba(16, 26, 48, 0.35));
+  fill: color-mix(in srgb, var(--lane) 4%, var(--surface-sunken));
   stroke: var(--line);
   stroke-dasharray: 3 5;
 }
 .dag__lane-cap {
   fill: var(--lane);
-  filter: drop-shadow(0 0 6px var(--lane));
 }
 .dag__lane-title {
   fill: var(--text-1);
@@ -277,23 +276,21 @@ const tip = computed(() => {
 .dag__node.is-skip { --c: var(--text-3); }
 .dag__node.is-running { --c: var(--brand); }
 .dag__box {
-  fill: var(--bg-1);
+  fill: var(--surface-1, var(--bg-1));
   stroke: color-mix(in srgb, var(--c) 48%, transparent);
   stroke-width: 1.1;
-  transition: stroke var(--dur-1) var(--ease), filter var(--dur-1) var(--ease);
+  transition: stroke var(--dur-1) var(--ease), stroke-width var(--dur-1) var(--ease);
 }
-.dag__node.is-done .dag__box { fill: color-mix(in srgb, var(--ok) 10%, var(--bg-1)); }
+.dag__node.is-done .dag__box { fill: color-mix(in srgb, var(--ok) 10%, var(--surface-1, var(--bg-1))); }
 .dag__node.is-fail .dag__box {
-  fill: color-mix(in srgb, var(--risk) 15%, var(--bg-1));
-  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--risk) 60%, transparent));
+  fill: color-mix(in srgb, var(--risk) 15%, var(--surface-1, var(--bg-1)));
 }
 .dag__node.is-skip .dag__box { stroke-dasharray: 4 3; }
-.dag__node.is-idle .dag__box { fill: color-mix(in srgb, var(--bg-1) 75%, transparent); }
+.dag__node.is-idle .dag__box { fill: color-mix(in srgb, var(--surface-1, var(--bg-1)) 80%, transparent); }
 .dag__node:hover .dag__box,
 .dag__node:focus-visible .dag__box {
   stroke: var(--c);
   stroke-width: 1.8;
-  filter: drop-shadow(0 0 10px color-mix(in srgb, var(--c) 45%, transparent));
 }
 .dag__run {
   fill: none;
@@ -323,21 +320,21 @@ const tip = computed(() => {
 .dag__node.is-idle .dag__label,
 .dag__node.is-skip .dag__label { fill: var(--text-2); opacity: 0.85; }
 .dag__dur-pill {
-  fill: color-mix(in srgb, var(--ok) 15%, rgba(6, 10, 20, 0.72));
+  fill: color-mix(in srgb, var(--ok) 14%, var(--bg-0));
   stroke: color-mix(in srgb, var(--ok) 40%, transparent);
   stroke-width: 0.8;
 }
 .dag__node.is-idle .dag__dur-pill,
 .dag__node.is-skip .dag__dur-pill {
-  fill: rgba(130, 175, 255, 0.1);
-  stroke: rgba(130, 175, 255, 0.24);
+  fill: var(--surface-2, var(--bg-2));
+  stroke: var(--line);
 }
 .dag__node.is-running .dag__dur-pill {
-  fill: color-mix(in srgb, var(--brand) 16%, rgba(6, 10, 20, 0.72));
+  fill: color-mix(in srgb, var(--brand) 16%, var(--bg-0));
   stroke: color-mix(in srgb, var(--brand) 48%, transparent);
 }
 .dag__node.is-fail .dag__dur-pill {
-  fill: color-mix(in srgb, var(--risk) 18%, rgba(6, 10, 20, 0.72));
+  fill: color-mix(in srgb, var(--risk) 18%, var(--bg-0));
   stroke: color-mix(in srgb, var(--risk) 50%, transparent);
 }
 .dag__dur {

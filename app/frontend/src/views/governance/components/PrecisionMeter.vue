@@ -128,26 +128,19 @@ const gapPt = computed(() => (props.precision != null && !passed.value ? ((targe
   gap: 6px;
   min-width: 0;
   padding: 12px 15px;
-  border: 1px solid color-mix(in srgb, var(--line-strong) 72%, transparent);
+  border: 1px solid var(--line);
   border-radius: var(--radius-ctl);
-  background:
-    radial-gradient(120% 100% at 0% 0%, rgba(45, 212, 230, 0.05), transparent 60%),
-    linear-gradient(180deg, rgba(16, 28, 54, 0.62), rgba(5, 10, 22, 0.68));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  transition: border-color var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease);
+  background: var(--surface-sunken);
+  box-shadow: var(--specular-top);
+  transition: border-color var(--dur-2) var(--ease), background var(--dur-2) var(--ease);
 }
 .meter__block.is-pass-card {
   border-color: color-mix(in srgb, var(--ok) 48%, transparent);
-  background:
-    radial-gradient(120% 100% at 100% 0%, color-mix(in srgb, var(--ok) 11%, transparent), transparent 65%),
-    linear-gradient(180deg, rgba(16, 28, 54, 0.62), rgba(5, 10, 22, 0.68));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 0 24px -10px color-mix(in srgb, var(--ok) 45%, transparent);
+  background: color-mix(in srgb, var(--ok) 7%, var(--surface-sunken));
 }
 .meter__block.is-gap-card {
   border-color: color-mix(in srgb, var(--gap) 42%, transparent);
-  background:
-    radial-gradient(120% 100% at 100% 0%, color-mix(in srgb, var(--gap) 9%, transparent), transparent 65%),
-    linear-gradient(180deg, rgba(16, 28, 54, 0.62), rgba(5, 10, 22, 0.68));
+  background: color-mix(in srgb, var(--gap) 6%, var(--surface-sunken));
 }
 .meter__label {
   display: flex;
@@ -185,16 +178,14 @@ const gapPt = computed(() => (props.precision != null && !passed.value ? ((targe
   white-space: nowrap;
 }
 .meter__pill.is-pass {
-  border: 1px solid color-mix(in srgb, var(--ok) 60%, transparent);
-  background: color-mix(in srgb, var(--ok) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ok) 58%, transparent);
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
   color: var(--ok);
-  box-shadow: 0 0 14px -2px color-mix(in srgb, var(--ok) 55%, transparent);
 }
 .meter__pill.is-gap {
   border: 1px solid color-mix(in srgb, var(--gap) 55%, transparent);
   background: color-mix(in srgb, var(--gap) 14%, transparent);
   color: var(--gap);
-  box-shadow: 0 0 12px -3px color-mix(in srgb, var(--gap) 45%, transparent);
 }
 .meter__big {
   display: flex;
@@ -214,15 +205,12 @@ const gapPt = computed(() => (props.precision != null && !passed.value ? ((targe
 .meter__big.is-precision {
   position: relative;
   color: var(--gap);
-  text-shadow: var(--glow-gap);
 }
 .meter__big.is-precision.is-pass {
   color: var(--ok);
-  text-shadow: 0 0 20px color-mix(in srgb, var(--ok) 55%, transparent);
 }
 .meter__big.is-recall {
   color: var(--brand-2);
-  text-shadow: 0 0 18px color-mix(in srgb, var(--brand-2) 38%, transparent);
 }
 /* 每次提交后在数字背后闪一下 */
 .meter__flash {
@@ -247,8 +235,8 @@ const gapPt = computed(() => (props.precision != null && !passed.value ? ((targe
   height: 7px;
   margin-top: 4px;
   border-radius: 999px;
-  border: 1px solid rgba(130, 175, 255, 0.14);
-  background: rgba(8, 15, 32, 0.72);
+  border: 1px solid var(--line);
+  background: var(--surface-2, var(--bg-0));
   overflow: hidden;
 }
 .meter__bar i {
@@ -256,12 +244,11 @@ const gapPt = computed(() => (props.precision != null && !passed.value ? ((targe
   height: 100%;
   border-radius: inherit;
   background: var(--grad-brand);
-  box-shadow: 0 0 12px var(--brand);
   transform-origin: left;
   transition: transform var(--dur-3) var(--ease-out-expo);
 }
 
-/* 荧光激光置信区间标尺 */
+/* 置信区间标尺 */
 .scale {
   position: relative;
   margin: 0 6px;
@@ -271,23 +258,23 @@ const gapPt = computed(() => (props.precision != null && !passed.value ? ((targe
   position: relative;
   height: 10px;
   border-radius: 999px;
-  border: 1px solid rgba(130, 175, 255, 0.24);
+  border: 1px solid var(--line-strong);
   background:
-    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.07) 0 1px, transparent 1px 10%),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.06) 0 1px, transparent 1px 10%),
     linear-gradient(
       90deg,
-      color-mix(in srgb, var(--risk) 26%, rgba(6, 11, 24, 0.85)),
-      color-mix(in srgb, var(--gap) 28%, rgba(6, 11, 24, 0.85)) 62%,
-      color-mix(in srgb, var(--ok) 34%, rgba(6, 11, 24, 0.85))
+      color-mix(in srgb, var(--risk) 24%, var(--bg-0)),
+      color-mix(in srgb, var(--gap) 24%, var(--bg-0)) 62%,
+      color-mix(in srgb, var(--ok) 30%, var(--bg-0))
     );
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.65);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5);
 }
 .scale__gridline {
   position: absolute;
   top: 1px;
   bottom: 1px;
   width: 1px;
-  background: rgba(190, 215, 255, 0.22);
+  background: var(--line-strong);
   transform: translateX(-50%);
   pointer-events: none;
 }
@@ -299,9 +286,6 @@ const gapPt = computed(() => (props.precision != null && !passed.value ? ((targe
   border-radius: 999px;
   border: 1px solid color-mix(in srgb, var(--brand) 85%, #ffffff);
   background: linear-gradient(90deg, color-mix(in srgb, var(--brand) 42%, transparent), color-mix(in srgb, var(--ok) 46%, transparent));
-  box-shadow:
-    0 0 16px color-mix(in srgb, var(--brand) 55%, transparent),
-    inset 0 0 8px color-mix(in srgb, var(--ok) 32%, transparent);
   transition:
     left var(--dur-3) var(--ease-out-expo),
     width var(--dur-3) var(--ease-out-expo);
@@ -309,9 +293,6 @@ const gapPt = computed(() => (props.precision != null && !passed.value ? ((targe
 .scale__band.is-pass {
   border-color: color-mix(in srgb, var(--ok) 85%, #ffffff);
   background: linear-gradient(90deg, color-mix(in srgb, var(--brand) 40%, transparent), color-mix(in srgb, var(--ok) 58%, transparent));
-  box-shadow:
-    0 0 18px color-mix(in srgb, var(--ok) 55%, transparent),
-    inset 0 0 8px color-mix(in srgb, var(--ok) 40%, transparent);
 }
 .scale__target {
   position: absolute;
@@ -320,9 +301,6 @@ const gapPt = computed(() => (props.precision != null && !passed.value ? ((targe
   width: 2px;
   border-radius: 2px;
   background: var(--ok);
-  box-shadow:
-    0 0 8px var(--ok),
-    0 0 18px color-mix(in srgb, var(--ok) 80%, transparent);
   transform: translateX(-50%);
   z-index: 2;
 }
@@ -333,9 +311,8 @@ const gapPt = computed(() => (props.precision != null && !passed.value ? ((targe
   transform: translateX(-50%);
   padding: 1px 6px;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--ok) 62%, transparent);
-  background: color-mix(in srgb, var(--ok) 18%, var(--bg-1));
-  box-shadow: 0 0 12px -2px color-mix(in srgb, var(--ok) 50%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ok) 60%, transparent);
+  background: color-mix(in srgb, var(--ok) 14%, var(--surface-1, var(--bg-1)));
   font-size: 10px;
   font-weight: 600;
   font-style: normal;
@@ -355,9 +332,7 @@ const gapPt = computed(() => (props.precision != null && !passed.value ? ((targe
   border-radius: 50%;
   border: 2.5px solid var(--bg-0);
   background: var(--dot-c);
-  box-shadow:
-    0 0 0 1.5px var(--dot-c),
-    0 0 16px var(--dot-c);
+  box-shadow: 0 0 0 1.5px var(--dot-c);
   transform: translate(-50%, -50%);
   transition: left var(--dur-3) var(--ease-out-expo);
 }
@@ -366,8 +341,7 @@ const gapPt = computed(() => (props.precision != null && !passed.value ? ((targe
   position: absolute;
   inset: -6px;
   border-radius: 50%;
-  border: 1.5px solid color-mix(in srgb, var(--dot-c) 70%, transparent);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--dot-c) 45%, transparent);
+  border: 1.5px solid color-mix(in srgb, var(--dot-c) 68%, transparent);
 }
 .scale__dot.is-pass {
   --dot-c: var(--ok);

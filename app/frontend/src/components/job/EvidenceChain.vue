@@ -134,32 +134,6 @@ const nodes = computed<ChainNode[]>(() => {
   transform-origin: left;
   animation: chain-draw 700ms var(--ease) both;
 }
-/* 彗星流光脉冲：沿水平串联导轨自左向右滑行 */
-.chain::after {
-  content: '';
-  position: absolute;
-  top: 23px;
-  left: 20px;
-  right: 20px;
-  z-index: 0;
-  height: 4px;
-  border-radius: 999px;
-  background-image: linear-gradient(
-    90deg,
-    transparent 0%,
-    transparent 36%,
-    rgba(45, 212, 230, 0.25) 45%,
-    #eef4fc 50%,
-    var(--brand) 54%,
-    transparent 64%,
-    transparent 100%
-  );
-  background-size: 220% 100%;
-  background-repeat: no-repeat;
-  filter: drop-shadow(0 0 6px var(--brand));
-  pointer-events: none;
-  animation: chain-pulse 3.2s linear infinite;
-}
 .chain__node {
   --tone: var(--brand);
   position: relative;
@@ -168,34 +142,30 @@ const nodes = computed<ChainNode[]>(() => {
   flex-direction: column;
   gap: 8px;
   min-width: 0;
-  padding: 10px 10px 10px;
+  padding: 10px;
   border-radius: 10px;
-  border: 1px solid color-mix(in srgb, var(--tone) 34%, var(--line));
-  background:
-    radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--tone) 15%, transparent), transparent 68%),
-    rgba(11, 19, 37, 0.86);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 8px 20px -10px rgba(0, 0, 0, 0.55);
+  border: 1px solid color-mix(in srgb, var(--tone) 32%, var(--line));
+  background: var(--surface-1, var(--surface));
+  box-shadow: var(--specular-top);
   overflow: hidden;
   animation: chain-in 420ms var(--ease) both;
   animation-delay: calc(var(--i) * 85ms + 100ms);
   transition:
     border-color var(--dur-1) var(--ease),
+    background var(--dur-1) var(--ease),
     box-shadow var(--dur-1) var(--ease);
 }
 .chain__node:hover {
-  border-color: color-mix(in srgb, var(--tone) 62%, #fff);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    0 0 18px -6px color-mix(in srgb, var(--tone) 48%, transparent);
+  border-color: color-mix(in srgb, var(--tone) 52%, var(--line-strong));
+  background: var(--surface-2, var(--bg-2));
+  box-shadow: var(--shadow-card);
 }
 .chain__node[data-tone='ok'] { --tone: var(--ok); }
 .chain__node[data-tone='gap'] { --tone: var(--gap); }
 .chain__node[data-tone='risk'] { --tone: var(--risk); }
 .chain__node[data-tone='muted'] { --tone: var(--text-3); }
 
-/* 顶部 2px 发光条 */
+/* 顶部 2px 语义指示线 */
 .chain__top-bar {
   position: absolute;
   top: 0;
@@ -203,8 +173,7 @@ const nodes = computed<ChainNode[]>(() => {
   right: 10px;
   height: 2px;
   border-radius: 999px;
-  background: linear-gradient(90deg, transparent, var(--tone), transparent);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--tone) 75%, transparent);
+  background: color-mix(in srgb, var(--tone) 72%, transparent);
   pointer-events: none;
 }
 
@@ -222,18 +191,16 @@ const nodes = computed<ChainNode[]>(() => {
   width: 26px;
   height: 26px;
   border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--tone) 46%, var(--line-strong));
   color: var(--tone);
-  background: color-mix(in srgb, var(--tone) 12%, var(--bg-1));
-  box-shadow:
-    inset 0 0 0 1.5px color-mix(in srgb, var(--tone) 68%, transparent),
-    0 0 10px color-mix(in srgb, var(--tone) 28%, transparent);
+  background: color-mix(in srgb, var(--tone) 12%, var(--surface-sunken));
 }
 .chain__step {
   flex-shrink: 0;
   padding: 1px 5px;
   border-radius: 999px;
   border: 1px solid color-mix(in srgb, var(--tone) 38%, transparent);
-  background: color-mix(in srgb, var(--tone) 12%, rgba(6, 10, 20, 0.65));
+  background: color-mix(in srgb, var(--tone) 12%, var(--surface-sunken));
   font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 600;
@@ -284,7 +251,7 @@ const nodes = computed<ChainNode[]>(() => {
   padding: 1px 7px;
   border-radius: 999px;
   border: 1px solid color-mix(in srgb, var(--tone) 46%, transparent);
-  background: color-mix(in srgb, var(--tone) 14%, rgba(6, 10, 20, 0.6));
+  background: color-mix(in srgb, var(--tone) 14%, var(--surface-sunken));
   font-size: 10px;
   font-weight: 600;
   line-height: 16px;
@@ -295,7 +262,7 @@ const nodes = computed<ChainNode[]>(() => {
 .chain__node[data-tone='muted'] .chain__badge {
   color: var(--text-2);
   border-color: var(--line-strong);
-  background: rgba(120, 160, 255, 0.08);
+  background: var(--surface-2, var(--bg-2));
 }
 
 /* 窄容器：纵向全息时间线 */
@@ -314,9 +281,6 @@ const nodes = computed<ChainNode[]>(() => {
     background: linear-gradient(180deg, var(--ok), var(--c) 45%, var(--brand-2));
     transform-origin: top;
     animation-name: chain-draw-v;
-  }
-  .chain::after {
-    display: none;
   }
   .chain__node {
     gap: 6px;
@@ -338,21 +302,11 @@ const nodes = computed<ChainNode[]>(() => {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .chain::after {
-    display: none;
-  }
-}
-
 @keyframes chain-draw {
   from { transform: scaleX(0); }
 }
 @keyframes chain-draw-v {
   from { transform: scaleY(0); }
-}
-@keyframes chain-pulse {
-  0% { background-position: 130% 0; }
-  100% { background-position: -90% 0; }
 }
 @keyframes chain-in {
   from {

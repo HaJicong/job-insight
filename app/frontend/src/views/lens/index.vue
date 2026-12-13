@@ -8,13 +8,14 @@
  * 路由参数 ?jobId= 时自动载入该岗位原文并解析（岗位详情抽屉「用 JD 透镜重新解析」）。
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { NButton, NInput, useMessage } from 'naive-ui';
-import { ArrowLeft, ArrowRight, ArrowUpRight, CheckCircle2, Clock3, Cpu, Database, FileText, Gauge, Layers, PenLine, ScanSearch, Shuffle, Sparkles } from 'lucide-vue-next';
+import { ArrowLeft, ArrowRight, ArrowUpRight, CheckCircle2, Clock3, Cpu, Database, FileText, Gauge, Layers, PenLine, ScanSearch, Shuffle, Sparkles, Star } from 'lucide-vue-next';
+import { getProfile, saveProfile } from '@/api/career';
 import { parseJd } from '@/api/jd';
 import { getJob, searchJobs } from '@/api/jobs';
 import { ApiError } from '@/api/http';
-import type { JdParseResult, LensSkill } from '@/api/types';
+import type { JdFitSummary, JdHaveSkill, JdParseResult, LensSkill, Proficiency } from '@/api/types';
 import PageHeader from '@/components/common/PageHeader.vue';
 import GlassCard from '@/components/common/GlassCard.vue';
 import EvidenceHighlighter, { type EvidenceMark } from '@/components/common/EvidenceHighlighter.vue';
@@ -23,15 +24,19 @@ import ScanLine from '@/components/effects/ScanLine.vue';
 import CountUpNumber from '@/components/effects/CountUpNumber.vue';
 import JobDetailDrawer from '@/components/job/JobDetailDrawer.vue';
 import LensSkillCard from './components/LensSkillCard.vue';
+import JdFitAdvicePanel from './components/JdFitAdvicePanel.vue';
 import { lensExamples } from './examples';
 import { useDimsStore } from '@/stores/dims';
+import { useShortlistStore } from '@/stores/shortlist';
 import { colorOfL1 } from '@/theme/skillColors';
 import { formatNumber, formatPercent } from '@/utils/format';
 import { prefersReducedMotion } from '@/utils/motion';
 
 const route = useRoute();
+const router = useRouter();
 const message = useMessage();
 const dims = useDimsStore();
+const shortlist = useShortlistStore();
 void dims.loadSkills().catch(() => undefined); // 共现技能着色用，失败不影响主流程
 
 const minLen = 20;
@@ -47,20 +52,28 @@ const picking = ref(false);
 const len = computed(() => text.value.trim().length);
 const canParse = computed(() => len.value >= minLen && len.value <= maxLen);
 
+let parseSeq = 0;
+let pickSeq = 0;
+
 function useExample(i: number) {
+  parseSeq += 1;
   const ex = lensExamples[i];
   text.value = ex.text;
   title.value = ex.title;
   source.value = null;
   phase.value = 'edit';
+  showCards.value = false;
 }
 
 let totalJobs = 0;
 /** 从岗位库随机取一条：先取总数，再随机页取一条，最后拉详情拿 descCleaned */
 async function pickRandom() {
+  const myPick = ++pickSeq;
+  const myParse = ++parseSeq;
   picking.value = true;
   try {
     if (!totalJobs) totalJobs = (await searchJobs({ page: 1, size: 1 })).total;
+    if (myParse !== parseSeq) return;
     if (!totalJobs) {
       message.warning('岗位库暂无数据');
       return;
@@ -68,37 +81,47 @@ async function pickRandom() {
     for (let attempt = 0; attempt < 3; attempt++) {
       const page = 1 + Math.floor(Math.random() * totalJobs);
       const brief = (await searchJobs({ page, size: 1 })).items[0];
+      if (myParse !== parseSeq) return;
       if (!brief) continue;
       const detail = await getJob(brief.jobId);
+      if (myParse !== parseSeq) return;
       const body = detail.descCleaned || [detail.responsibilityText, detail.requirementText].filter(Boolean).join('\n');
       if (body.trim().length < minLen) continue;
       text.value = body;
       title.value = detail.jobTitle;
       source.value = { jobId: detail.jobId, label: `${detail.jobTitle} · ${detail.companyName} · ${detail.city}` };
       phase.value = 'edit';
+      showCards.value = false;
       return;
     }
     message.warning('连续取到的岗位原文过短，请再试一次');
   } catch (e) {
+    if (myParse !== parseSeq) return;
     message.error((e as Error).message);
   } finally {
-    picking.value = false;
+    if (myPick === pickSeq) picking.value = false;
   }
 }
 
 async function loadJob(jobId: string, autoParse: boolean) {
+  const myPick = ++pickSeq;
+  const myParse = ++parseSeq;
   picking.value = true;
   try {
     const detail = await getJob(jobId);
+    if (myParse !== parseSeq) return;
     text.value = detail.descCleaned || [detail.responsibilityText, detail.requirementText].filter(Boolean).join('\n');
     title.value = detail.jobTitle;
     source.value = { jobId: detail.jobId, label: `${detail.jobTitle} · ${detail.companyName} · ${detail.city}` };
     phase.value = 'edit';
+    showCards.value = false;
+    if (myPick === pickSeq) picking.value = false;
     if (autoParse && canParse.value) await parse();
   } catch (e) {
+    if (myParse !== parseSeq) return;
     message.error((e as Error).message);
   } finally {
-    picking.value = false;
+    if (myPick === pickSeq) picking.value = false;
   }
 }
 
@@ -137,22 +160,30 @@ async function parse() {
     message.warning(len.value < minLen ? `JD 至少 ${minLen} 个字` : `JD 不能超过 ${maxLen} 字`);
     return;
   }
+  const my = ++parseSeq;
   const reduced = prefersReducedMotion();
   phase.value = 'scanning';
   scanStep.value = 1;
   showCards.value = false;
   result.value = null;
   hovered.value = null;
-  const t1 = reduced ? 0 : window.setTimeout(() => (scanStep.value = 2), 450);
-  const t2 = reduced ? 0 : window.setTimeout(() => (scanStep.value = 3), 950);
+  const t1 = reduced ? 0 : window.setTimeout(() => {
+    if (my === parseSeq) scanStep.value = 2;
+  }, 450);
+  const t2 = reduced ? 0 : window.setTimeout(() => {
+    if (my === parseSeq) scanStep.value = 3;
+  }, 950);
   try {
     // 扫描线至少完整掠过一遍（命中缓存时接口只要几十毫秒）
     const [r] = await Promise.all([parseJd({ text: text.value.trim(), title: title.value.trim() || undefined }), sleep(reduced ? 0 : 1400)]);
+    if (my !== parseSeq) return;
     result.value = r;
     phase.value = 'result';
     await sleep(reduced ? 0 : 280);
+    if (my !== parseSeq || phase.value !== 'result') return;
     showCards.value = true;
   } catch (e) {
+    if (my !== parseSeq) return;
     phase.value = 'edit';
     if (e instanceof ApiError && e.status === 429) message.error('今日解析配额已用完（每人每日 30 次，命中缓存不计次），明天再来或换用已解析过的文本');
     else message.error((e as Error).message);
@@ -163,6 +194,7 @@ async function parse() {
 }
 
 function edit() {
+  parseSeq += 1;
   phase.value = 'edit';
   showCards.value = false;
 }
@@ -239,12 +271,131 @@ async function onMarkHover(id: string | null) {
   if (r.top < 72 || r.bottom > window.innerHeight) card.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'nearest' });
 }
 
-// ---------- 相似岗位 / 抽屉 ----------
+// ---------- 个人档案快捷并入（F1） ----------
+type AddSkillInput = { skillId?: string | null; skillName?: string; name?: string; categoryL1?: string | null };
+const addingSkillId = ref<string | null>(null);
+
+function applySkillAdded(skillId: string, skillName: string, categoryL1: string | null | undefined, level: Proficiency) {
+  const r = result.value;
+  if (!r) return;
+  const nextSkills = r.skills.map((s) => (s.skillId === skillId && !s.userLevel ? { ...s, userLevel: level } : s));
+  let nextFit: JdFitSummary | undefined = r.fit;
+  if (r.fit) {
+    const missReq = r.fit.missingRequired.filter((m) => m.skillId !== skillId);
+    const missPref = r.fit.missingPreferred.filter((m) => m.skillId !== skillId);
+    const wasReq = missReq.length !== r.fit.missingRequired.length;
+    const wasPref = missPref.length !== r.fit.missingPreferred.length;
+    const alreadyInHave = r.fit.haveSkills.some((h) => h.skillId === skillId);
+    let haveSkills: JdHaveSkill[] = r.fit.haveSkills;
+    if (!alreadyInHave && (wasReq || wasPref)) {
+      const entry: JdHaveSkill = {
+        skillId,
+        skillName,
+        categoryL1: categoryL1 ?? null,
+        jdLevel: wasReq ? 'required' : 'preferred',
+        userLevel: level,
+      };
+      haveSkills = [...r.fit.haveSkills, entry].sort((a, b) => {
+        const reqDiff = Number(a.jdLevel !== 'required') - Number(b.jdLevel !== 'required');
+        if (reqDiff !== 0) return reqDiff;
+        return Number(a.userLevel !== 'proficient') - Number(b.userLevel !== 'proficient');
+      });
+    }
+    const requiredHave = haveSkills.filter((h) => h.jdLevel === 'required').length;
+    const preferredHave = haveSkills.filter((h) => h.jdLevel === 'preferred').length;
+    const totalW = r.fit.requiredTotal * 1.0 + r.fit.preferredTotal * 0.5;
+    const gotW = haveSkills.reduce(
+      (sum, h) => sum + (h.jdLevel === 'required' ? 1.0 : 0.5) * (h.userLevel === 'proficient' ? 1.0 : 0.7),
+      0,
+    );
+    const matchScore = totalW > 0 ? Math.round((gotW / totalW) * 10000) / 10000 : null;
+    let verdict: JdFitSummary['verdict'] = r.fit.verdict;
+    let verdictLabel: string = r.fit.verdictLabel;
+    if (matchScore != null) {
+      if (matchScore >= 0.75) {
+        verdict = 'strong';
+        verdictLabel = '高度匹配，建议直接投递';
+      } else if (matchScore >= 0.45) {
+        verdict = 'reach';
+        verdictLabel =
+          missReq.length === 0
+            ? '冲刺可投（补齐加分技能可进一步提升把握）'
+            : `冲刺可投（补齐 ${missReq.length} 项必备即可稳投）`;
+      } else {
+        verdict = 'gap';
+        verdictLabel = '缺口较大（建议先补齐核心必备技能）';
+      }
+    }
+    nextFit = {
+      ...r.fit,
+      hasProfile: true,
+      matchScore,
+      requiredHave,
+      preferredHave,
+      verdict,
+      verdictLabel,
+      haveSkills,
+      missingRequired: missReq,
+      missingPreferred: missPref,
+    };
+  }
+  result.value = { ...r, skills: nextSkills, fit: nextFit };
+}
+
+async function onAddSkill(payload: AddSkillInput) {
+  const skillId = payload.skillId?.trim();
+  if (!skillId || addingSkillId.value) return;
+  const skillName = payload.skillName || payload.name || skillId;
+  const targetHash = result.value?.hash;
+  addingSkillId.value = skillId;
+  try {
+    const profile = await getProfile();
+    const existing = profile.skills.find((s) => s.skillId === skillId);
+    if (existing) {
+      if (result.value?.hash === targetHash) {
+        applySkillAdded(skillId, existing.skillName || skillName, existing.categoryL1 ?? payload.categoryL1, existing.level);
+      }
+      message.info(`「${skillName}」已在你的技能档案中，已同步状态`);
+      return;
+    }
+    await saveProfile({
+      skills: [
+        ...profile.skills.map(({ skillId: id, level }) => ({ skillId: id, level })),
+        { skillId, level: 'familiar' },
+      ],
+      target: profile.target,
+    });
+    if (result.value?.hash === targetHash) {
+      applySkillAdded(skillId, skillName, payload.categoryL1, 'familiar');
+    }
+    message.success(`已将「${skillName}」以「了解」加入个人技能档案`);
+  } catch (e: unknown) {
+    message.error(e instanceof Error ? e.message : '加入个人档案失败，请稍后重试');
+  } finally {
+    addingSkillId.value = null;
+  }
+}
+
+// ---------- 相似岗位 / 抽屉 / 备选池 ----------
 const drawer = ref(false);
 const drawerJob = ref<string | null>(null);
+const togglingBookmarkId = ref<string | null>(null);
+
 function openJob(jobId: string) {
   drawerJob.value = jobId;
   drawer.value = true;
+}
+
+async function onToggleBookmark(jobId: string) {
+  if (togglingBookmarkId.value) return;
+  togglingBookmarkId.value = jobId;
+  try {
+    const res = await shortlist.toggleBookmark(jobId);
+    if (res.ok) message.success(res.message || (res.bookmarked ? '已加入意向备选池' : '已移出意向备选池'));
+    else message.warning(res.message || '收藏操作失败，请稍后重试');
+  } finally {
+    togglingBookmarkId.value = null;
+  }
 }
 
 const methodBadge = computed(() => {
@@ -256,6 +407,7 @@ const methodBadge = computed(() => {
 const quotaRatio = computed(() => (result.value ? Math.min(result.value.quota.used / Math.max(result.value.quota.limit, 1), 1) : 0));
 
 onMounted(() => {
+  void shortlist.ensureLoaded();
   const id = route.query.jobId;
   if (typeof id === 'string' && id) void loadJob(id, true);
 });
@@ -389,12 +541,25 @@ watch(
               <i v-for="c in composition" :key="c.cn" :style="{ flex: c.n, background: c.color }" :title="`${c.cn} ${c.n} 项`" />
             </div>
             <div class="lens__compo-legend">
-              <span v-for="c in composition" :key="c.cn"><i :style="{ background: c.color }" />{{ c.cn }} {{ c.n }}</span>
+              <span v-for="c in composition" :key="c.cn"><i :style="{ background: c.color }" />{{ c.cn }} <b class="num">{{ c.n }}</b></span>
             </div>
           </div>
           <p v-else-if="phase === 'scanning'" class="lens__summary-tip">正在抽取技能并定位原文证据……</p>
           <p v-else class="lens__summary-tip">解析完成后，这里会汇总技能大类构成，并按「必备 / 加分」展开详情卡。</p>
         </div>
+
+        <!-- F1：个人契合度诊断 + 按需简历/面试建议（仅当后端返回 result.fit 时渲染） -->
+        <JdFitAdvicePanel
+          v-if="phase === 'result' && result?.fit"
+          :fit="result.fit"
+          :title="title.trim() || undefined"
+          :category="result.category"
+          :skills="result.skills"
+          :adding-skill-id="addingSkillId"
+          @add-skill="onAddSkill"
+          @go-check="router.push('/app/check')"
+          @go-roadmap="router.push('/app/roadmap')"
+        />
 
         <!-- 解析前：三步解析说明条 + 2 张幽灵技能卡剪影 -->
         <template v-if="phase === 'edit' && !showCards">
@@ -460,8 +625,11 @@ watch(
                 :skill="s"
                 :pen-max="penMax"
                 :active="hovered === s.key"
+                :has-profile="Boolean(result?.fit?.hasProfile)"
+                :adding-id="addingSkillId"
                 :style="{ '--i': i }"
                 @hover="hovered = $event ? s.key : hovered === s.key ? null : hovered"
+                @add-skill="onAddSkill"
               />
             </TransitionGroup>
             <!-- 扫描中骨架 -->
@@ -480,7 +648,14 @@ watch(
     <GlassCard v-if="result" class="mt-gutter" title="相似岗位 Top 5" subtitle="按技能集合 Jaccard 相似度在岗位库中检索；点击查看详情与证据来源链">
       <ol v-if="result.similarJobs.length" class="similar">
         <li v-for="(j, i) in result.similarJobs.slice(0, 5)" :key="j.jobId" class="similar__item" :style="{ '--i': i }">
-          <button type="button" class="similar__btn" @click="openJob(j.jobId)">
+          <div
+            class="similar__btn"
+            role="button"
+            tabindex="0"
+            @click="openJob(j.jobId)"
+            @keydown.enter.prevent="openJob(j.jobId)"
+            @keydown.space.prevent="openJob(j.jobId)"
+          >
             <span class="similar__rank num">{{ String(i + 1).padStart(2, '0') }}</span>
             <span class="similar__main">
               <b class="similar__title">{{ j.jobTitle }}</b>
@@ -492,7 +667,20 @@ watch(
               <span class="similar__jac-bar"><i :style="{ width: `${j.jaccard * 100}%` }" /></span>
               <b class="num">{{ formatPercent(j.jaccard, 0) }}</b>
             </span>
-          </button>
+            <button
+              type="button"
+              class="similar__star"
+              :class="{ 'is-saved': shortlist.isBookmarked(j.jobId) }"
+              :disabled="togglingBookmarkId === j.jobId"
+              :aria-pressed="shortlist.isBookmarked(j.jobId)"
+              :aria-label="shortlist.isBookmarked(j.jobId) ? '移出意向备选池' : '加入意向备选池'"
+              :title="shortlist.isBookmarked(j.jobId) ? '已收藏，点击移出备选池' : '收藏到意向备选池'"
+              @click.stop="onToggleBookmark(j.jobId)"
+              @keydown.stop
+            >
+              <Star :size="15" :fill="shortlist.isBookmarked(j.jobId) ? 'currentColor' : 'none'" />
+            </button>
+          </div>
         </li>
       </ol>
       <p v-else class="text-12 text-ink-3">岗位库中没有技能集合相近的岗位。</p>
@@ -521,7 +709,7 @@ watch(
   padding: 0 10px;
   border-radius: 999px;
   border: 1px solid var(--line-strong);
-  background: rgba(120, 160, 255, 0.06);
+  background: var(--surface-2, var(--bg-2));
   font-size: var(--fs-12);
   color: var(--text-2);
   white-space: nowrap;
@@ -537,8 +725,8 @@ watch(
   margin-bottom: 12px;
   padding: 10px 12px;
   border-radius: var(--radius-ctl);
-  border: 1px solid rgba(45, 212, 230, 0.38);
-  background: linear-gradient(135deg, rgba(45, 212, 230, 0.12), rgba(124, 140, 255, 0.08));
+  border: 1px solid color-mix(in srgb, var(--brand) 36%, var(--line));
+  background: color-mix(in srgb, var(--brand) 7%, var(--surface-1, var(--surface)));
 }
 .lens__tel-step {
   display: flex;
@@ -567,7 +755,7 @@ watch(
   width: 40px;
   height: 4px;
   border-radius: 999px;
-  background: rgba(120, 160, 255, 0.15);
+  background: var(--line);
   overflow: hidden;
 }
 .badge__bar i {
@@ -708,11 +896,11 @@ watch(
 }
 .lens__summary-v {
   font-family: var(--font-num-cond);
+  font-variant-numeric: tabular-nums;
   font-size: var(--fs-40);
   font-weight: 600;
   line-height: 44px;
   color: var(--text-1);
-  text-shadow: var(--text-glow);
 }
 .lens__idle-badge {
   display: inline-flex;
@@ -721,9 +909,8 @@ watch(
   height: 30px;
   padding: 0 12px;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--brand) 44%, var(--line-strong));
-  background: linear-gradient(135deg, rgba(45, 212, 230, 0.14), rgba(124, 140, 255, 0.1));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  border: 1px solid color-mix(in srgb, var(--brand) 38%, var(--line));
+  background: color-mix(in srgb, var(--brand) 10%, var(--surface-2, var(--bg-2)));
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -755,7 +942,7 @@ watch(
   border-radius: 50%;
   background: var(--brand-2);
 }
-.dot.is-req { background: var(--brand); box-shadow: 0 0 8px var(--brand); }
+.dot.is-req { background: var(--brand); }
 .dot.is-new { background: var(--l1-other); }
 .lens__cat {
   padding: 2px 10px;
@@ -806,8 +993,7 @@ watch(
   flex-direction: column;
   gap: 14px;
   padding: 16px 18px;
-  border: 1px solid color-mix(in srgb, var(--brand) 28%, var(--line));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  border: 1px solid var(--line);
 }
 .lens__howto-steps {
   display: grid;
@@ -828,7 +1014,7 @@ watch(
   padding: 12px 14px;
   border-radius: var(--radius-ctl);
   border: 1px solid var(--line);
-  background: rgba(11, 19, 37, 0.58);
+  background: var(--surface-sunken);
 }
 .lens__howto-head {
   display: flex;
@@ -877,8 +1063,8 @@ watch(
   margin: 0;
   padding: 9px 12px;
   border-radius: var(--radius-ctl);
-  border: 1px solid color-mix(in srgb, var(--brand) 32%, transparent);
-  background: linear-gradient(90deg, rgba(45, 212, 230, 0.11), rgba(124, 140, 255, 0.05));
+  border: 1px solid color-mix(in srgb, var(--brand) 28%, var(--line));
+  background: color-mix(in srgb, var(--brand) 7%, var(--surface-sunken));
   font-size: 12.5px;
   font-weight: 500;
   color: var(--text-1);
@@ -908,8 +1094,8 @@ watch(
   padding: 16px;
   border-radius: var(--radius-ctl);
   border: 1px dashed var(--line-strong);
-  background: rgba(16, 26, 48, 0.36);
-  opacity: 0.52;
+  background: var(--surface-1, var(--surface));
+  opacity: 0.55;
   pointer-events: none;
   user-select: none;
 }
@@ -927,11 +1113,11 @@ watch(
   padding: 0 12px 0 9px;
   border-radius: 999px;
   border: 1px solid color-mix(in srgb, var(--brand) 36%, var(--line));
-  background: rgba(45, 212, 230, 0.1);
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
 }
 .lens__ghost-card[data-kind='preferred'] .lens__ghost-chip {
   border-color: color-mix(in srgb, var(--brand-2) 38%, var(--line));
-  background: rgba(124, 140, 255, 0.1);
+  background: color-mix(in srgb, var(--brand-2) 10%, transparent);
 }
 .lens__ghost-chip i {
   width: 7px;
@@ -947,7 +1133,7 @@ watch(
   width: 58px;
   height: 8px;
   border-radius: 999px;
-  background: rgba(238, 244, 252, 0.28);
+  background: var(--line-strong);
 }
 .lens__ghost-tag {
   font-size: 12px;
@@ -966,14 +1152,14 @@ watch(
   display: block;
   height: 6px;
   border-radius: 999px;
-  background: rgba(130, 175, 255, 0.14);
+  background: var(--line);
   overflow: hidden;
 }
 .lens__ghost-track i {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, rgba(45, 212, 230, 0.55), rgba(124, 140, 255, 0.45));
+  background: color-mix(in srgb, var(--brand) 48%, transparent);
 }
 .lens__ghost-quote {
   display: flex;
@@ -986,7 +1172,7 @@ watch(
   display: block;
   height: 8px;
   border-radius: 999px;
-  background: rgba(130, 175, 255, 0.15);
+  background: var(--line);
 }
 .lens__cols {
   display: grid;
@@ -1029,7 +1215,6 @@ watch(
 }
 .lens__col-head[data-kind='required']::before {
   background: var(--brand);
-  box-shadow: 0 0 8px var(--brand);
 }
 .lens__col-head b {
   margin-left: auto;
@@ -1046,7 +1231,7 @@ watch(
   padding: 16px;
   border-radius: var(--radius-ctl);
   border: 1px dashed var(--line-strong);
-  background: rgba(17, 26, 46, 0.25);
+  background: var(--surface-1, var(--surface));
 }
 .lens__slot.is-loading { border-style: solid; border-color: var(--line); }
 .lens__col-empty {
@@ -1095,14 +1280,14 @@ watch(
 }
 .similar__btn {
   display: grid;
-  grid-template-columns: 36px minmax(0, 1fr) 110px minmax(120px, 220px);
+  grid-template-columns: 36px minmax(0, 1fr) 110px minmax(120px, 220px) 32px;
   align-items: center;
   gap: 16px;
   width: 100%;
   padding: 10px 14px;
   border-radius: var(--radius-ctl);
   border: 1px solid var(--line);
-  background: rgba(17, 26, 46, 0.45);
+  background: var(--surface-2, var(--bg-2));
   color: inherit;
   text-align: left;
   cursor: pointer;
@@ -1111,8 +1296,37 @@ watch(
     background var(--dur-1) var(--ease);
 }
 .similar__btn:hover {
-  border-color: color-mix(in srgb, var(--brand) 50%, transparent);
+  border-color: color-mix(in srgb, var(--brand) 50%, var(--line-strong));
   background: var(--surface-hover);
+}
+.similar__star {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--surface-sunken);
+  color: var(--text-3);
+  cursor: pointer;
+  transition:
+    color var(--dur-1) var(--ease),
+    border-color var(--dur-1) var(--ease),
+    background var(--dur-1) var(--ease);
+}
+.similar__star:hover:not(:disabled) {
+  color: var(--gap);
+  border-color: color-mix(in srgb, var(--gap) 45%, var(--line-strong));
+}
+.similar__star.is-saved {
+  color: var(--gap);
+  border-color: color-mix(in srgb, var(--gap) 50%, var(--line));
+  background: color-mix(in srgb, var(--gap) 12%, var(--surface-sunken));
+}
+.similar__star:disabled {
+  opacity: 0.55;
+  cursor: wait;
 }
 .similar__rank {
   font-family: var(--font-num-cond);
@@ -1151,7 +1365,7 @@ watch(
   flex: 1;
   height: 4px;
   border-radius: 999px;
-  background: rgba(120, 160, 255, 0.12);
+  background: var(--line);
   overflow: hidden;
 }
 .similar__jac-bar i {
@@ -1162,7 +1376,7 @@ watch(
 }
 @media (max-width: 760px) {
   .similar__btn {
-    grid-template-columns: 28px minmax(0, 1fr) auto;
+    grid-template-columns: 28px minmax(0, 1fr) auto 32px;
     gap: 6px 12px;
   }
   .similar__jac { grid-column: 2 / -1; }

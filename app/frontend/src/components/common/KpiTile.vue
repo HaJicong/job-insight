@@ -173,4 +173,35 @@ withDefaults(
 }
 .kpi__delta.is-up { color: var(--ok); }
 .kpi__delta.is-down { color: var(--risk); }
+
+/* ========== Round 4: Obsidian Precision Instrument Overrides ========== */
+html[data-theme='obsidian'] .kpi:hover {
+  transform: none;
+}
+html[data-theme='obsidian'] .kpi__icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+}
+html[data-theme='obsidian'] .kpi__num {
+  font-size: 36px;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  text-shadow: none;
+  color: var(--text-1);
+}
+html[data-theme='obsidian'] .kpi__bar {
+  max-width: 100%;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.07);
+}
+html[data-theme='obsidian'] .kpi__bar i {
+  width: 28px;
+  background: color-mix(in srgb, var(--tone) 75%, transparent);
+}
+html[data-theme='obsidian'] .kpi:hover .kpi__bar i {
+  width: 44px;
+}
 </style>

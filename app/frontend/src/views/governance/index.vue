@@ -30,6 +30,7 @@ const tab = computed<TabKey>({
   get: () => (tabs.some((t) => t.key === route.query.tab) ? (route.query.tab as TabKey) : 'review'),
   set: (v) => void router.replace({ query: { ...route.query, tab: v } }),
 });
+const activeMeta = computed(() => tabs.find((t) => t.key === tab.value) ?? tabs[0]);
 
 const visited = reactive(new Set<TabKey>([tab.value]));
 watch(
@@ -59,7 +60,7 @@ function stepTab(i: number, delta: number) {
     <PageHeader
       eyebrow="S7 · Label Governance"
       title="标签治理中心"
-      description="人工抽样校验大模型抽取、审批候选技能与别名规则、对比参赛模型，并盯住 Azkaban 调度与数据质量。审批结果回流 Hive，只重跑归一，不再调用大模型。"
+      :description="`${activeMeta.code} ${activeMeta.label} · ${activeMeta.desc} — 审批回流 Hive 仅重跑归一，不重调大模型。`"
     >
       <template #meta>
         <span class="gov__badge">管理员</span>
@@ -67,40 +68,33 @@ function stepTab(i: number, delta: number) {
       </template>
     </PageHeader>
 
-    <!-- 全息五工位切换舱 -->
-    <div class="gov__deck" role="tablist" aria-label="标签治理工作站">
-      <button
-        v-for="(t, i) in tabs"
-        :id="`gov-tab-${t.key}`"
-        :key="t.key"
-        type="button"
-        role="tab"
-        class="station"
-        :class="{ 'is-active': tab === t.key }"
-        :aria-selected="tab === t.key"
-        :aria-controls="`gov-panel-${t.key}`"
-        :tabindex="tab === t.key ? 0 : -1"
-        @click="tab = t.key"
-        @keydown.left.prevent="stepTab(i, -1)"
-        @keydown.right.prevent="stepTab(i, 1)"
-        @keydown.home.prevent="focusTab(0)"
-        @keydown.end.prevent="focusTab(tabs.length - 1)"
-      >
-        <span class="station__specular" aria-hidden="true" />
-        <span class="station__icon" aria-hidden="true">
-          <component :is="t.icon" :size="17" :stroke-width="1.9" />
-        </span>
-        <span class="station__body">
-          <span class="station__head">
-            <span class="station__code num-cond">{{ t.code }}</span>
-            <span class="station__label">{{ t.label }}</span>
-            <i class="station__dot" aria-hidden="true" />
-          </span>
-          <span class="station__desc">{{ t.desc }}</span>
-        </span>
-        <span class="station__laser" aria-hidden="true" />
-      </button>
-    </div>
+    <!-- 五工位紧凑分段控制条 (46px Obsidian Segmented Control Bar) -->
+    <nav class="seg-deck" aria-label="标签治理五工位切换栏">
+      <div class="seg-rail" role="tablist" aria-label="标签治理工作站">
+        <button
+          v-for="(t, i) in tabs"
+          :id="`gov-tab-${t.key}`"
+          :key="t.key"
+          type="button"
+          role="tab"
+          class="seg-tab"
+          :class="{ 'is-active': tab === t.key }"
+          :aria-selected="tab === t.key"
+          :aria-controls="`gov-panel-${t.key}`"
+          :tabindex="tab === t.key ? 0 : -1"
+          :title="`${t.code} ${t.label}：${t.desc}`"
+          @click="tab = t.key"
+          @keydown.left.prevent="stepTab(i, -1)"
+          @keydown.right.prevent="stepTab(i, 1)"
+          @keydown.home.prevent="focusTab(0)"
+          @keydown.end.prevent="focusTab(tabs.length - 1)"
+        >
+          <span class="seg-tab__code num">{{ t.code }}</span>
+          <component :is="t.icon" :size="15" :stroke-width="1.9" class="seg-tab__icon" aria-hidden="true" />
+          <span class="seg-tab__label">{{ t.label }}</span>
+        </button>
+      </div>
+    </nav>
 
     <!-- 懒挂载工作区：首次进入工位才实例化，切换后保持现场 -->
     <div class="gov__stage">
@@ -138,198 +132,115 @@ function stepTab(i: number, delta: number) {
   font-weight: 600;
 }
 
-/* 五工位全息甲板 */
-.gov__deck {
+/* 五工位紧凑分段控制条 (46px Obsidian Segmented Control Bar) */
+.seg-deck {
+  margin-bottom: 18px;
+}
+.seg-rail {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 12px;
-  margin-bottom: 20px;
-}
-@media (max-width: 1180px) {
-  .gov__deck {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-@media (max-width: 720px) {
-  .gov__deck {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-.station {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  min-width: 0;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-  background:
-    radial-gradient(120% 100% at 0% 0%, rgba(45, 212, 230, 0.05), transparent 60%),
-    var(--surface);
-  color: var(--text-2);
-  text-align: left;
-  cursor: pointer;
-  overflow: hidden;
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  transition:
-    border-color var(--dur-2) var(--ease),
-    background var(--dur-2) var(--ease),
-    transform var(--dur-2) var(--ease),
-    box-shadow var(--dur-2) var(--ease);
-}
-.station:hover {
-  border-color: color-mix(in srgb, var(--brand) 48%, transparent);
-  background: var(--surface-hover);
-  color: var(--text-1);
-  transform: translateY(-1px);
-}
-.station:focus-visible {
-  outline: 2px solid var(--brand);
-  outline-offset: 2px;
-}
-.station.is-active {
-  border-color: color-mix(in srgb, var(--brand) 68%, transparent);
-  background:
-    radial-gradient(130% 110% at 0% 0%, color-mix(in srgb, var(--brand) 20%, transparent), transparent 62%),
-    linear-gradient(145deg, color-mix(in srgb, var(--brand) 10%, var(--surface-strong)), color-mix(in srgb, var(--brand-2) 10%, var(--surface)));
-  color: var(--text-1);
-  box-shadow:
-    0 16px 38px -14px rgba(0, 0, 0, 0.62),
-    0 0 28px -8px color-mix(in srgb, var(--brand) 55%, transparent),
-    inset 0 1px 0 rgba(255, 255, 255, 0.2);
-}
-
-.station__specular {
-  position: absolute;
-  top: 0;
-  left: 12%;
-  right: 12%;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
-  opacity: 0.45;
-  pointer-events: none;
-}
-.station.is-active .station__specular {
-  background: linear-gradient(90deg, transparent, var(--brand), rgba(255, 255, 255, 0.75), transparent);
-  opacity: 0.9;
-}
-
-.station__icon {
-  display: grid;
-  flex-shrink: 0;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
   border: 1px solid var(--line);
   background: var(--surface-sunken);
-  color: var(--text-2);
-  transition:
-    color var(--dur-2) var(--ease),
-    border-color var(--dur-2) var(--ease),
-    background var(--dur-2) var(--ease),
-    box-shadow var(--dur-2) var(--ease);
 }
-.station:hover .station__icon {
-  color: var(--brand);
-  border-color: color-mix(in srgb, var(--brand) 42%, transparent);
-}
-.station.is-active .station__icon {
-  color: var(--brand);
-  border-color: color-mix(in srgb, var(--brand) 65%, transparent);
-  background: color-mix(in srgb, var(--brand) 16%, var(--surface-sunken));
-  box-shadow: 0 0 16px -2px color-mix(in srgb, var(--brand) 55%, transparent);
-}
-.station.is-active .station__icon svg {
-  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--brand) 70%, transparent));
-}
-
-.station__body {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-.station__head {
-  display: flex;
+.seg-tab {
+  position: relative;
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  gap: 7px;
   min-width: 0;
-}
-.station__code {
-  flex-shrink: 0;
-  padding: 0 6px;
-  height: 18px;
-  line-height: 16px;
-  border-radius: 5px;
-  border: 1px solid var(--line-strong);
-  background: rgba(8, 14, 28, 0.55);
-  color: var(--text-3);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-}
-.station.is-active .station__code {
-  border-color: color-mix(in srgb, var(--brand) 65%, transparent);
-  background: color-mix(in srgb, var(--brand) 18%, transparent);
-  color: var(--brand);
-}
-.station__label {
-  overflow: hidden;
-  font-size: var(--fs-14);
-  font-weight: 600;
-  color: var(--text-1);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.station__dot {
-  flex-shrink: 0;
-  margin-left: auto;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--brand);
-  box-shadow: 0 0 8px var(--brand);
-  opacity: 0;
-  transform: scale(0.5);
-  transition: opacity var(--dur-2) var(--ease), transform var(--dur-2) var(--ease);
-}
-.station.is-active .station__dot {
-  opacity: 1;
-  transform: scale(1);
-}
-.station__desc {
-  overflow: hidden;
-  font-size: 11.5px;
-  color: var(--text-3);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.station.is-active .station__desc {
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
   color: var(--text-2);
+  font-size: var(--fs-14);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color var(--dur-1) var(--ease),
+    background var(--dur-1) var(--ease),
+    border-color var(--dur-1) var(--ease);
 }
-
-.station__laser {
+.seg-tab::after {
+  content: '';
   position: absolute;
-  left: 16px;
-  right: 16px;
+  left: 14px;
+  right: 14px;
   bottom: 0;
   height: 2px;
   border-radius: 999px;
-  background: var(--grad-brand);
-  box-shadow: 0 0 12px var(--brand);
+  background: var(--brand);
   opacity: 0;
-  transform: scaleX(0.35);
-  transition: opacity var(--dur-2) var(--ease), transform var(--dur-2) var(--ease-out-expo);
+  transform: scaleX(0.45);
+  transition:
+    opacity var(--dur-1) var(--ease),
+    transform var(--dur-2) var(--ease);
+  pointer-events: none;
 }
-.station.is-active .station__laser {
+.seg-tab:hover {
+  color: var(--text-1);
+  background: color-mix(in srgb, var(--surface-2, var(--bg-2)) 55%, transparent);
+}
+.seg-tab:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+.seg-tab.is-active {
+  background: var(--surface-2, var(--bg-2));
+  border-color: var(--line);
+  color: var(--text-1);
+  font-weight: 600;
+  box-shadow: var(--specular-top);
+}
+.seg-tab.is-active::after {
   opacity: 1;
   transform: scaleX(1);
+}
+.seg-tab__code {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text-3);
+  transition: color var(--dur-1) var(--ease);
+}
+.seg-tab:hover .seg-tab__code,
+.seg-tab.is-active .seg-tab__code {
+  color: var(--brand);
+}
+.seg-tab__icon {
+  flex-shrink: 0;
+  color: var(--text-3);
+  transition: color var(--dur-1) var(--ease);
+}
+.seg-tab:hover .seg-tab__icon,
+.seg-tab.is-active .seg-tab__icon {
+  color: var(--brand);
+}
+.seg-tab__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 1024px) {
+  .seg-rail {
+    display: flex;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .seg-rail::-webkit-scrollbar {
+    display: none;
+  }
+  .seg-tab {
+    flex: 0 0 auto;
+    padding: 0 14px;
+  }
 }
 
 .gov__pane {

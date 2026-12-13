@@ -36,6 +36,7 @@ import {
 import type { CategoryDist, CityOpportunity, CooccurGraph, EmergingTrend, IndustryDist, Overview, SalaryCross, SkillRank, Ticker, TickerKind } from '@/api/types';
 import { formatNumber, formatPercent } from '@/utils/format';
 import { prefersReducedMotion } from '@/utils/motion';
+import { isObsidian } from '@/theme/mode';
 import { categoryColor } from '@/views/insight/shared';
 import GeoStage from './components/GeoStage.vue';
 import { cloudOption, crossOption, industryOption, miniGraphOption, roseOption, trendOption } from './options';
@@ -183,12 +184,12 @@ const legendRest = computed(() => {
   return { count: rest.length, share, title, hasActive };
 });
 const opt = {
-  rose: computed(() => roseOption(categoryRows.value, activeCategory.value?.code ?? null)),
-  cross: computed(() => crossOption(cross.data.value ?? [])),
-  industry: computed(() => industryOption(industry.data.value ?? [])),
-  cloud: computed(() => cloudOption(rank.data.value ?? [])),
-  trend: computed(() => trendOption(trend.data.value ?? [])),
-  graph: computed(() => (cooccur.data.value ? miniGraphOption(cooccur.data.value) : {})),
+  rose: computed(() => roseOption(categoryRows.value, activeCategory.value?.code ?? null, isObsidian.value)),
+  cross: computed(() => crossOption(cross.data.value ?? [], isObsidian.value)),
+  industry: computed(() => industryOption(industry.data.value ?? [], isObsidian.value)),
+  cloud: computed(() => cloudOption(rank.data.value ?? [], isObsidian.value)),
+  trend: computed(() => trendOption(trend.data.value ?? [], isObsidian.value)),
+  graph: computed(() => (cooccur.data.value ? miniGraphOption(cooccur.data.value, 48, isObsidian.value ? 1.5 : 1.8, isObsidian.value) : {})),
 };
 const empty = {
   rose: computed(() => !categoryRows.value.length),
@@ -226,11 +227,11 @@ function enter() {
   tl = gsap.timeline({ defaults: { ease: 'power3.out' }, onComplete: () => (entered.value = true) });
   tl.fromTo(q('[data-enter="title"]'), { y: -36, opacity: 0 }, { y: 0, opacity: 1, duration: 0.6, stagger: 0.08 })
     .fromTo(q('[data-enter="kpi"]'), { y: 24, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, stagger: 0.08 }, 0.35)
-    .call(() => (kpiOn.value = true), [], 0.55)
-    .fromTo(q('[data-enter="map"]'), { y: 70, scale: 0.94, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 1.1 }, 0.75)
-    .fromTo(q('[data-enter="left"]'), { x: -48, opacity: 0 }, { x: 0, opacity: 1, duration: 0.7, stagger: 0.14 }, 1.15)
-    .fromTo(q('[data-enter="right"]'), { x: 48, opacity: 0 }, { x: 0, opacity: 1, duration: 0.7, stagger: 0.14 }, 1.15)
-    .fromTo(q('[data-enter="foot"]'), { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5 }, 1.9)
+    .call(() => (kpiOn.value = true), [], 0.35)
+    .fromTo(q('[data-enter="map"]'), { y: 40, scale: 0.96, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.75 }, 0.35)
+    .fromTo(q('[data-enter="left"]'), { x: -48, opacity: 0 }, { x: 0, opacity: 1, duration: 0.6, stagger: 0.1 }, 0.65)
+    .fromTo(q('[data-enter="right"]'), { x: 48, opacity: 0 }, { x: 0, opacity: 1, duration: 0.6, stagger: 0.1 }, 0.65)
+    .fromTo(q('[data-enter="foot"]'), { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45 }, 1.1)
     .set(q('[data-enter]'), { clearProps: 'transform' });
 }
 
@@ -344,7 +345,7 @@ onBeforeUnmount(() => {
       <main class="bd">
         <!-- 左列 -->
         <section class="col">
-          <ScreenFrame title="岗位类别分布" class="panel" data-enter="left">
+          <ScreenFrame title="岗位类别分布" class="panel" :padding="isObsidian ? '12px 14px 12px' : undefined" data-enter="left">
             <template #extra>
               <button v-if="activeCategory" type="button" class="panel-chip is-hot" @click="activeCategory = null">
                 {{ activeCategory.cn }} × 重置
@@ -393,14 +394,14 @@ onBeforeUnmount(() => {
             <p class="note">花瓣面积 ∝ 岗位数 · 点击扇区或图例过滤右侧技能</p>
           </ScreenFrame>
 
-          <ScreenFrame title="学历 × 经验 · 薪资中位数" class="panel" data-enter="left">
+          <ScreenFrame title="学历 × 经验 · 薪资中位数" class="panel" :padding="isObsidian ? '12px 14px 12px' : undefined" data-enter="left">
             <div class="fill">
               <BaseChart :option="opt.cross.value" height="100%" :empty="empty.cross.value" :empty-text="cross.error.value ? '薪资数据加载失败' : '暂无数据'" />
             </div>
             <p class="note">单位元/月；斜纹格样本不足 30，全行不足的学历档已隐藏</p>
           </ScreenFrame>
 
-          <ScreenFrame title="行业分布与薪资热力" class="panel" data-enter="left">
+          <ScreenFrame title="行业分布与薪资热力" class="panel" :padding="isObsidian ? '12px 14px 12px' : undefined" data-enter="left">
             <div class="fill">
               <BaseChart :option="opt.industry.value" height="100%" :empty="empty.industry.value" :empty-text="industry.error.value ? '行业数据加载失败' : '暂无数据'" />
             </div>
@@ -433,7 +434,7 @@ onBeforeUnmount(() => {
 
         <!-- 右列 -->
         <section class="col">
-          <ScreenFrame title="技能热词" tone="violet" class="panel" data-enter="right">
+          <ScreenFrame title="技能热词" tone="violet" class="panel" :padding="isObsidian ? '12px 14px 12px' : undefined" data-enter="right">
             <template #extra>
               <span class="panel-chip" :class="{ 'is-hot': !!activeCategory }">
                 {{ activeCategory ? activeCategory.cn : '全域岗位' }}
@@ -442,17 +443,19 @@ onBeforeUnmount(() => {
             <div class="fill">
               <BaseChart :option="opt.cloud.value" height="100%" :empty="empty.cloud.value" :empty-text="rank.error.value ? '技能数据加载失败' : '暂无数据'" />
             </div>
-            <p class="note">渗透率前 80 的技能；字号 ∝ √渗透率，颜色 = 23 类标准技能栈</p>
+            <p class="note">
+              {{ isObsidian ? '前 80 技能 · 突出 Top 5 主导技能栈，其余灰阶' : '渗透率前 80 的技能；字号 ∝ √渗透率，颜色 = 23 类标准技能栈' }}
+            </p>
           </ScreenFrame>
 
-          <ScreenFrame title="AI 新兴技能渗透与置信带" tone="violet" class="panel" data-enter="right">
+          <ScreenFrame title="AI 新兴技能渗透与置信带" tone="violet" class="panel" :padding="isObsidian ? '12px 14px 12px' : undefined" data-enter="right">
             <div class="fill">
               <BaseChart :option="opt.trend.value" height="100%" :empty="empty.trend.value" :empty-text="trend.error.value ? '趋势数据加载失败' : '暂无数据'" />
             </div>
             <p class="note">阴影为 Wilson 95% 置信区间，虚线为大数据基础技能对照基线</p>
           </ScreenFrame>
 
-          <ScreenFrame title="技能共现星图（Louvain 社区）" tone="violet" class="panel" data-enter="right">
+          <ScreenFrame title="技能共现星图（Louvain 社区）" tone="violet" class="panel" :padding="isObsidian ? '12px 14px 12px' : undefined" data-enter="right">
             <template #extra>
               <span class="panel-chip" :class="{ 'is-hot': !!activeCategory }">
                 {{ activeCategory ? activeCategory.cn : '全域网络' }}
@@ -827,6 +830,7 @@ button.panel-chip {
   background: var(--brand);
   opacity: 1;
 }
+.rose__legend li.rose__rest.is-active .rose__name,
 .rose__legend li.rose__rest.is-active b {
   color: var(--text-1);
   font-weight: 600;
@@ -964,5 +968,121 @@ button.panel-chip {
   padding-left: 12px;
   font-size: 13px;
   color: var(--text-2);
+}
+
+/* ---------- Round 4 Obsidian Pilot ---------- */
+html[data-theme='obsidian'] .stage {
+  background:
+    radial-gradient(60% 50% at 50% 48%, rgba(28, 42, 68, 0.18), transparent 72%),
+    var(--bg-0);
+}
+html[data-theme='obsidian'] .bg {
+  opacity: 0.34;
+}
+html[data-theme='obsidian'] .bd {
+  grid-template-columns: 370px 1fr 370px;
+  gap: 14px;
+}
+html[data-theme='obsidian'] .rose {
+  grid-template-columns: 1fr 164px;
+  gap: 6px;
+}
+html[data-theme='obsidian'] .rose__legend {
+  font-size: 11.5px;
+}
+html[data-theme='obsidian'] .rose__legend li {
+  gap: 5px;
+  padding: 2px 4px;
+}
+html[data-theme='obsidian'] .rose__legend li.rose__rest {
+  padding: 0;
+}
+html[data-theme='obsidian'] .rose__rest-btn {
+  gap: 5px;
+  padding: 2px 4px;
+}
+html[data-theme='obsidian'] .rose__legend li.is-active {
+  box-shadow: none;
+  background: rgba(45, 212, 230, 0.1);
+  border-color: rgba(45, 212, 230, 0.45);
+}
+html[data-theme='obsidian'] .kpis {
+  gap: 0;
+  padding: 4px 0 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+html[data-theme='obsidian'] .kpi {
+  align-items: flex-start;
+  padding: 2px 20px 4px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+html[data-theme='obsidian'] .kpi:first-child {
+  padding-left: 8px;
+}
+html[data-theme='obsidian'] .kpi + .kpi {
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+}
+html[data-theme='obsidian'] .kpi::before,
+html[data-theme='obsidian'] .kpi__corner {
+  display: none;
+}
+html[data-theme='obsidian'] .kpi__label {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  color: var(--text-3);
+}
+html[data-theme='obsidian'] .kpi__value {
+  margin: 4px 0 2px;
+  gap: 6px;
+}
+html[data-theme='obsidian'] .kpi__value .num {
+  font-size: 54px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  color: var(--text-1);
+  text-shadow: none;
+}
+html[data-theme='obsidian'] .kpi__value em {
+  font-size: 13px;
+  color: var(--text-2);
+  opacity: 0.9;
+}
+html[data-theme='obsidian'] .kpi__note {
+  font-size: 11.5px;
+  color: var(--text-3);
+  opacity: 0.82;
+}
+html[data-theme='obsidian'] .hd__wing {
+  filter: none;
+  opacity: 0.42;
+}
+html[data-theme='obsidian'] .hd__clock b {
+  text-shadow: none;
+}
+html[data-theme='obsidian'] .hd__filter-pill {
+  box-shadow: none;
+}
+html[data-theme='obsidian'] .wh-pills em {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: var(--text-2);
+}
+html[data-theme='obsidian'] .panel-chip {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+html[data-theme='obsidian'] .panel-chip.is-hot {
+  border-color: var(--brand);
+  box-shadow: none;
+  background: rgba(45, 212, 230, 0.12);
+}
+html[data-theme='obsidian'] .foot {
+  border-color: rgba(255, 255, 255, 0.08);
+  background: rgba(10, 14, 22, 0.65);
 }
 </style>

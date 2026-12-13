@@ -224,14 +224,11 @@ function onLeave() {
   max-width: min(320px, calc(100vw - 16px));
   padding: 8px 12px;
   border-radius: var(--radius-ctl);
-  border: 1px solid color-mix(in srgb, var(--c) 50%, transparent);
-  background: rgba(17, 26, 46, 0.92);
+  border: 1px solid var(--line-strong);
+  background: var(--bg-2);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.18),
-    0 12px 32px rgba(0, 0, 0, 0.45),
-    0 0 18px color-mix(in srgb, var(--c) 25%, transparent);
+  box-shadow: var(--shadow-pop);
   font-size: var(--fs-12);
   color: var(--text-1);
   pointer-events: none;

@@ -75,19 +75,17 @@ onBeforeUnmount(() => {
   width: 34px;
   height: 34px;
   border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--brand) 38%, var(--line));
   color: var(--brand);
-  background: color-mix(in srgb, var(--brand) 16%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 42%, transparent), 0 0 16px rgba(45, 212, 230, 0.28);
+  background: color-mix(in srgb, var(--brand) 12%, var(--surface-sunken));
 }
 .thinking__card {
   flex: 1;
   min-width: 0;
   padding: 14px 18px;
-  border: 1px solid rgba(45, 212, 230, 0.35);
+  border: 1px solid color-mix(in srgb, var(--brand) 34%, var(--line));
   border-radius: 4px var(--radius-card) var(--radius-card) var(--radius-card);
-  background:
-    radial-gradient(80% 100% at 0% 0%, rgba(45, 212, 230, 0.1), transparent 70%),
-    var(--surface);
+  background: var(--surface-1, var(--surface));
   box-shadow: var(--shadow-card);
 }
 .thinking__head {
@@ -103,7 +101,6 @@ onBeforeUnmount(() => {
   height: 8px;
   border-radius: 50%;
   background: var(--brand);
-  box-shadow: 0 0 10px var(--brand);
   animation: pulse 1.2s ease-in-out infinite;
 }
 .thinking__step {
@@ -131,20 +128,19 @@ onBeforeUnmount(() => {
   padding: 8px 10px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--line);
-  background: rgba(6, 10, 20, 0.45);
-  opacity: 0.5;
-  transition: all 0.25s var(--ease);
+  background: var(--surface-sunken);
+  opacity: 0.52;
+  transition: opacity 0.25s var(--ease), border-color 0.25s var(--ease), background 0.25s var(--ease);
 }
 .stage.is-active {
   opacity: 1;
   border-color: var(--brand);
-  background: rgba(45, 212, 230, 0.12);
-  box-shadow: 0 0 18px -4px rgba(45, 212, 230, 0.45);
+  background: var(--brand-soft, color-mix(in srgb, var(--brand) 12%, var(--surface-sunken)));
 }
 .stage.is-done {
   opacity: 0.95;
-  border-color: rgba(61, 220, 151, 0.4);
-  background: rgba(61, 220, 151, 0.08);
+  border-color: color-mix(in srgb, var(--ok) 40%, transparent);
+  background: color-mix(in srgb, var(--ok) 8%, var(--surface-sunken));
 }
 .stage__icon {
   flex-shrink: 0;

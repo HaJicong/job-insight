@@ -13,6 +13,7 @@
  */
 import { computed, ref, useSlots } from 'vue';
 import { prefersReducedMotion } from '@/utils/motion';
+import { isObsidian } from '@/theme/mode';
 
 const props = withDefaults(
   defineProps<{
@@ -35,6 +36,7 @@ const spotOn = ref(false);
 const spot = ref({ x: 50, y: 0 });
 
 function onPointerMove(e: PointerEvent) {
+  if (isObsidian.value && !props.glow && props.tone === 'default') return;
   if (!props.spotlight || prefersReducedMotion()) return;
   const el = e.currentTarget as HTMLElement | null;
   if (!el) return;
@@ -214,5 +216,57 @@ function onPointerLeave() {
   z-index: 1;
   padding: 12px 24px;
   border-top: 1px solid var(--line);
+}
+
+/* ========== Round 4: Obsidian GlassCard Overrides ========== */
+html[data-theme='obsidian'] .glass-card[data-tone='default']:not(.is-glow) {
+  background: var(--surface-1);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-card);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  transition:
+    border-color var(--dur-1) var(--ease),
+    background var(--dur-1) var(--ease),
+    box-shadow var(--dur-2) var(--ease),
+    transform var(--dur-2) var(--ease);
+}
+html[data-theme='obsidian'] .glass-card[data-tone='default']:not(.is-glow)::before,
+html[data-theme='obsidian'] .glass-card[data-tone='default']:not(.is-glow) > .glass-card__specular,
+html[data-theme='obsidian'] .glass-card[data-tone='default']:not(.is-glow) > .glass-card__spot,
+html[data-theme='obsidian'] .glass-card[data-tone='default']:not(.is-glow) > .glass-card__head .glass-card__title::before {
+  display: none;
+}
+html[data-theme='obsidian'] .glass-card[data-tone='default']:not(.is-glow) > .glass-card__head .glass-card__title {
+  padding-left: 0;
+  letter-spacing: -0.01em;
+}
+html[data-theme='obsidian'] .glass-card[data-tone='default']:not(.is-glow) > .glass-card__head .glass-card__subtitle {
+  padding-left: 0;
+}
+html[data-theme='obsidian'] .glass-card[data-tone='default']:not(.is-glow).is-hoverable:hover {
+  transform: translateY(-2px);
+  border-color: var(--line-strong);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-pop);
+}
+html[data-theme='obsidian'] .glass-card:not([data-tone='default']),
+html[data-theme='obsidian'] .glass-card.is-glow {
+  background:
+    radial-gradient(110% 80% at 0% 0%, color-mix(in srgb, var(--spot-c) 5%, transparent), transparent 55%),
+    var(--surface-1);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html[data-theme='obsidian'] .glass-card:not([data-tone='default']) > .glass-card__specular,
+html[data-theme='obsidian'] .glass-card.is-glow > .glass-card__specular {
+  opacity: 0.4;
+}
+html[data-theme='obsidian'] .glass-card:not([data-tone='default']) > .glass-card__head .glass-card__title::before,
+html[data-theme='obsidian'] .glass-card.is-glow > .glass-card__head .glass-card__title::before {
+  box-shadow: none;
+}
+html[data-theme='obsidian'] .glass-card.is-glow {
+  box-shadow: var(--shadow-card), 0 0 32px -12px color-mix(in srgb, var(--spot-c) 28%, transparent);
 }
 </style>

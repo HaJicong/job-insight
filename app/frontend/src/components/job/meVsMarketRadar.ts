@@ -5,6 +5,7 @@
 import type { EChartsOption } from 'echarts';
 import type { Diagnosis } from '@/api/types';
 import { alpha, cssVar } from '@/theme/cssVar';
+import { isObsidian } from '@/theme/mode';
 import { escapeHtml } from '@/utils/escape';
 
 /** 长类名折成两行（优先在「与」处断开），避免窄屏下左右两侧的轴名被裁切 */
@@ -16,6 +17,7 @@ function wrapName(n?: string): string {
 }
 
 export function meVsMarketRadar(radar: Diagnosis['radar'], opts: { mini?: boolean } = {}): EChartsOption {
+  const obsidian = isObsidian.value;
   const brand = cssVar('--brand');
   const brand2 = cssVar('--brand-2');
   const text1 = cssVar('--text-1') || '#eef4fc';
@@ -44,15 +46,17 @@ export function meVsMarketRadar(radar: Diagnosis['radar'], opts: { mini?: boolea
       splitNumber: 5,
       axisName: { color: text2, fontSize: opts.mini ? 11 : 12, formatter: wrapName },
       axisLine: {
-        lineStyle: { color: 'rgba(124, 140, 255, 0.22)' },
+        lineStyle: { color: obsidian ? 'rgba(255, 255, 255, 0.08)' : 'rgba(124, 140, 255, 0.22)' },
       },
       splitLine: {
-        lineStyle: { color: 'rgba(124, 140, 255, 0.24)', width: 1 },
+        lineStyle: { color: obsidian ? 'rgba(255, 255, 255, 0.08)' : 'rgba(124, 140, 255, 0.24)', width: 1 },
       },
       splitArea: {
         show: true,
         areaStyle: {
-          color: ['rgba(45, 212, 230, 0.03)', 'rgba(12, 20, 38, 0.38)'],
+          color: obsidian
+            ? ['rgba(255, 255, 255, 0.015)', 'rgba(255, 255, 255, 0.035)']
+            : ['rgba(45, 212, 230, 0.03)', 'rgba(12, 20, 38, 0.38)'],
         },
       },
     },
@@ -65,37 +69,55 @@ export function meVsMarketRadar(radar: Diagnosis['radar'], opts: { mini?: boolea
             value: radar.map((r) => r.market),
             symbol: 'diamond',
             symbolSize: opts.mini ? 3 : 5,
-            lineStyle: { color: brand2, width: 2, type: 'dashed' },
-            itemStyle: { color: brand2 },
-            areaStyle: { color: alpha(brand2, 0.14) },
+            lineStyle: obsidian
+              ? { color: brand2, width: 1.8, type: 'dashed', shadowBlur: 0 }
+              : { color: brand2, width: 2, type: 'dashed' },
+            itemStyle: obsidian ? { color: brand2, shadowBlur: 0 } : { color: brand2 },
+            areaStyle: { color: alpha(brand2, obsidian ? 0.08 : 0.14) },
           },
           {
             name: '我',
             value: radar.map((r) => r.me),
             symbol: 'circle',
             symbolSize: opts.mini ? 4 : 6,
-            lineStyle: { color: brand, width: 2.2, shadowBlur: 10, shadowColor: alpha(brand, 0.55) },
-            itemStyle: {
-              color: brand,
-              borderColor: text1,
-              borderWidth: opts.mini ? 1 : 1.5,
-              shadowBlur: 12,
-              shadowColor: alpha(brand, 0.85),
-            },
-            areaStyle: {
-              color: {
-                type: 'radial',
-                x: 0.5,
-                y: 0.5,
-                r: 0.65,
-                colorStops: [
-                  { offset: 0, color: alpha(brand, 0.16) },
-                  { offset: 1, color: alpha(brand, 0.46) },
-                ],
-              },
-              shadowBlur: 20,
-              shadowColor: alpha(brand, 0.52),
-            },
+            lineStyle: obsidian
+              ? { color: brand, width: 2, shadowBlur: 0, shadowColor: 'transparent' }
+              : { color: brand, width: 2.2, shadowBlur: 10, shadowColor: alpha(brand, 0.55) },
+            itemStyle: obsidian
+              ? {
+                  color: brand,
+                  borderColor: text1,
+                  borderWidth: opts.mini ? 1 : 1.5,
+                  shadowBlur: 0,
+                  shadowColor: 'transparent',
+                }
+              : {
+                  color: brand,
+                  borderColor: text1,
+                  borderWidth: opts.mini ? 1 : 1.5,
+                  shadowBlur: 12,
+                  shadowColor: alpha(brand, 0.85),
+                },
+            areaStyle: obsidian
+              ? {
+                  color: alpha(brand, 0.16),
+                  shadowBlur: 0,
+                  shadowColor: 'transparent',
+                }
+              : {
+                  color: {
+                    type: 'radial',
+                    x: 0.5,
+                    y: 0.5,
+                    r: 0.65,
+                    colorStops: [
+                      { offset: 0, color: alpha(brand, 0.16) },
+                      { offset: 1, color: alpha(brand, 0.46) },
+                    ],
+                  },
+                  shadowBlur: 20,
+                  shadowColor: alpha(brand, 0.52),
+                },
           },
         ],
       },

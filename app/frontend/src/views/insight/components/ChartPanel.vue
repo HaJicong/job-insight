@@ -62,8 +62,8 @@ const isDrillable = computed(
 }
 .chart-panel :deep(.glass-card__foot) {
   padding: 10px 22px 11px;
-  border-top: 1px solid rgba(120, 160, 255, 0.12);
-  background: linear-gradient(180deg, rgba(6, 11, 24, 0.34), rgba(5, 9, 19, 0.56));
+  border-top: 1px solid var(--line);
+  background: var(--surface-sunken);
   border-radius: 0 0 var(--radius-card) var(--radius-card);
 }
 .chart-panel__note {
@@ -86,7 +86,7 @@ const isDrillable = computed(
 }
 .chart-panel__note-icon {
   margin-top: 3px;
-  color: rgba(130, 175, 255, 0.8);
+  color: var(--text-3);
 }
 .chart-panel__drill {
   display: inline-flex;
@@ -97,23 +97,19 @@ const isDrillable = computed(
   height: 22px;
   padding: 0 9px 0 8px;
   border-radius: 999px;
-  border: 1px solid rgba(45, 212, 230, 0.32);
-  background: linear-gradient(135deg, rgba(45, 212, 230, 0.11), rgba(124, 140, 255, 0.08));
+  border: 1px solid color-mix(in srgb, var(--brand) 32%, transparent);
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
   color: var(--brand);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.02em;
   line-height: 1;
   white-space: nowrap;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
-    0 0 12px rgba(45, 212, 230, 0.12);
 }
 .chart-panel__drill-dot {
   width: 5px;
   height: 5px;
   border-radius: 50%;
   background: var(--brand);
-  box-shadow: 0 0 7px var(--brand);
 }
 </style>

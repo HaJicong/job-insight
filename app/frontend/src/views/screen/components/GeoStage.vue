@@ -14,8 +14,9 @@ import type { ECElementEvent } from 'echarts/core';
 import BaseChart from '@/components/charts/BaseChart.vue';
 import SkillChip from '@/components/common/SkillChip.vue';
 import type { CityOpportunity } from '@/api/types';
-import { ensureEchartsGl } from '@/theme/echarts';
+import { ensureChinaMap, ensureEchartsGl } from '@/theme/echarts';
 import { alpha, cssVar, mix } from '@/theme/cssVar';
+import { isObsidian, themeMode } from '@/theme/mode';
 import { escapeHtml } from '@/utils/escape';
 import { formatNumber, formatPercent, formatSalary } from '@/utils/format';
 import { asOption, extent, salaryColorIn, tierColor, tipRow, tipTitle } from '@/views/insight/shared';
@@ -43,13 +44,15 @@ function webglAvailable(): boolean {
 onMounted(async () => {
   void dims.loadSkills().catch(() => undefined);
   if (route.query.mode === '2d' || !webglAvailable()) {
+    await ensureChinaMap().catch(() => undefined);
     mode.value = '2d';
     return;
   }
   try {
-    await ensureEchartsGl();
+    await Promise.all([ensureEchartsGl(), ensureChinaMap()]);
     mode.value = '3d';
   } catch {
+    await ensureChinaMap().catch(() => undefined);
     mode.value = '2d';
   }
 });
@@ -59,6 +62,16 @@ const list = computed(() => props.cities.filter((c) => c.lng != null && c.lat !=
 const byJobs = computed(() => [...list.value].sort((a, b) => (b.jobCnt ?? 0) - (a.jobCnt ?? 0)));
 const salaryRange = computed(() => extent(list.value.map((c) => c.salaryMedian ?? NaN)));
 const colorOf = (c: CityOpportunity) => salaryColorIn(c.salaryMedian, salaryRange.value[0], salaryRange.value[1]);
+const obsidianBarStops = ['#1e6494', '#2dd4e6', '#f5c451', '#ff8c42'] as const;
+function barColorOf(c: CityOpportunity): string {
+  if (!isObsidian.value) return colorOf(c);
+  const [min, max] = salaryRange.value;
+  const v = c.salaryMedian;
+  const t = v == null || !Number.isFinite(v) || max <= min ? 0.5 : Math.min(Math.max((v - min) / (max - min), 0), 1);
+  const x = t * (obsidianBarStops.length - 1);
+  const i = Math.min(Math.floor(x), obsidianBarStops.length - 2);
+  return mix(obsidianBarStops[i]!, obsidianBarStops[i + 1]!, x - i);
+}
 const homeCity = computed(() => list.value.find((c) => c.city === props.home) ?? byJobs.value[0] ?? null);
 const targets = computed(() => byJobs.value.filter((c) => c.city !== homeCity.value?.city).slice(0, 8));
 
@@ -75,7 +88,7 @@ function cityTip(c: CityOpportunity) {
   return (
     tipTitle(c.cityTier ? `${c.city} · ${c.cityTier}` : c.city) +
     tipRow(cssVar('--brand'), '岗位数', formatNumber(c.jobCnt)) +
-    tipRow(colorOf(c), '薪资中位数', formatSalary(c.salaryMedian)) +
+    tipRow(barColorOf(c), '薪资中位数', formatSalary(c.salaryMedian)) +
     tipRow(cssVar('--ok'), '应届友好率', formatPercent(c.freshRatio)) +
     `<div style="margin-top:4px;font-size:11px;color:${escapeHtml(cssVar('--brand'))}">点击锁定城市卡片</div>`
   );
@@ -84,16 +97,18 @@ function cityTip(c: CityOpportunity) {
 // ---------------- 3D ----------------
 const brand = () => cssVar('--brand');
 function barData(focusName: string | null) {
+  const obsidian = isObsidian.value;
   return list.value.map((c) => {
     const on = c.city === focusName;
     const isHub = c.city === homeCity.value?.city;
+    const baseColor = barColorOf(c);
     return {
       name: c.city,
       value: [c.lng, c.lat, c.jobCnt],
       c,
       itemStyle: {
-        color: on ? mix(colorOf(c), '#ffffff', 0.58) : isHub ? cssVar('--brand') : colorOf(c),
-        opacity: on || isHub ? 1 : 0.92,
+        color: on ? mix(baseColor, '#ffffff', obsidian ? 0.45 : 0.58) : isHub ? cssVar('--brand') : baseColor,
+        opacity: on || isHub ? 1 : obsidian ? 0.94 : 0.92,
       },
       label: on
         ? {
@@ -101,13 +116,13 @@ function barData(focusName: string | null) {
             distance: 1.6,
             formatter: `${c.city}  ${formatNumber(c.jobCnt)}`,
             color: cssVar('--text-1'),
-            fontSize: 18,
+            fontSize: obsidian ? 15 : 18,
             fontWeight: 700,
-            backgroundColor: alpha(cssVar('--bg-1'), 0.88),
-            borderColor: brand(),
-            borderWidth: 1.2,
-            padding: [6, 11],
-            borderRadius: 5,
+            backgroundColor: obsidian ? 'rgba(9, 13, 21, 0.92)' : alpha(cssVar('--bg-1'), 0.88),
+            borderColor: obsidian ? 'rgba(45, 212, 230, 0.52)' : brand(),
+            borderWidth: obsidian ? 1 : 1.2,
+            padding: obsidian ? [5, 10] : [6, 11],
+            borderRadius: obsidian ? 4 : 5,
           }
         : { show: false },
     };
@@ -127,8 +142,9 @@ function arc(a: CityOpportunity, b: CityOpportunity): number[][] {
 const betaFor = (c: CityOpportunity | null) => (c ? Math.max(-16, Math.min(16, ((c.lng ?? 110) - 110) * 0.9)) : 0);
 
 const option3D = computed(() => {
+  const obsidian = isObsidian.value;
   const home = homeCity.value;
-  const land = mix(cssVar('--bg-2'), cssVar('--brand-2'), 0.22);
+  const land = obsidian ? '#161e2e' : mix(cssVar('--bg-2'), cssVar('--brand-2'), 0.22);
   return asOption({
     tooltip: { formatter: (p: { data?: { c?: CityOpportunity } }) => (p.data?.c ? cityTip(p.data.c) : '') },
     geo3D: {
@@ -140,21 +156,25 @@ const option3D = computed(() => {
       environment: 'none',
       shading: 'lambert',
       light: {
-        main: { color: cssVar('--text-1'), intensity: 1.22, shadow: false, alpha: 50, beta: 30 },
-        ambient: { color: cssVar('--brand-2'), intensity: 0.6 },
+        main: obsidian
+          ? { color: '#eef4ff', intensity: 1.35, shadow: false, alpha: 52, beta: 26 }
+          : { color: cssVar('--text-1'), intensity: 1.22, shadow: false, alpha: 50, beta: 30 },
+        ambient: obsidian ? { color: '#8fa8cc', intensity: 0.42 } : { color: cssVar('--brand-2'), intensity: 0.6 },
       },
-      itemStyle: { color: land, opacity: 0.96, borderWidth: 1.2, borderColor: alpha(brand(), 0.85) },
-      emphasis: { label: { show: false }, itemStyle: { color: mix(land, cssVar('--brand'), 0.3) } },
+      itemStyle: obsidian
+        ? { color: land, opacity: 0.98, borderWidth: 1.05, borderColor: 'rgba(148, 196, 232, 0.44)' }
+        : { color: land, opacity: 0.96, borderWidth: 1.2, borderColor: alpha(brand(), 0.85) },
+      emphasis: { label: { show: false }, itemStyle: { color: obsidian ? '#22314a' : mix(land, cssVar('--brand'), 0.3) } },
       label: { show: false },
       groundPlane: { show: false },
-      postEffect: { enable: true, bloom: { enable: true, bloomIntensity: 0.26 } },
+      postEffect: { enable: true, bloom: { enable: true, bloomIntensity: obsidian ? 0.09 : 0.26 } },
       temporalSuperSampling: { enable: true },
       viewControl: {
         projection: 'perspective',
-        distance: 106,
-        alpha: 48,
+        distance: obsidian ? 102 : 106,
+        alpha: obsidian ? 46 : 48,
         beta: betaFor(focusCity),
-        center: [0, 0, -6],
+        center: obsidian ? [0, 0, -5] : [0, 0, -6],
         minAlpha: 25,
         maxAlpha: 75,
         zoomSensitivity: 0,
@@ -170,9 +190,9 @@ const option3D = computed(() => {
         type: 'bar3D',
         coordinateSystem: 'geo3D',
         shading: 'lambert',
-        barSize: 0.95,
-        minHeight: 0.45,
-        bevelSize: 0.35,
+        barSize: obsidian ? 0.88 : 0.95,
+        minHeight: obsidian ? 0.55 : 0.45,
+        bevelSize: obsidian ? 0.25 : 0.35,
         bevelSmoothness: 2,
         animationDurationUpdate: 900,
         data: barData(focusCity?.city ?? null),
@@ -183,8 +203,12 @@ const option3D = computed(() => {
         coordinateSystem: 'geo3D',
         polyline: true,
         blendMode: 'lighter',
-        effect: { show: true, period: 2.8, trailWidth: 4.5, trailLength: 0.34, trailOpacity: 1, trailColor: brand() },
-        lineStyle: { width: 1.6, color: cssVar('--brand-2'), opacity: 0.62 },
+        effect: obsidian
+          ? { show: true, period: 3.0, trailWidth: 3.2, trailLength: 0.38, trailOpacity: 0.95, trailColor: brand() }
+          : { show: true, period: 2.8, trailWidth: 4.5, trailLength: 0.34, trailOpacity: 1, trailColor: brand() },
+        lineStyle: obsidian
+          ? { width: 1.15, color: 'rgba(148, 196, 232, 0.45)', opacity: 0.38 }
+          : { width: 1.6, color: cssVar('--brand-2'), opacity: 0.62 },
         silent: true,
         data: home ? targets.value.map((t) => ({ coords: arc(home, t) })) : [],
       },
@@ -203,12 +227,13 @@ const option3D = computed(() => {
 
 // ---------------- 2D 降级 ----------------
 const option2D = computed(() => {
+  const obsidian = isObsidian.value;
   const home = homeCity.value;
   const maxJobs = Math.max(...list.value.map((c) => c.jobCnt ?? 0), 1);
   const size = (c: CityOpportunity) => 5 + Math.sqrt((c.jobCnt ?? 0) / maxJobs) * 26;
   const top = new Set(carousel.value.map((c) => c.city));
   const geoCommon = { map: 'china', roam: false, layoutSize: '96%', silent: false };
-  const point = (c: CityOpportunity) => ({ name: c.city, value: [c.lng, c.lat, c.jobCnt], c, symbolSize: size(c), itemStyle: { color: colorOf(c) } });
+  const point = (c: CityOpportunity) => ({ name: c.city, value: [c.lng, c.lat, c.jobCnt], c, symbolSize: size(c), itemStyle: { color: barColorOf(c) } });
   return asOption({
     tooltip: { formatter: (p: { data?: { c?: CityOpportunity } }) => (p.data?.c ? cityTip(p.data.c) : '') },
     geo: [
@@ -218,7 +243,9 @@ const option2D = computed(() => {
         layoutCenter: ['50%', '52.4%'],
         silent: true,
         z: 1,
-        itemStyle: { areaColor: alpha(cssVar('--brand-2'), 0.38), borderColor: alpha(cssVar('--brand-2'), 0.4), shadowColor: alpha(brand(), 0.6), shadowBlur: 40 },
+        itemStyle: obsidian
+          ? { areaColor: 'rgba(17, 24, 39, 0.55)', borderColor: 'rgba(148, 196, 232, 0.18)', shadowColor: 'rgba(45, 212, 230, 0.18)', shadowBlur: 18 }
+          : { areaColor: alpha(cssVar('--brand-2'), 0.38), borderColor: alpha(cssVar('--brand-2'), 0.4), shadowColor: alpha(brand(), 0.6), shadowBlur: 40 },
       },
       {
         ...geoCommon,
@@ -232,14 +259,14 @@ const option2D = computed(() => {
             y: 0.5,
             r: 0.8,
             colorStops: [
-              { offset: 0, color: mix(cssVar('--bg-2'), cssVar('--brand-2'), 0.34) },
-              { offset: 1, color: cssVar('--bg-1') },
+              { offset: 0, color: obsidian ? '#1c2638' : mix(cssVar('--bg-2'), cssVar('--brand-2'), 0.34) },
+              { offset: 1, color: obsidian ? '#111827' : cssVar('--bg-1') },
             ],
           },
-          borderColor: alpha(brand(), 0.78),
-          borderWidth: 1.2,
+          borderColor: obsidian ? 'rgba(148, 196, 232, 0.42)' : alpha(brand(), 0.78),
+          borderWidth: obsidian ? 1.05 : 1.2,
         },
-        emphasis: { itemStyle: { areaColor: alpha(brand(), 0.25) }, label: { show: false } },
+        emphasis: { itemStyle: { areaColor: obsidian ? '#22314a' : alpha(brand(), 0.25) }, label: { show: false } },
       },
     ],
     series: [
@@ -273,7 +300,9 @@ const option2D = computed(() => {
         zlevel: 3,
         silent: true,
         effect: { show: true, period: 3.2, trailLength: 0.45, symbol: 'circle', symbolSize: 5.5, color: brand() },
-        lineStyle: { color: cssVar('--brand-2'), width: 1.4, opacity: 0.48, curveness: 0.28 },
+        lineStyle: obsidian
+          ? { color: 'rgba(148, 196, 232, 0.45)', width: 1.2, opacity: 0.35, curveness: 0.28 }
+          : { color: cssVar('--brand-2'), width: 1.4, opacity: 0.48, curveness: 0.28 },
         data: home ? targets.value.map((t) => ({ coords: [[home.lng, home.lat], [t.lng, t.lat]] })) : [],
       },
     ],
@@ -369,11 +398,18 @@ watch(homeCity, () => {
     void nextTick(() => applyFocus());
   }
 });
+watch(themeMode, () => {
+  if (props.active && mode.value !== 'pending') {
+    void nextTick(() => applyFocus());
+  }
+});
 onBeforeUnmount(stop);
 
 // ---------------- 卡片 ----------------
 const topSkills = computed(() => (Array.isArray(focus.value?.topSkills) ? focus.value!.topSkills!.slice(0, 2) : []));
-const legendStops = computed(() => ['--salary-0', '--salary-1', '--salary-2', '--salary-3'].map((v) => `var(${v})`).join(', '));
+const legendStops = computed(() =>
+  isObsidian.value ? obsidianBarStops.join(', ') : ['--salary-0', '--salary-1', '--salary-2', '--salary-3'].map((v) => `var(${v})`).join(', '),
+);
 const availablePresets = computed(() => hubPresets.filter((name) => list.value.some((c) => c.city === name)));
 </script>
 
@@ -486,7 +522,7 @@ const availablePresets = computed(() => hubPresets.filter((name) => list.value.s
             <span>岗位数</span><b class="num">{{ formatNumber(focus.jobCnt) }}</b>
           </div>
           <div>
-            <span>中位薪资</span><b class="num" :style="{ color: colorOf(focus) }">{{ formatSalary(focus.salaryMedian) }}</b>
+            <span>中位薪资</span><b class="num" :style="{ color: barColorOf(focus) }">{{ formatSalary(focus.salaryMedian) }}</b>
           </div>
           <div>
             <span>应届友好率</span><b class="num">{{ formatPercent(focus.freshRatio) }}</b>
@@ -933,5 +969,111 @@ const availablePresets = computed(() => hubPresets.filter((name) => list.value.s
   .pedestal__sweep {
     animation: none;
   }
+}
+
+/* ---------- Round 4 Obsidian Pilot ---------- */
+html[data-theme='obsidian'] .pedestal {
+  opacity: 0.34;
+}
+html[data-theme='obsidian'] .ped__ring--outer {
+  stroke: rgba(148, 196, 232, 0.28);
+  stroke-width: 1.2;
+  filter: none;
+}
+html[data-theme='obsidian'] .ped__ring--dash {
+  stroke: rgba(148, 163, 184, 0.22);
+  stroke-width: 1.5;
+}
+html[data-theme='obsidian'] .ped__ring--inner {
+  stroke: rgba(45, 212, 230, 0.22);
+}
+html[data-theme='obsidian'] .ped__ring--dot {
+  stroke: rgba(148, 163, 184, 0.16);
+}
+html[data-theme='obsidian'] .ped__cross {
+  stroke: rgba(148, 163, 184, 0.08);
+}
+html[data-theme='obsidian'] .pedestal__sweep {
+  opacity: 0.18;
+}
+html[data-theme='obsidian'] .card-slot {
+  width: 416px;
+}
+html[data-theme='obsidian'] .card {
+  padding: 11px 14px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: rgba(10, 14, 22, 0.86);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+html[data-theme='obsidian'] .card::before {
+  height: 1px;
+  background: linear-gradient(90deg, var(--brand), transparent 70%);
+  opacity: 0.7;
+}
+html[data-theme='obsidian'] .card__city {
+  font-size: 20px;
+  text-shadow: none;
+}
+html[data-theme='obsidian'] .card__grid {
+  gap: 8px;
+  margin: 8px 0 7px;
+}
+html[data-theme='obsidian'] .card__grid b {
+  font-size: 20px;
+  line-height: 24px;
+}
+html[data-theme='obsidian'] .card__ctl {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.11);
+}
+html[data-theme='obsidian'] .card__ctl:hover {
+  color: var(--brand);
+  border-color: var(--brand);
+}
+html[data-theme='obsidian'] .card__hub-btn {
+  border-color: rgba(45, 212, 230, 0.32);
+  background: rgba(45, 212, 230, 0.08);
+}
+html[data-theme='obsidian'] .card__hub-btn:hover {
+  background: var(--brand);
+  color: var(--text-on-brand);
+  box-shadow: none;
+}
+html[data-theme='obsidian'] .card__dot.is-on,
+html[data-theme='obsidian'] .card__progress i {
+  box-shadow: none;
+}
+html[data-theme='obsidian'] .legend {
+  width: 310px;
+  padding: 9px 12px;
+  gap: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(10, 14, 22, 0.84);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.48);
+  font-size: 11.5px;
+}
+html[data-theme='obsidian'] .legend__bar {
+  height: 5px;
+}
+html[data-theme='obsidian'] .hub-pill {
+  padding: 1px 6.5px;
+  border-color: rgba(255, 255, 255, 0.11);
+  background: rgba(255, 255, 255, 0.04);
+}
+html[data-theme='obsidian'] .hub-pill:hover {
+  color: var(--text-1);
+  border-color: var(--brand);
+}
+html[data-theme='obsidian'] .hub-pill.is-active {
+  border-color: transparent;
+  background: var(--brand);
+  color: var(--text-on-brand);
+  box-shadow: none;
 }
 </style>

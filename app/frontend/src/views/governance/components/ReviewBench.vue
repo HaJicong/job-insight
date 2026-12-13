@@ -593,11 +593,15 @@ const levelOptions = [
   gap: 8px 12px;
   margin-top: 14px;
   padding: 9px 14px;
-  border: 1px solid color-mix(in srgb, var(--brand) 32%, var(--line));
+  border: 1px solid color-mix(in srgb, var(--brand) 30%, var(--line));
   border-radius: var(--radius-ctl);
-  background:
-    linear-gradient(90deg, color-mix(in srgb, var(--brand) 10%, rgba(7, 13, 28, 0.72)), rgba(7, 13, 28, 0.72) 45%, color-mix(in srgb, var(--ok) 9%, rgba(7, 13, 28, 0.72)));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--brand) 8%, var(--surface-sunken)),
+    var(--surface-sunken) 48%,
+    color-mix(in srgb, var(--ok) 8%, var(--surface-sunken))
+  );
+  box-shadow: var(--specular-top);
 }
 .loop-strip__badge {
   display: inline-flex;
@@ -652,9 +656,8 @@ const levelOptions = [
   height: 20px;
   padding: 0 8px;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--ok) 58%, transparent);
-  background: color-mix(in srgb, var(--ok) 15%, transparent);
-  box-shadow: 0 0 12px -2px color-mix(in srgb, var(--ok) 45%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ok) 55%, transparent);
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
   color: var(--ok);
   font-size: 11px;
   font-weight: 600;
@@ -765,17 +768,12 @@ const levelOptions = [
   width: 3px;
   border-radius: 2px;
   background: var(--c);
-  box-shadow: 0 0 10px var(--c);
 }
 .sk.is-focus {
   --c: var(--brand);
-  border-color: color-mix(in srgb, var(--brand) 85%, transparent);
-  background:
-    linear-gradient(90deg, color-mix(in srgb, var(--brand) 13%, var(--surface-sunken)), var(--surface-sunken) 68%);
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--brand) 48%, transparent),
-    0 0 26px -5px color-mix(in srgb, var(--brand) 65%, transparent),
-    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  border-color: color-mix(in srgb, var(--brand) 78%, transparent);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--brand) 11%, var(--surface-sunken)), var(--surface-sunken) 68%);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--brand) 38%, transparent);
 }
 .sk.is-confirmed { --c: var(--ok); background: color-mix(in srgb, var(--ok) 7%, var(--surface-sunken)); }
 .sk.is-rejected { --c: var(--risk); background: color-mix(in srgb, var(--risk) 7%, var(--surface-sunken)); }
@@ -803,7 +801,7 @@ const levelOptions = [
   width: 21px;
   height: 21px;
   border-radius: 6px;
-  background: rgba(120, 160, 255, 0.12);
+  background: var(--surface-2, var(--bg-2));
   font-size: 11px;
   font-weight: 600;
   color: var(--text-3);
@@ -811,7 +809,6 @@ const levelOptions = [
 .sk.is-focus .sk__idx {
   color: var(--text-on-brand);
   background: var(--brand);
-  box-shadow: 0 0 12px color-mix(in srgb, var(--brand) 70%, transparent);
 }
 .sk__level {
   font-size: var(--fs-12);
@@ -886,7 +883,6 @@ const levelOptions = [
   color: var(--bg-0);
   border-color: var(--v);
   background: var(--v);
-  box-shadow: 0 0 14px color-mix(in srgb, var(--v) 50%, transparent);
   animation: tick 260ms var(--ease);
 }
 @keyframes tick {
@@ -1004,7 +1000,7 @@ kbd {
   border-radius: 50%;
   color: var(--ok);
   background: color-mix(in srgb, var(--ok) 14%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ok) 45%, transparent), 0 0 32px color-mix(in srgb, var(--ok) 35%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ok) 45%, transparent);
 }
 .finish.is-celebrate .finish__icon { animation: bounce-in 700ms var(--ease-out-expo) both; }
 @keyframes bounce-in {

@@ -2,13 +2,27 @@
 /**
  * S4 岗位匹配：用我的技能档案逐岗计算匹配度（必备 1、加分 0.5），按匹配分排序分页。
  * 筛选：岗位类别、城市档、城市、仅应届友好、θ（缺省取档案目标）；θ 只决定「可投」标识，不改变排序。
- * 每条岗位卡：匹配分环、已具备 / 缺失双色技能条、薪资与同城同类分位、应届友好 / 经验门槛偏高 / 学历不达标（置灰）；点开详情抽屉。
+ * 每条岗位卡：匹配分环、已具备 / 缺失双色技能条、薪资与同城同类分位、应届友好 / 经验门槛偏高 / 学历不达标（置灰）、收藏与对比；点开详情抽屉。
  */
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { NButton, NPagination, NRadioButton, NRadioGroup, NSelect, NSlider, NSwitch } from 'naive-ui';
 import { useDebounceFn } from '@vueuse/core';
-import { AlertTriangle, Award, BarChart3, Check, ChevronRight, Database, Layers, RotateCcw, SearchX, Server, Sparkles, Stethoscope } from 'lucide-vue-next';
+import {
+  AlertTriangle,
+  Award,
+  BarChart3,
+  BookmarkCheck,
+  Check,
+  ChevronRight,
+  Database,
+  Layers,
+  RotateCcw,
+  SearchX,
+  Server,
+  Sparkles,
+  Stethoscope,
+} from 'lucide-vue-next';
 import { getProfile } from '@/api/career';
 import { matchJobs } from '@/api/jobs';
 import { getCityOpportunity } from '@/api/market';
@@ -18,14 +32,17 @@ import GlassCard from '@/components/common/GlassCard.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
 import SkeletonBlock from '@/components/common/SkeletonBlock.vue';
 import CountUpNumber from '@/components/effects/CountUpNumber.vue';
+import CompareDockBar from '@/components/job/CompareDockBar.vue';
 import JobDetailDrawer from '@/components/job/JobDetailDrawer.vue';
 import JobMatchCard from './components/JobMatchCard.vue';
 import { regionOptions } from '@/components/job/labels';
 import { useDimsStore } from '@/stores/dims';
+import { useShortlistStore } from '@/stores/shortlist';
 import { formatNumber } from '@/utils/format';
 
 const router = useRouter();
 const dims = useDimsStore();
+const shortlist = useShortlistStore();
 
 const filters = reactive({ category: null as string | null, tier: 'ALL', city: null as string | null, freshOnly: false, theta: 0.6 });
 const page = ref(1);
@@ -34,6 +51,7 @@ const size = 10;
 const profile = ref<Profile | null>(null);
 const cities = ref<CityOpportunity[]>([]);
 const result = ref<Page<JobMatch> | null>(null);
+const jobTitleMap = reactive<Record<string, string>>({});
 const loading = ref(true);
 const error = ref('');
 let seq = 0;
@@ -83,7 +101,12 @@ async function fetchPage() {
       page: page.value,
       size,
     });
-    if (my === seq) result.value = r;
+    if (my === seq) {
+      result.value = r;
+      for (const item of r.items) {
+        jobTitleMap[item.jobId] = item.jobTitle;
+      }
+    }
   } catch (e) {
     if (my === seq) error.value = (e as Error).message;
   } finally {
@@ -144,6 +167,7 @@ function openJob(id: string) {
 }
 
 onMounted(async () => {
+  void shortlist.ensureLoaded();
   const [p, c] = await Promise.allSettled([getProfile(), getCityOpportunity(), dims.loadDims(), dims.loadSkills()]);
   if (p.status === 'fulfilled') {
     profile.value = p.value;
@@ -165,6 +189,11 @@ onMounted(async () => {
   <div class="jb">
     <PageHeader eyebrow="S4 · Job Match" title="岗位匹配" description="用你的技能档案逐岗计算匹配度（必备技能计 1、加分计 0.5），按匹配分排序；学历不达标的岗位置灰，经验门槛偏高的单独标出。">
       <template #actions>
+        <n-button secondary @click="router.push('/app/shortlist')">
+          <template #icon><BookmarkCheck :size="16" /></template>
+          <span>意向备选池</span>
+          <span v-if="shortlist.counts.all > 0" class="jb__pool-badge num">{{ shortlist.counts.all }}</span>
+        </n-button>
         <n-button secondary @click="router.push('/app/check')">
           <template #icon><Stethoscope :size="16" /></template>
           编辑技能档案
@@ -216,21 +245,21 @@ onMounted(async () => {
         <span class="jb-pill is-total">
           <Layers :size="13" />
           岗位总数
-          <b class="num"><CountUpNumber :value="result?.total ?? null" :duration="700" /></b>
+          <b class="num-cond"><CountUpNumber :value="result?.total ?? null" :duration="700" /></b>
           <small>按匹配分排序</small>
         </span>
         <template v-if="result?.items.length">
           <span class="jb-pill is-ok num">
             <Check :size="13" :stroke-width="2.8" />
-            本页可投 <b>{{ pageStats.eligible }}</b><small>/ {{ result.items.length }}</small>
+            本页可投 <b class="num-cond">{{ pageStats.eligible }}</b><small>/ {{ result.items.length }}</small>
           </span>
           <span v-if="pageStats.high" class="jb-pill is-high num">
             <Award :size="13" />
-            高匹配优选 <b>{{ pageStats.high }}</b>
+            高匹配优选 <b class="num-cond">{{ pageStats.high }}</b>
           </span>
           <span class="jb-pill is-fresh num">
             <Sparkles :size="13" />
-            应届友好 <b>{{ pageStats.fresh }}</b>
+            应届友好 <b class="num-cond">{{ pageStats.fresh }}</b>
           </span>
         </template>
       </div>
@@ -277,7 +306,7 @@ onMounted(async () => {
       <n-button size="small" @click="fetchPage">重试</n-button>
     </EmptyState>
     <div v-else-if="loading && !result" class="jb__grid">
-      <SkeletonBlock v-for="n in 6" :key="n" :height="200" radius="var(--radius-card)" />
+      <SkeletonBlock v-for="n in 6" :key="n" :height="220" radius="var(--radius-card)" />
     </div>
     <EmptyState v-else-if="result && !result.items.length" :icon="SearchX" title="没有符合筛选的岗位" :description="emptyFilterDescription">
       <n-button size="small" @click="resetFilters">恢复档案目标</n-button>
@@ -290,11 +319,27 @@ onMounted(async () => {
       <n-pagination :page="page" :page-size="size" :item-count="result.total" :page-slot="7" @update:page="onPage" />
     </div>
 
+    <CompareDockBar :job-titles="jobTitleMap" />
     <JobDetailDrawer v-model:show="drawer" :job-id="drawerJob" />
   </div>
 </template>
 
 <style scoped>
+.jb__pool-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--brand) 18%, var(--surface-sunken));
+  border: 1px solid color-mix(in srgb, var(--brand) 42%, transparent);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--brand);
+}
 .jb__filters {
   margin-bottom: 16px;
 }
@@ -305,10 +350,14 @@ onMounted(async () => {
   gap: 14px 20px;
 }
 @media (max-width: 1280px) {
-  .jb__filter-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .jb__filter-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 @media (max-width: 640px) {
-  .jb__filter-grid { grid-template-columns: 1fr; }
+  .jb__filter-grid {
+    grid-template-columns: 1fr;
+  }
 }
 .jb__field {
   /* 标签行 + 控件行固定高度，不同控件的标签与控件各自对齐 */
@@ -361,7 +410,9 @@ onMounted(async () => {
   font-size: var(--fs-12);
   color: var(--gap);
 }
-.jb__warn span { flex: 1; }
+.jb__warn span {
+  flex: 1;
+}
 .jb__summary {
   display: flex;
   flex-wrap: wrap;
@@ -372,10 +423,8 @@ onMounted(async () => {
   padding: 10px 14px;
   border-radius: var(--radius-ctl);
   border: 1px solid var(--line);
-  background:
-    linear-gradient(120deg, rgba(45, 212, 230, 0.06), rgba(124, 140, 255, 0.04) 55%, transparent),
-    rgba(11, 19, 37, 0.65);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  background: var(--surface-1, var(--surface));
+  box-shadow: var(--specular-top);
   scroll-margin-top: calc(var(--topbar-h) + 16px);
 }
 .jb__telemetry {
@@ -391,52 +440,49 @@ onMounted(async () => {
   height: 28px;
   padding: 0 11px;
   border-radius: 999px;
-  border: 1px solid var(--line-strong);
-  background: rgba(16, 26, 48, 0.72);
+  border: 1px solid var(--line);
+  background: var(--surface-2, var(--bg-2));
   font-size: var(--fs-12);
   color: var(--text-2);
   white-space: nowrap;
 }
 .jb-pill b {
-  font-family: var(--font-num-cond);
   font-size: var(--fs-16);
   font-weight: 600;
   color: var(--text-1);
 }
 .jb-pill small {
   font-size: 12px;
-  color: var(--text-2);
+  color: var(--text-3);
 }
 .jb-pill.is-total {
-  border-color: color-mix(in srgb, var(--brand) 44%, var(--line));
-  background: linear-gradient(135deg, rgba(45, 212, 230, 0.14), rgba(16, 26, 48, 0.78));
+  border-color: color-mix(in srgb, var(--brand) 38%, var(--line));
+  background: color-mix(in srgb, var(--brand) 10%, var(--surface-2, var(--bg-2)));
   color: var(--brand);
 }
 .jb-pill.is-total b {
   font-size: var(--fs-20);
   color: var(--text-1);
-  text-shadow: var(--text-glow);
 }
 .jb-pill.is-ok {
-  border-color: color-mix(in srgb, var(--ok) 46%, transparent);
-  background: color-mix(in srgb, var(--ok) 12%, rgba(16, 26, 48, 0.75));
+  border-color: color-mix(in srgb, var(--ok) 42%, var(--line));
+  background: color-mix(in srgb, var(--ok) 10%, var(--surface-2, var(--bg-2)));
   color: var(--ok);
 }
 .jb-pill.is-ok b {
   color: var(--ok);
-  text-shadow: 0 0 12px rgba(61, 220, 151, 0.42);
 }
 .jb-pill.is-high {
-  border-color: rgba(45, 212, 230, 0.48);
-  background: linear-gradient(135deg, rgba(45, 212, 230, 0.16), rgba(61, 220, 151, 0.14));
-  color: #bdfbf0;
+  border-color: color-mix(in srgb, var(--brand) 42%, var(--line));
+  background: color-mix(in srgb, var(--brand) 12%, var(--surface-2, var(--bg-2)));
+  color: var(--brand);
 }
 .jb-pill.is-high b {
-  color: #eef4fc;
+  color: var(--text-1);
 }
 .jb-pill.is-fresh {
-  border-color: color-mix(in srgb, var(--brand-2) 42%, transparent);
-  background: color-mix(in srgb, var(--brand-2) 12%, rgba(16, 26, 48, 0.75));
+  border-color: color-mix(in srgb, var(--brand-2) 40%, var(--line));
+  background: color-mix(in srgb, var(--brand-2) 10%, var(--surface-2, var(--bg-2)));
   color: var(--text-2);
 }
 .jb__legend {
@@ -460,12 +506,13 @@ onMounted(async () => {
 }
 .jb__legend i.is-have {
   background: var(--ok);
-  box-shadow: 0 0 6px color-mix(in srgb, var(--ok) 45%, transparent);
 }
-.jb__legend i.is-req { background: var(--gap); }
+.jb__legend i.is-req {
+  background: var(--gap);
+}
 .jb__legend i.is-pref {
   border: 1px solid color-mix(in srgb, var(--gap) 45%, transparent);
-  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--gap) 80%, transparent) 0 3px, transparent 3px 5px);
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--gap) 76%, transparent) 0 3px, transparent 3px 5px);
 }
 .jb__guide-body {
   display: flex;
@@ -478,7 +525,9 @@ onMounted(async () => {
   gap: 16px;
 }
 @media (max-width: 760px) {
-  .jb__guide-head { flex-direction: column; }
+  .jb__guide-head {
+    flex-direction: column;
+  }
 }
 .jb__guide-icon {
   display: grid;
@@ -488,8 +537,8 @@ onMounted(async () => {
   height: 46px;
   border-radius: 14px;
   color: var(--brand);
-  background: var(--grad-brand-soft);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 42%, transparent);
+  background: color-mix(in srgb, var(--brand) 12%, var(--surface-sunken));
+  border: 1px solid color-mix(in srgb, var(--brand) 36%, transparent);
 }
 .jb__guide-copy {
   flex: 1;
@@ -513,7 +562,9 @@ onMounted(async () => {
   align-self: center;
 }
 @media (max-width: 760px) {
-  .jb__guide-cta { align-self: flex-start; }
+  .jb__guide-cta {
+    align-self: flex-start;
+  }
 }
 .jb__preset-grid {
   display: grid;
@@ -521,10 +572,14 @@ onMounted(async () => {
   gap: 12px;
 }
 @media (max-width: 1180px) {
-  .jb__preset-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .jb__preset-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 @media (max-width: 580px) {
-  .jb__preset-grid { grid-template-columns: 1fr; }
+  .jb__preset-grid {
+    grid-template-columns: 1fr;
+  }
 }
 .jb__preset {
   display: flex;
@@ -533,22 +588,21 @@ onMounted(async () => {
   min-width: 0;
   padding: 10px 14px;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--p-c) 36%, var(--line));
-  background: linear-gradient(135deg, color-mix(in srgb, var(--p-c) 14%, transparent), rgba(11, 19, 37, 0.72) 72%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  border: 1px solid var(--line);
+  background: var(--surface-1, var(--surface));
   color: var(--text-1);
   text-decoration: none;
   transition:
     transform var(--dur-1) var(--ease),
-    border-color var(--dur-2) var(--ease),
+    border-color var(--dur-1) var(--ease),
+    background var(--dur-1) var(--ease),
     box-shadow var(--dur-2) var(--ease);
 }
 .jb__preset:hover {
-  transform: translateY(-2px);
-  border-color: color-mix(in srgb, var(--p-c) 76%, #fff);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.18),
-    0 0 22px -4px color-mix(in srgb, var(--p-c) 55%, transparent);
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--p-c) 56%, var(--line-strong));
+  background: var(--surface-2, var(--bg-2));
+  box-shadow: var(--shadow-card);
 }
 .jb__preset-icon {
   display: grid;
@@ -558,8 +612,8 @@ onMounted(async () => {
   height: 32px;
   border-radius: 50%;
   color: var(--p-c);
-  background: color-mix(in srgb, var(--p-c) 16%, var(--bg-1));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--p-c) 45%, transparent);
+  background: color-mix(in srgb, var(--p-c) 14%, var(--surface-sunken));
+  border: 1px solid color-mix(in srgb, var(--p-c) 36%, transparent);
 }
 .jb__preset-text {
   display: flex;
@@ -586,14 +640,14 @@ onMounted(async () => {
 }
 .jb__preset-go {
   flex-shrink: 0;
-  color: var(--text-2);
-  opacity: 0.75;
-  transition: transform var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+  color: var(--text-3);
+  transition:
+    transform var(--dur-1) var(--ease),
+    color var(--dur-1) var(--ease);
 }
 .jb__preset:hover .jb__preset-go {
   transform: translateX(2px);
   color: var(--p-c);
-  opacity: 1;
 }
 .jb__grid {
   display: grid;
@@ -601,9 +655,13 @@ onMounted(async () => {
   gap: 16px;
   transition: opacity var(--dur-2) var(--ease);
 }
-.jb__grid.is-busy { opacity: 0.6; }
+.jb__grid.is-busy {
+  opacity: 0.6;
+}
 @media (max-width: 1100px) {
-  .jb__grid { grid-template-columns: 1fr; }
+  .jb__grid {
+    grid-template-columns: 1fr;
+  }
 }
 .jb__pager {
   display: flex;

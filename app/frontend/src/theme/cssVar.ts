@@ -2,15 +2,36 @@
  * 运行时读取 tokens.css 的 CSS 变量，让 Naive UI / ECharts / 技能色板与 CSS 共用同一份令牌。
  * tokens.css 在 main.ts 里最先导入，读取时一定已生效。
  */
+import { shallowRef } from 'vue';
+
 const cache = new Map<string, string>();
 
+/** 主题切换代际号：每次清空 CSS 变量缓存时递增，驱动依赖 cssVar/readTokens 的 computed 自动重算 */
+export const themeEpoch = shallowRef(0);
+
+export function clearCssVarCache(): void {
+  cache.clear();
+  themeEpoch.value += 1;
+}
+
 export function cssVar(name: string): string {
+  void themeEpoch.value;
   const hit = cache.get(name);
   if (hit !== undefined) return hit;
   const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   if (!value && import.meta.env.DEV) console.warn(`[tokens] 未定义的 CSS 变量 ${name}`);
   cache.set(name, value);
   return value;
+}
+
+/** 读取可选 CSS 变量，未定义时静默回退到 fallbackVar（不触发 DEV 警告） */
+export function cssVarOr(name: string, fallbackVar: string): string {
+  void themeEpoch.value;
+  const hit = cache.get(name);
+  if (hit !== undefined) return hit || cssVar(fallbackVar);
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  cache.set(name, value);
+  return value || cssVar(fallbackVar);
 }
 
 export function cssPx(name: string): number {
@@ -50,6 +71,8 @@ export function readTokens() {
     bg1: cssVar('--bg-1'),
     bg2: cssVar('--bg-2'),
     surface: cssVar('--surface'),
+    surface1: cssVarOr('--surface-1', '--surface'),
+    surface2: cssVarOr('--surface-2', '--bg-2'),
     surfaceStrong: cssVar('--surface-strong'),
     surfaceHover: cssVar('--surface-hover'),
     surfaceSunken: cssVar('--surface-sunken'),

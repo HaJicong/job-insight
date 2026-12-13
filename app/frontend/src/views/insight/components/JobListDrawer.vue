@@ -159,9 +159,7 @@ const salaryOf = (j: JobBrief) => j.salaryText || (j.salaryAvg ? formatSalary(j.
 .drawer-hero__glow {
   position: absolute;
   inset: -20px -26px -18px -26px;
-  background:
-    radial-gradient(85% 130% at 8% 0%, color-mix(in srgb, var(--brand) 22%, transparent), transparent 68%),
-    radial-gradient(65% 100% at 92% 0%, color-mix(in srgb, var(--brand-2) 16%, transparent), transparent 72%);
+  background: radial-gradient(80% 120% at 8% 0%, var(--aurora-cyan), transparent 68%);
   pointer-events: none;
   z-index: 0;
 }
@@ -176,15 +174,14 @@ const salaryOf = (j: JobBrief) => j.salaryText || (j.salaryAvg ? formatSalary(j.
   margin-bottom: 6px;
   padding: 2px 9px 2px 7px;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--brand) 36%, transparent);
-  background: color-mix(in srgb, var(--brand) 10%, rgba(6, 10, 20, 0.5));
+  border: 1px solid color-mix(in srgb, var(--brand) 30%, var(--line));
+  background: color-mix(in srgb, var(--brand) 8%, var(--surface-sunken));
 }
 .drawer-hero__dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
   background: var(--brand);
-  box-shadow: 0 0 8px var(--brand);
 }
 .drawer-title {
   margin: 0;
@@ -195,7 +192,6 @@ const salaryOf = (j: JobBrief) => j.salaryText || (j.salaryAvg ? formatSalary(j.
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-1);
-  text-shadow: 0 0 22px color-mix(in srgb, var(--brand) 30%, transparent);
 }
 .summary {
   display: flex;
@@ -205,9 +201,8 @@ const salaryOf = (j: JobBrief) => j.salaryText || (j.salaryAvg ? formatSalary(j.
   margin-bottom: 14px;
   padding: 8px 12px;
   border-radius: var(--radius-ctl);
-  border: 1px solid rgba(130, 175, 255, 0.14);
-  background: rgba(8, 14, 28, 0.52);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--line);
+  background: var(--surface-sunken);
 }
 .summary :deep(.n-tag),
 .summary :deep(.n-button) {
@@ -228,7 +223,6 @@ const salaryOf = (j: JobBrief) => j.salaryText || (j.salaryAvg ? formatSalary(j.
   letter-spacing: 0.02em;
   line-height: 1.1;
   color: var(--brand);
-  text-shadow: 0 0 16px color-mix(in srgb, var(--brand) 48%, transparent);
 }
 .jobs {
   display: flex;
@@ -249,10 +243,10 @@ const salaryOf = (j: JobBrief) => j.salaryText || (j.salaryAvg ? formatSalary(j.
   gap: 7px;
   width: 100%;
   padding: 13px 38px 13px 16px;
-  border: 1px solid rgba(130, 175, 255, 0.16);
+  border: 1px solid var(--line);
   border-radius: var(--radius-ctl);
-  background: linear-gradient(180deg, rgba(16, 27, 50, 0.72), rgba(7, 13, 26, 0.78));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  background: var(--surface-1, var(--surface));
+  box-shadow: var(--specular-top);
   overflow: hidden;
   text-align: left;
   color: inherit;
@@ -271,7 +265,6 @@ const salaryOf = (j: JobBrief) => j.salaryText || (j.salaryAvg ? formatSalary(j.
   width: 3px;
   border-radius: 0 3px 3px 0;
   background: var(--brand);
-  box-shadow: 0 0 10px var(--brand);
   opacity: 0;
   transform: scaleY(0.45);
   transition:
@@ -280,14 +273,9 @@ const salaryOf = (j: JobBrief) => j.salaryText || (j.salaryAvg ? formatSalary(j.
 }
 .job:hover,
 .job:focus-visible {
-  border-color: color-mix(in srgb, var(--brand) 48%, transparent);
-  background:
-    radial-gradient(90% 140% at 0% 50%, color-mix(in srgb, var(--brand) 10%, transparent), transparent 65%),
-    var(--surface-hover);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.15),
-    0 10px 26px -12px rgba(0, 0, 0, 0.55),
-    0 0 20px -8px color-mix(in srgb, var(--brand) 32%, transparent);
+  border-color: var(--line-strong);
+  background: var(--surface-2, var(--surface-hover));
+  box-shadow: var(--shadow-card);
 }
 .job:focus-visible {
   outline: 2px solid var(--brand);
@@ -324,7 +312,6 @@ const salaryOf = (j: JobBrief) => j.salaryText || (j.salaryAvg ? formatSalary(j.
   letter-spacing: 0.02em;
   line-height: 1.2;
   color: var(--brand);
-  text-shadow: 0 0 16px color-mix(in srgb, var(--brand) 38%, transparent);
 }
 .job__meta {
   display: flex;

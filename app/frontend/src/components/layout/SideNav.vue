@@ -266,4 +266,114 @@ const engineText = computed(() => {
   transition: all var(--dur-1) var(--ease);
 }
 .side__toggle:hover { color: var(--text-1); border-color: var(--line-strong); }
+
+/* ========== Round 4: Obsidian SideNav Overrides ========== */
+html[data-theme='obsidian'] .side {
+  padding: 12px 12px 14px;
+}
+html[data-theme='obsidian'] .side.is-mini {
+  padding: 12px 10px 14px;
+}
+html[data-theme='obsidian'] .side__brand {
+  height: 44px;
+  margin-bottom: 12px;
+}
+html[data-theme='obsidian'] .side__brand :deep(.brand__icon) {
+  filter: none;
+}
+html[data-theme='obsidian'] .side__group + .side__group {
+  margin-top: 18px;
+}
+html[data-theme='obsidian'] .side__group-title {
+  padding: 0 10px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  opacity: 0.85;
+}
+html[data-theme='obsidian'] .side__item {
+  height: 36px;
+  margin: 2px 0;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+}
+html[data-theme='obsidian'] .is-mini .side__item {
+  padding: 0;
+}
+html[data-theme='obsidian'] .side__item:hover {
+  background: rgba(255, 255, 255, 0.045);
+}
+html[data-theme='obsidian'] .side__item.is-active {
+  background: var(--surface-2);
+  border-color: transparent;
+  box-shadow: none;
+}
+html[data-theme='obsidian'] .side__item.is-active::before {
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  border-radius: 999px;
+  background: var(--brand);
+  box-shadow: none;
+}
+html[data-theme='obsidian'] .side__item.is-active .side__icon {
+  color: var(--brand);
+  filter: none;
+}
+html[data-theme='obsidian'] .side__item.is-highlight {
+  margin-top: 4px;
+  border-color: var(--line);
+  background: var(--surface-1);
+  box-shadow: none;
+}
+html[data-theme='obsidian'] .side__item.is-highlight:hover {
+  border-color: rgba(45, 212, 230, 0.45);
+  background: var(--surface-2);
+  box-shadow: none;
+}
+html[data-theme='obsidian'] .side__badge {
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  opacity: 0.78;
+}
+html[data-theme='obsidian'] .side__item.is-active .side__badge {
+  border: none;
+  background: transparent;
+  color: var(--brand);
+  opacity: 1;
+}
+html[data-theme='obsidian'] .side__badge.is-live {
+  border: none;
+  background: transparent;
+  color: var(--brand);
+  font-weight: 600;
+  opacity: 0.95;
+}
+html[data-theme='obsidian'] .side__status {
+  padding: 6px 8px;
+  border: none;
+  background: transparent;
+  color: var(--text-3);
+}
+html[data-theme='obsidian'] .side__status-icon {
+  color: var(--text-3);
+}
+html[data-theme='obsidian'] .side__status-dot.is-on,
+html[data-theme='obsidian'] .side__status-dot.is-dual {
+  box-shadow: none;
+}
+html[data-theme='obsidian'] .side__toggle {
+  border-radius: var(--radius-sm);
+  background: transparent;
+}
+html[data-theme='obsidian'] .side__toggle:hover {
+  background: var(--surface-2);
+}
 </style>

@@ -200,7 +200,6 @@ onBeforeUnmount(stopTimer);
           </defs>
           <line x1="100" y1="10" x2="900" y2="10" class="pipeline__track" />
           <line x1="100" y1="10" x2="900" y2="10" class="pipeline__glow" />
-          <line x1="100" y1="10" x2="900" y2="10" class="pipeline__packet" pathLength="1000" />
           <g v-for="(px, idx) in pinXs" :key="px" class="pipeline__pin" :class="{ 'is-active': activeIdx === idx }">
             <line :x1="px" y1="10" :x2="px" y2="36" class="pipeline__stem" />
             <circle :cx="px" cy="10" r="4.5" class="pipeline__dot" />
@@ -238,7 +237,7 @@ onBeforeUnmount(stopTimer);
 
       <!-- 底部检视详情舱 -->
       <Transition name="arch-swap" mode="out-in">
-        <GlassCard :key="active.id" :tone="active.tone" glow padding="lg" class="inspector">
+        <GlassCard :key="active.id" :tone="active.tone" padding="lg" class="inspector">
           <div class="inspector__grid">
             <div class="inspector__info">
               <div class="inspector__eyebrow">
@@ -299,8 +298,8 @@ onBeforeUnmount(stopTimer);
   position: relative;
   padding: 76px clamp(16px, 4vw, 56px) 32px;
   background:
-    radial-gradient(60% 50% at 50% 0%, rgba(45, 212, 230, 0.08), transparent 70%),
-    radial-gradient(50% 60% at 85% 60%, rgba(124, 140, 255, 0.08), transparent 70%);
+    radial-gradient(60% 50% at 50% 0%, var(--aurora-cyan), transparent 70%),
+    radial-gradient(50% 60% at 85% 60%, var(--aurora-indigo), transparent 70%);
 }
 .arch-sec__inner {
   position: relative;
@@ -340,7 +339,7 @@ onBeforeUnmount(stopTimer);
   padding: 0 14px;
   border-radius: 999px;
   border: 1px solid var(--line-strong);
-  background: rgba(16, 26, 48, 0.72);
+  background: var(--surface-1, var(--surface));
   color: var(--text-2);
   font-size: var(--fs-12);
   font-weight: 600;
@@ -351,12 +350,13 @@ onBeforeUnmount(stopTimer);
 .arch-ctl:hover {
   color: var(--text-1);
   border-color: var(--brand);
-  box-shadow: 0 0 16px rgba(45, 212, 230, 0.28);
+  background: var(--surface-2, var(--bg-2));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--brand) 22%, transparent);
 }
 .arch-ctl--hot {
   color: var(--brand);
-  border-color: rgba(45, 212, 230, 0.45);
-  background: linear-gradient(135deg, rgba(45, 212, 230, 0.14), rgba(124, 140, 255, 0.12));
+  border-color: color-mix(in srgb, var(--brand) 42%, transparent);
+  background: var(--surface-2, var(--bg-2));
 }
 
 /* ---------- 五阶段管道 ---------- */
@@ -382,14 +382,6 @@ onBeforeUnmount(stopTimer);
   stroke-width: 2.5;
   opacity: 0.55;
 }
-.pipeline__packet {
-  stroke: #ffffff;
-  stroke-width: 3.5;
-  stroke-linecap: round;
-  stroke-dasharray: 32 218;
-  filter: drop-shadow(0 0 6px #fff) drop-shadow(0 0 14px var(--brand));
-  animation: arch-flow 4.2s linear infinite;
-}
 .pipeline__stem {
   stroke: var(--line-strong);
   stroke-width: 1.6;
@@ -409,11 +401,7 @@ onBeforeUnmount(stopTimer);
 .pipeline__pin.is-active .pipeline__dot {
   fill: #ffffff;
   stroke: var(--brand);
-  filter: drop-shadow(0 0 8px var(--brand));
-}
-@keyframes arch-flow {
-  from { stroke-dashoffset: 1000; }
-  to { stroke-dashoffset: 0; }
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--brand) 65%, transparent));
 }
 
 .pipeline__grid {
@@ -431,7 +419,7 @@ onBeforeUnmount(stopTimer);
   padding: 15px 16px 14px;
   border-radius: var(--radius-card);
   border: 1px solid var(--line);
-  background: rgba(16, 26, 48, 0.72);
+  background: var(--surface-1, var(--surface));
   box-shadow: var(--specular-top);
   text-align: left;
   cursor: pointer;
@@ -442,24 +430,35 @@ onBeforeUnmount(stopTimer);
     box-shadow var(--dur-2) var(--ease),
     background var(--dur-2) var(--ease);
 }
+.stage-node::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--c), transparent);
+  opacity: 0;
+  transition: opacity var(--dur-2) var(--ease);
+  pointer-events: none;
+}
 .stage-node[data-tone='violet'] { --c: var(--brand-2); }
 .stage-node[data-tone='ok'] { --c: var(--ok); }
 .stage-node[data-tone='gap'] { --c: var(--gap); }
 
 .stage-node:hover {
   transform: translateY(-2px);
-  border-color: color-mix(in srgb, var(--c) 55%, transparent);
+  border-color: var(--line-strong);
+  background: var(--surface-2, var(--surface-hover));
 }
 .stage-node.is-active {
-  transform: translateY(-4px);
-  border-color: var(--c);
-  background:
-    radial-gradient(120% 100% at 0% 0%, color-mix(in srgb, var(--c) 18%, transparent), transparent 65%),
-    rgba(18, 29, 53, 0.92);
-  box-shadow:
-    var(--specular-top),
-    0 18px 40px -14px rgba(0, 0, 0, 0.65),
-    0 0 28px -8px color-mix(in srgb, var(--c) 55%, transparent);
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--c) 45%, var(--line-strong));
+  background: var(--surface-strong);
+  box-shadow: var(--shadow-card);
+}
+.stage-node.is-active::before {
+  opacity: 1;
 }
 .stage-node__top {
   display: flex;
@@ -502,7 +501,7 @@ onBeforeUnmount(stopTimer);
 .stage-node.is-active .stage-node__icon {
   color: var(--text-on-brand);
   background: var(--c);
-  box-shadow: 0 0 16px color-mix(in srgb, var(--c) 70%, transparent);
+  box-shadow: none;
 }
 .stage-node__title {
   margin: 0;
@@ -531,7 +530,7 @@ onBeforeUnmount(stopTimer);
   right: 0;
   bottom: 0;
   height: 2px;
-  background: rgba(130, 175, 255, 0.1);
+  background: var(--line);
 }
 .stage-node__bar i {
   display: block;
@@ -601,8 +600,8 @@ onBeforeUnmount(stopTimer);
   gap: 6px;
   padding: 4px 11px;
   border-radius: 999px;
-  border: 1px solid var(--line-strong);
-  background: rgba(6, 10, 20, 0.48);
+  border: 1px solid var(--line);
+  background: var(--surface-sunken);
   font-size: 12px;
   color: var(--text-1);
 }
@@ -617,7 +616,7 @@ onBeforeUnmount(stopTimer);
   padding: 12px 14px;
   border-radius: var(--radius-ctl);
   border: 1px solid var(--line);
-  background: rgba(6, 10, 20, 0.5);
+  background: var(--surface-sunken);
 }
 .wh-bar__head {
   display: flex;
@@ -642,7 +641,6 @@ onBeforeUnmount(stopTimer);
   height: 100%;
   border-radius: 3px;
   background: var(--c);
-  box-shadow: 0 0 10px var(--c);
 }
 .wh-bar__legend {
   display: flex;
@@ -682,16 +680,16 @@ onBeforeUnmount(stopTimer);
   padding: 12px 16px;
   border-radius: var(--radius-ctl);
   border: 1px solid var(--line);
-  background: rgba(6, 10, 20, 0.52);
+  background: var(--surface-sunken);
 }
 .metric-box__val {
   grid-area: val;
-  min-width: 98px;
-  font-size: 28px;
+  min-width: 108px;
+  font-size: 32px;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   line-height: 1.05;
   color: var(--brand);
-  text-shadow: var(--text-glow);
 }
 .metric-box__label {
   grid-area: label;

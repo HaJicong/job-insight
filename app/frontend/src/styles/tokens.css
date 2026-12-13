@@ -137,3 +137,47 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* ========== Round 4: Obsidian Flagship Theme (Zero changes to :root / ?theme=r3) ========== */
+html[data-theme='obsidian'] {
+  /* Elevation ramp (projector-safe ΔL* >= 4.2 per primary tier) */
+  --bg-0: #0a0b0e;
+  --bg-1: #0f1115;
+  --bg-2: #242830;
+  --surface: #14161b;
+  --surface-1: #14161b;
+  --surface-2: #1c1f26;
+  --surface-strong: rgba(20, 22, 27, 0.94);
+  --surface-hover: #262b34;
+  --surface-sunken: #08090c;
+
+  /* Neutral projector-visible hairlines */
+  --line: rgba(255, 255, 255, 0.11);
+  --line-strong: rgba(255, 255, 255, 0.22);
+  --specular-top: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+
+  /* Text hierarchy (WCAG AAA/AA on surface-1) */
+  --text-1: #f2f4f7;
+  --text-2: #a8b1be;
+  --text-3: #7d8694;
+
+  /* Soft semantic fills */
+  --brand-soft: rgba(45, 212, 230, 0.12);
+  --gap-soft: rgba(255, 181, 71, 0.12);
+
+  /* Restrained shadows & effects */
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.36), 0 10px 28px -12px rgba(0, 0, 0, 0.45);
+  --shadow-pop: 0 18px 48px -12px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --glass-blur: blur(12px);
+  --aurora-cyan: rgba(45, 212, 230, 0.04);
+  --aurora-indigo: rgba(124, 140, 255, 0.04);
+  --grad-border: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.06));
+  --grad-brand-soft: linear-gradient(135deg, rgba(45, 212, 230, 0.12) 0%, rgba(124, 140, 255, 0.08) 100%);
+  --glow-brand: 0 0 18px rgba(45, 212, 230, 0.24);
+  --glow-brand-strong: 0 0 24px rgba(45, 212, 230, 0.32);
+  --glow-gap: 0 0 16px rgba(255, 181, 71, 0.24);
+  --text-glow: none;
+
+  /* Compact chrome height (propagates to TopBar & sticky offsets) */
+  --topbar-h: 56px;
+}

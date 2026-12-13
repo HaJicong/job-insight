@@ -488,6 +488,86 @@ export interface JobMatch extends JobBrief {
   expWarn: boolean;
 }
 
+export interface CompareJobItem {
+  jobId: string;
+  jobTitle: string | null;
+  companyName: string | null;
+  companySize: string | null;
+  industryL1: string | null;
+  city: string | null;
+  cityTier: string | null;
+  district: string | null;
+  jobCategory: string | null;
+  categoryCn: string | null;
+  educationLevel: string | null;
+  experienceText: string | null;
+  expWarn: boolean;
+  salaryText: string | null;
+  salaryMin: number | null;
+  salaryMax: number | null;
+  salaryAvg: number | null;
+  salaryPct: number | null;
+  isFreshFriendly: boolean;
+  isAiRelated: boolean;
+  jobUrl: string | null;
+  matchScore: number;
+  eduOk: boolean;
+  eligible: boolean;
+  haveCount: number;
+  missingRequiredCount: number;
+  missingPreferredCount: number;
+  have: string[];
+  missing: Array<{
+    skillId: string;
+    skillName: string;
+    categoryL1: string | null;
+    required: boolean;
+  }>;
+}
+
+export interface CompareMatrixRow {
+  skillId: string;
+  skillName: string;
+  categoryL1: string | null;
+  categoryL1Cn: string | null;
+  userLevel: Proficiency | null;
+  jobCount: number;
+  requiredCount: number;
+  levels: Array<SkillLevel | null>;
+}
+
+export interface CompareSharedMissing {
+  skillId: string;
+  skillName: string;
+  categoryL1: string | null;
+  categoryL1Cn: string | null;
+  coveredJobs: number;
+  requiredJobs: number;
+  jobIndices: number[];
+  learnCost: number;
+  hours: number;
+  pen: number;
+  prem: number | null;
+}
+
+export interface CompareProjectedScore {
+  jobId: string;
+  beforeScore: number;
+  afterScore: number;
+  beforeEligible: boolean;
+  afterEligible: boolean;
+}
+
+export interface JobCompareRes {
+  theta: number;
+  hasProfile: boolean;
+  jobs: CompareJobItem[];
+  skillMatrix: CompareMatrixRow[];
+  sharedMissing: CompareSharedMissing[];
+  projectedSkillIds: string[];
+  projectedScores: CompareProjectedScore[];
+}
+
 // ============================== 2.4 S1 JD 透镜 ==============================
 
 export interface JdParseReq {
@@ -518,7 +598,40 @@ export interface LensSkill {
   known: boolean;
   categoryL1?: string;
   categoryL1Cn?: string;
+  /** v0.4：当前用户在个人档案中对该技能的掌握程度 */
+  userLevel?: Proficiency | null;
   market?: LensSkillMarket;
+}
+
+export interface JdHaveSkill {
+  skillId: string;
+  skillName: string;
+  categoryL1: string | null;
+  jdLevel: 'required' | 'preferred';
+  userLevel: Proficiency;
+}
+
+export interface JdMissingSkill {
+  skillId: string;
+  skillName: string;
+  categoryL1: string | null;
+  learnCost: number;
+  pen: number | null;
+  prem: number | null;
+}
+
+export interface JdFitSummary {
+  hasProfile: boolean;
+  matchScore: number | null;
+  requiredTotal: number;
+  requiredHave: number;
+  preferredTotal: number;
+  preferredHave: number;
+  verdict: 'no_profile' | 'strong' | 'reach' | 'gap';
+  verdictLabel: string;
+  haveSkills: JdHaveSkill[];
+  missingRequired: JdMissingSkill[];
+  missingPreferred: JdMissingSkill[];
 }
 
 export interface SimilarJob {
@@ -541,10 +654,32 @@ export interface JdParseResult {
   category?: string;
   categoryCn?: string;
   skills: LensSkill[];
+  /** v0.4：与当前个人技能档案的即时人岗匹配摘要 */
+  fit?: JdFitSummary;
   similarJobs: SimilarJob[];
   quota: { used: number; limit: number };
   elapsedMs: number;
   degradedReason?: string;
+}
+
+export interface JdAdviceReq {
+  title?: string;
+  category?: string;
+  skills: Array<{
+    skillId?: string | null;
+    name: string;
+    level: 'required' | 'preferred';
+    evidence?: string | null;
+  }>;
+}
+
+export interface JdAdviceRes {
+  method: 'llm' | 'template';
+  summary: string;
+  resumeTips: Array<{ skill: string; tip: string }>;
+  interviewQuestions: Array<{ skill: string; question: string; focus: string }>;
+  actionPlan: string;
+  fit: JdFitSummary;
 }
 
 // ============================== 2.5 S2 技能体检 / S3 学习路线 / 档案 ==============================
@@ -666,10 +801,234 @@ export interface LearningPlan {
   createdAt?: string;
 }
 
+export interface CompareTracksReq {
+  regionScope?: RegionScope;
+  educationLevel?: string;
+  theta?: number;
+  skills?: ProfileSkill[];
+}
+
+export interface TrackCompareItem {
+  category: string;
+  categoryCn: string;
+  isTech: boolean;
+  scopeUsed: string;
+  fallback: boolean;
+  match: number;
+  eligible: number;
+  totalInGroup: number;
+  eligibleRatio: number;
+  eligibleMedianSalary: number | null;
+  trackMedianSalary: number | null;
+  topStrengths: Array<{ skillId: string; skillName: string; categoryL1: string | null }>;
+  topGaps: Array<{ skillId: string; skillName: string; categoryL1: string | null; unlock: number; learnCost: number; hours: number }>;
+  sprintHours: number;
+  eligibleAfterSprint: number;
+  recommended: boolean;
+}
+
+export interface CompareTracksRes {
+  regionScope: string;
+  educationLevel: string;
+  theta: number;
+  currentTargetCategory: string;
+  tracks: TrackCompareItem[];
+}
+
+export interface SimulateReq {
+  category?: string;
+  regionScope?: RegionScope;
+  educationLevel?: string;
+  theta?: number;
+  baseSkills?: ProfileSkill[];
+  addSkills?: Array<{ skillId: string; level?: Proficiency }>;
+  removeSkillIds?: string[];
+  overrideRegionScope?: RegionScope;
+  overrideEducationLevel?: string;
+}
+
+export interface SimState {
+  match: number;
+  eligible: number;
+  totalInGroup: number;
+  scopeUsed: string;
+  fallback: boolean;
+  educationLevel: string;
+  salarySampleN: number;
+  salaryP25: number | null;
+  salaryMedian: number | null;
+  salaryP75: number | null;
+}
+
+export interface SimulateRes {
+  before: SimState;
+  after: SimState;
+  delta: {
+    matchDelta: number;
+    eligibleDelta: number;
+    eligibleDeltaPct: number | null;
+    salaryMedianDelta: number | null;
+    salaryMedianDeltaPct: number | null;
+    addedSkills: Array<{
+      skillId: string;
+      skillName: string;
+      categoryL1: string | null;
+      learnCost: number;
+      hours: number;
+      action?: 'add' | 'upgrade';
+      targetLevel?: Proficiency;
+    }>;
+    addedHours: number;
+    unlockPer15h: number | null;
+  };
+  newlyUnlockedSamples: Array<{
+    jobId: string;
+    jobTitle: string;
+    companyName: string;
+    city: string;
+    cityTier: string;
+    salaryAvg: number | null;
+    educationLevel: string | null;
+    beforeScore: number;
+    afterScore: number;
+  }>;
+}
+
+export interface GoldenStacksReq {
+  category?: string;
+  regionScope?: RegionScope;
+  educationLevel?: string;
+  theta?: number;
+  skills?: ProfileSkill[];
+}
+
+export interface GoldenStackOwnedSkill {
+  skillId: string;
+  skillName: string;
+  categoryL1: string | null;
+  userLevel: Proficiency;
+}
+
+export interface GoldenStackMissingSkill {
+  skillId: string;
+  skillName: string;
+  categoryL1: string | null;
+  learnCost: number;
+  hours: number;
+  topAnchor: string | null;
+  lift: number | null;
+  conf: number | null;
+  pairCnt: number | null;
+}
+
+export interface GoldenStackItem {
+  communityId: number;
+  communityLabel: string;
+  ownedSkills: GoldenStackOwnedSkill[];
+  missingSkills: GoldenStackMissingSkill[];
+  stackJobCnt: number;
+  stackMedianSalary: number | null;
+  singleMedianSalary: number | null;
+  bundlePremium: number | null;
+  unlockJobs: number;
+  missingHours: number;
+  avgLift: number;
+  completion: number;
+}
+
+export interface GoldenStacksRes {
+  category: string;
+  categoryCn: string;
+  /** 社区维度：当前 category 或回退后的 'ALL' */
+  scopeUsed: string;
+  /** 社区维度是否回退到 ALL */
+  fallback: boolean;
+  /** 地域维度实际使用的范围（ALL / 一线 / 新一线 / 其他） */
+  regionScopeUsed?: string;
+  /** 地域维度是否因样本不足回退到 ALL */
+  regionFallback?: boolean;
+  stacks: GoldenStackItem[];
+}
+
+export type BookmarkStatus = 'saved' | 'applied' | 'interview' | 'offer';
+
+export interface BookmarkItem {
+  jobId: string;
+  jobTitle?: string | null;
+  companyName?: string | null;
+  city?: string | null;
+  cityTier?: string | null;
+  jobCategory?: string | null;
+  categoryCn?: string | null;
+  salaryText?: string | null;
+  salaryMin?: number | null;
+  salaryMax?: number | null;
+  salaryAvg?: number | null;
+  educationLevel?: string | null;
+  expBucket?: string | null;
+  isFreshFriendly?: boolean;
+  isAiRelated?: boolean;
+  postedDate?: string | null;
+  skillNames?: string[];
+  status: BookmarkStatus;
+  note: string | null;
+  createdAt: string;
+  updatedAt: string;
+  available: boolean;
+  matchScore: number | null;
+  salaryPct: number | null;
+  eduOk: boolean | null;
+}
+
+export interface BookmarkCounts {
+  all: number;
+  saved: number;
+  applied: number;
+  interview: number;
+  offer: number;
+}
+
+export interface BookmarkListRes {
+  tableReady: boolean;
+  items: BookmarkItem[];
+  counts: BookmarkCounts;
+}
+
+export interface SaveBookmarkReq {
+  jobId: string;
+  status?: BookmarkStatus;
+  note?: string;
+}
+
+export interface SaveBookmarkRes {
+  jobId: string;
+  status: BookmarkStatus;
+  note: string | null;
+  bookmarked: boolean;
+}
+
+export interface UpdateBookmarkReq {
+  jobId: string;
+  status?: BookmarkStatus;
+  note?: string;
+}
+
+export interface UpdateBookmarkRes {
+  jobId: string;
+  status: BookmarkStatus;
+  note: string | null;
+}
+
+export interface DeleteBookmarkRes {
+  jobId: string;
+  deleted: boolean;
+}
+
 // ============================== 2.6 S5 问数助手 ==============================
 
-export type AgentRoute = 'llm' | 'intent' | 'reject';
+export type AgentRoute = 'llm' | 'slot' | 'intent' | 'reject';
 export type AgentChartType = 'bar' | 'line' | 'pie' | 'heatmap' | 'table' | 'number';
+export type DrilldownDim = 'city' | 'category' | 'skill' | 'education' | 'tier' | 'industry' | 'jobId';
 
 export interface AgentChart {
   type: AgentChartType;
@@ -677,10 +1036,26 @@ export interface AgentChart {
   y?: string[];
 }
 
+export interface AgentDrilldown {
+  dim: DrilldownDim;
+  column: string;
+  columnIndex: number;
+  baseFilter: {
+    city?: string;
+    category?: string;
+    tier?: string;
+    education?: string;
+    industry?: string;
+    skillId?: string;
+    fresh?: boolean;
+  };
+}
+
 export interface AskReq {
   /** ≤ 300 字 */
   question: string;
-  sessionId?: number;
+  sessionId?: number | null;
+  resetContext?: boolean;
 }
 
 export interface AskResult {
@@ -696,6 +1071,9 @@ export interface AskResult {
   suggestions: string[];
   elapsedMs: number;
   rejectReason?: string;
+  contextUsed?: boolean;
+  matchedSlots?: Record<string, unknown>;
+  drilldown?: AgentDrilldown | null;
 }
 
 export interface SqlValidateResult {
@@ -727,6 +1105,9 @@ export interface AgentMessage {
   rejectReason?: string;
   elapsedMs?: number;
   createdAt: string;
+  drilldown?: AgentDrilldown | null;
+  contextUsed?: boolean;
+  matchedSlots?: Record<string, unknown>;
 }
 
 // ============================== 2.7 S7 标签治理中心 ==============================

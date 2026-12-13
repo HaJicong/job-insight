@@ -219,3 +219,66 @@
 .n-data-table .n-data-table-tr .n-data-table-th--fixed-right {
   background-color: var(--bg-1);
 }
+
+/* ========== Round 4: Obsidian Global Overrides (Scoped strictly to data-theme='obsidian') ========== */
+
+/* 中性细滚动条 */
+html[data-theme='obsidian'],
+html[data-theme='obsidian'] * {
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+}
+html[data-theme='obsidian']::-webkit-scrollbar-thumb,
+html[data-theme='obsidian'] *::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
+}
+html[data-theme='obsidian']::-webkit-scrollbar-thumb:hover,
+html[data-theme='obsidian'] *::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+/* 实底卡片表面（去除 R3 毛玻璃滤镜） */
+html[data-theme='obsidian'] .glass {
+  background: var(--surface-1);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* 扁平主按钮（去渐变与强辉光） */
+html[data-theme='obsidian'] .n-button--primary-type:not(.n-button--ghost):not(.n-button--text-type):not(.n-button--quaternary):not(.n-button--tertiary):not(.n-button--secondary) {
+  background-image: none;
+  background-color: var(--brand);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+html[data-theme='obsidian'] .n-button--primary-type:not(.n-button--ghost):not(.n-button--text-type):not(.n-button--quaternary):not(.n-button--tertiary):not(.n-button--secondary):not(.n-button--disabled):hover {
+  filter: brightness(1.06);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+
+/* 清除 R3 输入框与选择器聚焦渐变遮罩，改用克制青色细描边 */
+html[data-theme='obsidian'] .n-input.n-input--focus .n-input__state-border,
+html[data-theme='obsidian'] .n-base-selection.n-base-selection--focus .n-base-selection__state-border,
+html[data-theme='obsidian'] .n-base-selection.n-base-selection--active .n-base-selection__state-border {
+  border: 1px solid rgba(45, 212, 230, 0.62) !important;
+  background: none;
+  -webkit-mask: none;
+  mask: none;
+}
+
+/* 扁平 Tabs 下划线指示条 */
+html[data-theme='obsidian'] .n-tabs .n-tabs-bar {
+  background-image: none;
+  background-color: var(--brand);
+  box-shadow: none;
+}
+
+/* 实底浮层与抽屉 */
+html[data-theme='obsidian'] .n-popover:not(.n-popover--raw),
+html[data-theme='obsidian'] .n-dropdown-menu,
+html[data-theme='obsidian'] .n-base-select-menu,
+html[data-theme='obsidian'] .n-drawer {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html[data-theme='obsidian'] .n-drawer.n-drawer--right-placement {
+  border-left: 1px solid var(--line);
+}

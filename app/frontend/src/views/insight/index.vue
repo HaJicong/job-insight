@@ -141,7 +141,7 @@ function openJob(jobId: string) {
 
 <template>
   <div class="insight">
-    <PageHeader eyebrow="S6 · Market Insight" title="市场洞察中心" :description="`六个维度看清就业市场：${activeMeta.desc}`">
+    <PageHeader eyebrow="S6 · Market Insight" title="市场洞察中心" :description="`${activeMeta.code} ${activeMeta.label} · ${activeMeta.desc}`">
       <template #meta>
         <DataModeBadge :mode="overview?.batch.dataMode" size="sm" />
         <span v-if="batchText" class="batch num">{{ batchText }}</span>
@@ -171,15 +171,15 @@ function openJob(jobId: string) {
       </div>
     </GlassCard>
 
-    <nav class="dim-deck" aria-label="市场洞察六维切换舱">
-      <div class="dim-deck__grid" role="tablist" aria-label="六个市场分析维度">
+    <nav class="seg-deck" aria-label="市场洞察六维切换栏">
+      <div class="seg-rail" role="tablist" aria-label="六个市场分析维度">
         <button
           v-for="(t, idx) in tabs"
           :key="t.key"
           :id="`insight-tab-${t.key}`"
           type="button"
           role="tab"
-          class="dim-card"
+          class="seg-tab"
           :class="{ 'is-active': activeTab === t.key }"
           :aria-selected="activeTab === t.key"
           :aria-controls="`insight-panel-${t.key}`"
@@ -188,16 +188,9 @@ function openJob(jobId: string) {
           @click="setTab(t.key)"
           @keydown="onTabKeydown($event, idx)"
         >
-          <span class="dim-card__specular" aria-hidden="true" />
-          <span class="dim-card__top">
-            <span class="dim-card__code num">{{ t.code }}</span>
-            <span class="dim-card__icon" aria-hidden="true">
-              <component :is="t.icon" :size="17" :stroke-width="1.9" />
-            </span>
-          </span>
-          <span class="dim-card__title">{{ t.label }}</span>
-          <span class="dim-card__desc">{{ t.desc }}</span>
-          <span class="dim-card__beam" aria-hidden="true" />
+          <span class="seg-tab__code num">{{ t.code }}</span>
+          <component :is="t.icon" :size="15" :stroke-width="1.9" class="seg-tab__icon" aria-hidden="true" />
+          <span class="seg-tab__label">{{ t.label }}</span>
         </button>
       </div>
     </nav>
@@ -247,31 +240,27 @@ function openJob(jobId: string) {
   height: 38px;
   padding: 0 14px 0 10px;
   border-radius: var(--radius-pill);
-  border: 1px solid rgba(45, 212, 230, 0.48);
-  background:
-    radial-gradient(120% 140% at 0% 0%, rgba(45, 212, 230, 0.28), transparent 62%),
-    linear-gradient(135deg, rgba(16, 36, 62, 0.92) 0%, rgba(28, 35, 76, 0.9) 100%);
+  border: 1px solid color-mix(in srgb, var(--brand) 52%, transparent);
+  background: var(--surface-2, var(--bg-2));
   color: var(--text-1);
   font-size: var(--fs-14);
   font-weight: 600;
   letter-spacing: 0.02em;
   text-decoration: none;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.2),
-    0 0 22px rgba(45, 212, 230, 0.24),
-    0 8px 24px -10px rgba(0, 0, 0, 0.65);
+  box-shadow: var(--specular-top);
   transition:
     transform var(--dur-1) var(--ease),
     border-color var(--dur-1) var(--ease),
-    box-shadow var(--dur-2) var(--ease),
-    background var(--dur-2) var(--ease);
+    background var(--dur-1) var(--ease),
+    box-shadow var(--dur-2) var(--ease);
 }
 .screen-cta:hover {
-  transform: translateY(-1.5px);
-  border-color: rgba(45, 212, 230, 0.85);
+  transform: translateY(-1px);
+  border-color: var(--brand);
+  background: var(--surface-hover);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    var(--glow-brand-strong);
+    var(--specular-top),
+    0 6px 20px -8px color-mix(in srgb, var(--brand) 36%, transparent);
 }
 .screen-cta:active {
   transform: translateY(0) scale(0.985);
@@ -287,8 +276,8 @@ function openJob(jobId: string) {
   height: 24px;
   border-radius: 999px;
   color: var(--brand);
-  background: rgba(45, 212, 230, 0.16);
-  box-shadow: inset 0 0 0 1px rgba(45, 212, 230, 0.36);
+  background: color-mix(in srgb, var(--brand) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 30%, transparent);
 }
 .screen-cta__text {
   white-space: nowrap;
@@ -304,15 +293,13 @@ function openJob(jobId: string) {
   font-weight: 700;
   letter-spacing: 0.08em;
   color: var(--text-on-brand);
-  background: var(--grad-brand);
-  box-shadow: 0 0 12px rgba(45, 212, 230, 0.45);
+  background: var(--brand);
 }
 .screen-cta__live i {
   width: 5px;
   height: 5px;
   border-radius: 50%;
   background: var(--text-on-brand);
-  animation: live-pulse 2s ease-in-out infinite;
 }
 .screen-cta__arrow {
   color: var(--brand);
@@ -320,17 +307,6 @@ function openJob(jobId: string) {
 }
 .screen-cta:hover .screen-cta__arrow {
   transform: translate(1.5px, -1.5px);
-}
-@keyframes live-pulse {
-  0%,
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.42;
-    transform: scale(0.82);
-  }
 }
 
 /* ---------- 顶部 KPI 条 ---------- */
@@ -366,24 +342,115 @@ function openJob(jobId: string) {
   }
 }
 
-/* ---------- 六维全息切换舱 (6-Dimension Holographic Switcher Deck) ---------- */
-.dim-deck {
+/* ---------- 六维紧凑分段控制条 (46px Obsidian Segmented Control Bar) ---------- */
+.seg-deck {
   position: sticky;
   top: var(--topbar-h);
   z-index: 6;
   margin: -4px 0 0;
-  padding: 6px 0 4px;
-  background: linear-gradient(180deg, rgba(6, 10, 20, 0.92) 72%, transparent);
+  padding: 4px 0 6px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--bg-0) 94%, transparent) 78%, transparent);
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
 }
-.dim-deck__grid {
+html[data-theme='obsidian'] .seg-deck {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.seg-rail {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 12px;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface-sunken);
 }
-@media (max-width: 1200px) {
-  .dim-deck {
+.seg-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: var(--fs-14);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color var(--dur-1) var(--ease),
+    background var(--dur-1) var(--ease),
+    border-color var(--dur-1) var(--ease);
+}
+.seg-tab::after {
+  content: '';
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--brand);
+  opacity: 0;
+  transform: scaleX(0.45);
+  transition:
+    opacity var(--dur-1) var(--ease),
+    transform var(--dur-2) var(--ease);
+  pointer-events: none;
+}
+.seg-tab:hover {
+  color: var(--text-1);
+  background: color-mix(in srgb, var(--surface-2, var(--bg-2)) 55%, transparent);
+}
+.seg-tab:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+.seg-tab.is-active {
+  background: var(--surface-2, var(--bg-2));
+  border-color: var(--line);
+  color: var(--text-1);
+  font-weight: 600;
+  box-shadow: var(--specular-top);
+}
+.seg-tab.is-active::after {
+  opacity: 1;
+  transform: scaleX(1);
+}
+.seg-tab__code {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text-3);
+  transition: color var(--dur-1) var(--ease);
+}
+.seg-tab:hover .seg-tab__code,
+.seg-tab.is-active .seg-tab__code {
+  color: var(--brand);
+}
+.seg-tab__icon {
+  flex-shrink: 0;
+  color: var(--text-3);
+  transition: color var(--dur-1) var(--ease);
+}
+.seg-tab:hover .seg-tab__icon,
+.seg-tab.is-active .seg-tab__icon {
+  color: var(--brand);
+}
+.seg-tab__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 1024px) {
+  .seg-deck {
     position: relative;
     top: auto;
     margin: 0;
@@ -392,203 +459,18 @@ function openJob(jobId: string) {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
-  .dim-deck__grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  .seg-rail {
+    display: flex;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
-}
-@media (max-width: 680px) {
-  .dim-deck__grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+  .seg-rail::-webkit-scrollbar {
+    display: none;
   }
-}
-
-.dim-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 6px;
-  min-width: 0;
-  padding: 12px 14px 13px;
-  border-radius: 14px;
-  border: 1px solid rgba(130, 175, 255, 0.18);
-  background:
-    radial-gradient(120% 100% at 0% 0%, rgba(45, 212, 230, 0.05), transparent 60%),
-    rgba(13, 22, 42, 0.74);
-  color: var(--text-2);
-  text-align: left;
-  cursor: pointer;
-  overflow: hidden;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.07),
-    0 12px 28px -18px rgba(0, 0, 0, 0.65);
-  transition:
-    transform var(--dur-1) var(--ease),
-    border-color var(--dur-1) var(--ease),
-    background var(--dur-2) var(--ease),
-    box-shadow var(--dur-2) var(--ease),
-    color var(--dur-1) var(--ease);
-}
-.dim-card:hover {
-  transform: translateY(-2px);
-  border-color: rgba(45, 212, 230, 0.42);
-  background:
-    radial-gradient(120% 100% at 0% 0%, rgba(45, 212, 230, 0.11), transparent 62%),
-    rgba(20, 33, 62, 0.84);
-  color: var(--text-1);
-}
-.dim-card:focus-visible {
-  outline: 2px solid var(--brand);
-  outline-offset: 2px;
-}
-.dim-card.is-active {
-  border-color: rgba(45, 212, 230, 0.62);
-  background:
-    radial-gradient(130% 110% at 0% 0%, rgba(45, 212, 230, 0.2), transparent 58%),
-    radial-gradient(110% 100% at 100% 100%, rgba(124, 140, 255, 0.2), transparent 62%),
-    rgba(18, 31, 58, 0.92);
-  color: var(--text-1);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    0 16px 36px -14px rgba(0, 0, 0, 0.72),
-    0 0 26px -6px rgba(45, 212, 230, 0.34);
-}
-
-.dim-card__specular {
-  position: absolute;
-  top: 0;
-  left: 12%;
-  right: 12%;
-  height: 1px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
-  opacity: 0.45;
-  pointer-events: none;
-  transition: opacity var(--dur-2) var(--ease);
-}
-.dim-card.is-active .dim-card__specular {
-  left: 8%;
-  right: 8%;
-  background: linear-gradient(90deg, transparent, rgba(45, 212, 230, 0.85), rgba(255, 255, 255, 0.9), rgba(124, 140, 255, 0.75), transparent);
-  opacity: 0.95;
-}
-
-.dim-card__top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.dim-card__code {
-  display: inline-flex;
-  align-items: center;
-  height: 20px;
-  padding: 0 7px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: var(--text-3);
-  background: rgba(5, 9, 19, 0.55);
-  border: 1px solid rgba(130, 175, 255, 0.18);
-  transition:
-    color var(--dur-1) var(--ease),
-    border-color var(--dur-1) var(--ease),
-    background var(--dur-1) var(--ease),
-    box-shadow var(--dur-1) var(--ease);
-}
-.dim-card:hover .dim-card__code {
-  color: var(--brand);
-  border-color: rgba(45, 212, 230, 0.36);
-}
-.dim-card.is-active .dim-card__code {
-  color: var(--brand);
-  background: rgba(45, 212, 230, 0.14);
-  border-color: rgba(45, 212, 230, 0.48);
-  box-shadow: 0 0 10px rgba(45, 212, 230, 0.22);
-}
-
-.dim-card__icon {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-  color: var(--text-2);
-  background: rgba(130, 175, 255, 0.08);
-  box-shadow: inset 0 0 0 1px rgba(130, 175, 255, 0.18);
-  transition:
-    color var(--dur-1) var(--ease),
-    background var(--dur-1) var(--ease),
-    box-shadow var(--dur-2) var(--ease),
-    transform var(--dur-1) var(--ease);
-}
-.dim-card:hover .dim-card__icon {
-  color: var(--brand);
-  background: rgba(45, 212, 230, 0.13);
-  box-shadow: inset 0 0 0 1px rgba(45, 212, 230, 0.36);
-}
-.dim-card.is-active .dim-card__icon {
-  color: var(--brand);
-  background: linear-gradient(135deg, rgba(45, 212, 230, 0.24), rgba(124, 140, 255, 0.22));
-  box-shadow:
-    inset 0 0 0 1px rgba(45, 212, 230, 0.52),
-    0 0 16px rgba(45, 212, 230, 0.42);
-}
-
-.dim-card__title {
-  margin-top: 2px;
-  font-size: var(--fs-16);
-  font-weight: 700;
-  line-height: 22px;
-  letter-spacing: 0.01em;
-  color: var(--text-1);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.dim-card.is-active .dim-card__title {
-  text-shadow: 0 0 18px rgba(45, 212, 230, 0.35);
-}
-
-.dim-card__desc {
-  font-size: var(--fs-12);
-  line-height: 17px;
-  color: var(--text-3);
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.dim-card.is-active .dim-card__desc {
-  color: var(--text-2);
-}
-
-.dim-card__beam {
-  position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: 0;
-  height: 2px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, transparent, var(--brand) 25%, #a5f3fc 50%, var(--brand-2) 78%, transparent);
-  box-shadow: 0 0 12px var(--brand);
-  opacity: 0;
-  transform: scaleX(0.45);
-  transition:
-    opacity var(--dur-2) var(--ease),
-    transform var(--dur-2) var(--ease);
-  pointer-events: none;
-}
-.dim-card:hover .dim-card__beam {
-  opacity: 0.42;
-  transform: scaleX(0.75);
-}
-.dim-card.is-active .dim-card__beam {
-  opacity: 1;
-  transform: scaleX(1);
+  .seg-tab {
+    flex: 0 0 auto;
+    padding: 0 14px;
+  }
 }
 
 .tab-enter-active,
