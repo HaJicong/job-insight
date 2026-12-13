@@ -7,6 +7,7 @@ import com.jobcompass.common.Rows;
 import com.jobcompass.config.AppProps;
 import com.jobcompass.index.NormKey;
 import com.jobcompass.llm.LlmGateway;
+import com.jobcompass.security.RateLimiter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -60,12 +61,14 @@ public class AgentService {
     private final JdbcTemplate reader;
     private final LlmGateway llm;
     private final List<Example> examples;
+    private final RateLimiter rateLimiter;
 
-    public AgentService(JdbcTemplate jdbc, @Qualifier("readerJdbc") JdbcTemplate reader, LlmGateway llm, AppProps props) {
+    public AgentService(JdbcTemplate jdbc, @Qualifier("readerJdbc") JdbcTemplate reader, LlmGateway llm, AppProps props, RateLimiter rateLimiter) {
         this.jdbc = jdbc;
         this.reader = reader;
         this.llm = llm;
         this.examples = loadExamples(props.text2sqlQuestions());
+        this.rateLimiter = rateLimiter;
     }
 
     private static List<Example> loadExamples(String file) {
@@ -150,6 +153,11 @@ public class AgentService {
 
     public Map<String, Object> ask(long userId, String question, Long sessionId) {
         long t0 = System.currentTimeMillis();
+        if (rateLimiter.isBlocked("ask:day:" + userId, 120, 24L * 60 * 60_000L)
+                || !rateLimiter.tryAcquire("ask:min:" + userId, 15, 60_000L)
+                || !rateLimiter.tryAcquire("ask:day:" + userId, 120, 24L * 60 * 60_000L)) {
+            throw ApiException.tooMany("问数提问过于频繁，请稍后再试");
+        }
         String q = question == null ? "" : question.strip();
         if (q.isEmpty() || q.length() > 300) {
             throw ApiException.bad("问题须为 1–300 字");

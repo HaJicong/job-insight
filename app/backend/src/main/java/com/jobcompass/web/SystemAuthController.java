@@ -7,7 +7,9 @@ import com.jobcompass.index.IndexService;
 import com.jobcompass.index.Snapshot;
 import com.jobcompass.llm.LlmGateway;
 import com.jobcompass.security.AuthUser;
+import com.jobcompass.security.RateLimiter;
 import com.jobcompass.service.AuthService;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -57,18 +59,18 @@ public class SystemAuthController {
     }
 
     @PostMapping("/auth/login")
-    public ApiResponse<Map<String, Object>> login(@RequestBody LoginReq req) {
-        return ApiResponse.ok(auth.login(req.username(), req.password()));
+    public ApiResponse<Map<String, Object>> login(@RequestBody LoginReq req, HttpServletRequest httpReq) {
+        return ApiResponse.ok(auth.login(req.username(), req.password(), RateLimiter.clientIp(httpReq)));
     }
 
     @PostMapping("/auth/register")
-    public ApiResponse<Map<String, Object>> register(@RequestBody RegisterReq req) {
-        return ApiResponse.ok(auth.register(req.username(), req.password(), req.displayName()));
+    public ApiResponse<Map<String, Object>> register(@RequestBody RegisterReq req, HttpServletRequest httpReq) {
+        return ApiResponse.ok(auth.register(req.username(), req.password(), req.displayName(), RateLimiter.clientIp(httpReq)));
     }
 
     @PostMapping("/auth/demo")
-    public ApiResponse<Map<String, Object>> demo() {
-        return ApiResponse.ok(auth.demo());
+    public ApiResponse<Map<String, Object>> demo(HttpServletRequest httpReq) {
+        return ApiResponse.ok(auth.demo(RateLimiter.clientIp(httpReq)));
     }
 
     @GetMapping("/auth/me")

@@ -22,6 +22,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -38,11 +40,15 @@ public class JdService {
     private static final Pattern NL = Pattern.compile("\\n{2,}");
     private static final Set<String> TYPES = Set.of("language", "framework", "tool", "method", "knowledge", "cert");
 
+    private static final int QUOTA_LOCK_STRIPES = 64;
     private final IndexService index;
     private final LlmGateway llm;
     private final JdbcTemplate jdbc;
     private final NamedParameterJdbcTemplate named;
     private final AppProps props;
+    private final Object[] userQuotaLocks = new Object[QUOTA_LOCK_STRIPES];
+    private final ConcurrentHashMap<Long, AtomicInteger> inFlightQuota = new ConcurrentHashMap<>();
+    private final Object candidateLock = new Object();
 
     public JdService(IndexService index, LlmGateway llm, JdbcTemplate jdbc, NamedParameterJdbcTemplate named, AppProps props) {
         this.index = index;
@@ -50,6 +56,9 @@ public class JdService {
         this.jdbc = jdbc;
         this.named = named;
         this.props = props;
+        for (int i = 0; i < QUOTA_LOCK_STRIPES; i++) {
+            this.userQuotaLocks[i] = new Object();
+        }
     }
 
     /** textprep._clean：压空白、压空行、去首尾。 */
@@ -81,50 +90,74 @@ public class JdService {
         String degraded = null;
         boolean cached = false;
         Map<String, Object> extraction = null;
+        boolean reserved = false;
+        List<Map<String, Object>> skills;
+        String category;
 
-        if (llm.enabled()) {
-            method = "llm";
-            model = llm.model();
-            pv = PROMPT;
-            hash = Rows.sha256(pv + model + text);
-            extraction = cacheGet(hash);
-            cached = extraction != null;
-            if (!cached) {
-                checkQuota(user.id());
-                try {
-                    extraction = llmExtract(snap, user.id(), title, text);
-                } catch (LlmGateway.Unavailable e) {
-                    degraded = e.getMessage();
+        try {
+            if (llm.enabled()) {
+                method = "llm";
+                model = llm.model();
+                pv = PROMPT;
+                hash = Rows.sha256(pv + model + text);
+                extraction = cacheGet(hash);
+                cached = extraction != null;
+                if (!cached) {
+                    reserveQuota(user.id());
+                    reserved = true;
+                    try {
+                        extraction = llmExtract(snap, user.id(), title, text);
+                    } catch (LlmGateway.Unavailable e) {
+                        degraded = e.getMessage();
+                    }
+                }
+            } else {
+                degraded = "未配置大模型";
+                method = "llm";
+                pv = null;
+                hash = null;
+            }
+            if (extraction == null) {
+                method = "rule";
+                model = null;
+                pv = RULE_VERSION;
+                hash = Rows.sha256(pv + "rule" + text);
+                extraction = cacheGet(hash);
+                cached = extraction != null;
+                if (!cached) {
+                    if (!reserved) {
+                        reserveQuota(user.id());
+                        reserved = true;
+                    }
+                    extraction = ruleExtract(snap, title, text);
                 }
             }
-        } else {
-            degraded = "未配置大模型";
-            method = "llm";
-            pv = null;
-            hash = null;
-        }
-        if (extraction == null) {
-            method = "rule";
-            model = null;
-            pv = RULE_VERSION;
-            hash = Rows.sha256(pv + "rule" + text);
-            extraction = cacheGet(hash);
-            cached = extraction != null;
-            if (!cached) {
-                if (!llm.enabled()) {
-                    checkQuota(user.id());
+
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> extractedSkills = (List<Map<String, Object>>) extraction.get("skills");
+            skills = extractedSkills;
+            category = (String) extraction.get("category");
+            int elapsed = (int) (System.currentTimeMillis() - t0);
+            if (reserved) {
+                synchronized (quotaLock(user.id())) {
+                    jdbc.update("INSERT INTO jd_parse_record (user_id, text_hash, method, model, prompt_version, category, result_json, cached, elapsed_ms) "
+                                    + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", user.id(), hash, method, model, pv, category,
+                            cached ? null : Rows.toJson(extraction), cached ? 1 : 0, elapsed);
+                    releaseQuotaLocked(user.id());
+                    reserved = false;
                 }
-                extraction = ruleExtract(snap, title, text);
+            } else {
+                jdbc.update("INSERT INTO jd_parse_record (user_id, text_hash, method, model, prompt_version, category, result_json, cached, elapsed_ms) "
+                                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", user.id(), hash, method, model, pv, category,
+                        cached ? null : Rows.toJson(extraction), cached ? 1 : 0, elapsed);
+            }
+        } finally {
+            if (reserved) {
+                synchronized (quotaLock(user.id())) {
+                    releaseQuotaLocked(user.id());
+                }
             }
         }
-
-        @SuppressWarnings("unchecked")
-        List<Map<String, Object>> skills = (List<Map<String, Object>>) extraction.get("skills");
-        String category = (String) extraction.get("category");
-        int elapsed = (int) (System.currentTimeMillis() - t0);
-        jdbc.update("INSERT INTO jd_parse_record (user_id, text_hash, method, model, prompt_version, category, result_json, cached, elapsed_ms) "
-                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", user.id(), hash, method, model, pv, category,
-                cached ? null : Rows.toJson(extraction), cached ? 1 : 0, elapsed);
         if (!cached) {
             skills.stream().filter(s -> !Boolean.TRUE.equals(s.get("known"))).forEach(s ->
                     addCandidate(snap, (String) s.get("name"), (String) s.get("type"), (String) s.get("evidence")));
@@ -160,9 +193,29 @@ public class JdService {
         return n == null ? 0 : n;
     }
 
-    private void checkQuota(long userId) {
-        if (used(userId) >= props.jdDailyQuota()) {
-            throw ApiException.tooMany("今日 JD 解析次数已用完（每日 " + props.jdDailyQuota() + " 次，命中缓存不计）");
+    private Object quotaLock(long userId) {
+        return userQuotaLocks[Math.floorMod(Long.hashCode(userId), QUOTA_LOCK_STRIPES)];
+    }
+
+    private void reserveQuota(long userId) {
+        synchronized (quotaLock(userId)) {
+            AtomicInteger inFlight = inFlightQuota.get(userId);
+            int cur = inFlight == null ? 0 : inFlight.get();
+            if (used(userId) + cur >= props.jdDailyQuota()) {
+                throw ApiException.tooMany("今日 JD 解析次数已用完（每日 " + props.jdDailyQuota() + " 次，命中缓存不计）");
+            }
+            if (inFlight == null) {
+                inFlight = new AtomicInteger(0);
+                inFlightQuota.put(userId, inFlight);
+            }
+            inFlight.incrementAndGet();
+        }
+    }
+
+    private void releaseQuotaLocked(long userId) {
+        AtomicInteger inFlight = inFlightQuota.get(userId);
+        if (inFlight != null && inFlight.decrementAndGet() <= 0) {
+            inFlightQuota.remove(userId, inFlight);
         }
     }
 
@@ -377,10 +430,13 @@ public class JdService {
             return;
         }
         String ev = evidence == null ? null : evidence.length() > 255 ? evidence.substring(0, 255) : evidence;
-        int n = jdbc.update("UPDATE skill_candidate_online SET mention_cnt = mention_cnt + 1 WHERE source = 'online' AND norm_key = ?", key);
-        if (n == 0) {
-            jdbc.update("INSERT INTO skill_candidate_online (skill_name, skill_type, status, norm_key, source, mention_cnt, sample_evidence) "
-                    + "VALUES (?, ?, 'pending', ?, 'online', 1, ?)", name.length() > 191 ? name.substring(0, 191) : name, type, key, ev);
+        String safeName = name.length() > 191 ? name.substring(0, 191) : name;
+        synchronized (candidateLock) {
+            int n = jdbc.update("UPDATE skill_candidate_online SET mention_cnt = mention_cnt + 1 WHERE source = 'online' AND norm_key = ?", key);
+            if (n == 0) {
+                jdbc.update("INSERT INTO skill_candidate_online (skill_name, skill_type, status, norm_key, source, mention_cnt, sample_evidence) "
+                        + "VALUES (?, ?, 'pending', ?, 'online', 1, ?)", safeName, type, key, ev);
+            }
         }
     }
 }

@@ -9,6 +9,7 @@ import com.jobcompass.index.NormKey;
 import com.jobcompass.index.SkillDict;
 import com.jobcompass.index.Snapshot;
 import com.jobcompass.llm.LlmGateway;
+import com.jobcompass.security.RateLimiter;
 import com.jobcompass.service.JobService.ProfileSkill;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
@@ -48,6 +49,7 @@ public class CareerService {
     private final IndexService index;
     private final JdbcTemplate jdbc;
     private final LlmGateway llm;
+    private final RateLimiter rateLimiter;
     private final Map<String, String> summaryCache = Collections.synchronizedMap(new LinkedHashMap<>(64, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<String, String> e) {
@@ -55,10 +57,11 @@ public class CareerService {
         }
     });
 
-    public CareerService(IndexService index, JdbcTemplate jdbc, LlmGateway llm) {
+    public CareerService(IndexService index, JdbcTemplate jdbc, LlmGateway llm, RateLimiter rateLimiter) {
         this.index = index;
         this.jdbc = jdbc;
         this.llm = llm;
+        this.rateLimiter = rateLimiter;
     }
 
     // ---------------------------------------------------------------- 档案
@@ -147,6 +150,11 @@ public class CareerService {
     // ---------------------------------------------------------------- 简历抽取（原文只在内存处理）
 
     public Map<String, Object> extractSkills(long userId, String text) {
+        if (rateLimiter.isBlocked("extract:day:" + userId, 60, 24L * 60 * 60_000L)
+                || !rateLimiter.tryAcquire("extract:min:" + userId, 15, 60_000L)
+                || !rateLimiter.tryAcquire("extract:day:" + userId, 60, 24L * 60 * 60_000L)) {
+            throw ApiException.tooMany("技能识别请求过于频繁，请稍后再试");
+        }
         String t = text == null ? "" : text.strip();
         if (t.isEmpty() || t.length() > 4000) {
             throw ApiException.bad("文本须为 1–4000 字");
