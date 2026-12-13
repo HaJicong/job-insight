@@ -6,7 +6,7 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { NButton, NInputNumber, NInput, NPopover, NSelect, NTooltip, useMessage } from 'naive-ui';
-import { Check, ClipboardCheck, Download, FileText, Keyboard, PartyPopper, Pencil, Plus, Sparkles, Trash2, X } from 'lucide-vue-next';
+import { ArrowRight, Check, ClipboardCheck, Download, FileText, Keyboard, PartyPopper, Pencil, Plus, RefreshCw, Sparkles, Trash2, X } from 'lucide-vue-next';
 import GlassCard from '@/components/common/GlassCard.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
 import SkeletonBlock from '@/components/common/SkeletonBlock.vue';
@@ -15,6 +15,7 @@ import EvidenceHighlighter, { type EvidenceMark } from '@/components/common/Evid
 import { createReviewRound, exportReview, getNextReview, listReviewRounds, submitReview } from '@/api/admin';
 import type { JobSkill, ReviewItem, ReviewNext, ReviewRecordResult, ReviewRound, SkillLevel } from '@/api/types';
 import { useDimsStore } from '@/stores/dims';
+import { commandPaletteOpen } from '@/utils/commandPalette';
 import { formatPercent } from '@/utils/format';
 import PrecisionMeter from './PrecisionMeter.vue';
 import SkillPicker from './SkillPicker.vue';
@@ -31,6 +32,7 @@ interface Added {
 
 const message = useMessage();
 const dims = useDimsStore();
+const benchRef = ref<HTMLElement | null>(null);
 
 const rounds = ref<RoundRow[]>([]);
 const roundsLoading = ref(true);
@@ -196,6 +198,8 @@ function releaseFocus() {
 }
 
 function onKey(e: KeyboardEvent) {
+  if (commandPaletteOpen.value || createOpen.value) return;
+  if (benchRef.value && !benchRef.value.getClientRects().length) return;
   if (!job.value || submitting.value) return;
   const t = e.target as HTMLElement | null;
   if (t && (t.closest('input, textarea, [contenteditable="true"], .n-base-selection') || t.isContentEditable)) {
@@ -344,8 +348,8 @@ const levelOptions = [
 </script>
 
 <template>
-  <div class="bench">
-    <!-- 顶部：轮次 + 进度精度 -->
+  <div ref="benchRef" class="bench">
+    <!-- 顶部：轮次 + 进度精度 + 治理回流闭环状态带 -->
     <GlassCard tone="brand" padding="md" class="bench__top">
       <div class="bench__bar">
         <div class="bench__round">
@@ -380,7 +384,7 @@ const levelOptions = [
       </div>
       <PrecisionMeter
         v-if="roundId"
-        class="mt-5"
+        class="mt-4"
         :done="progress.done"
         :total="progress.total || (rounds.find((r) => r.roundId === roundId)?.sampleSize ?? 0)"
         :precision="stats.precision"
@@ -389,6 +393,28 @@ const levelOptions = [
         :recall="stats.recall"
         :pulse="pulse"
       />
+      <!-- 治理回流闭环状态带 -->
+      <div class="loop-strip" aria-label="治理回流闭环流水线">
+        <span class="loop-strip__badge"><RefreshCw :size="12" />治理回流闭环</span>
+        <ol class="loop-strip__steps">
+          <li class="loop-step is-live">
+            <span class="loop-step__text">① 人工逐条裁决 (✓/✗/✎/+)</span>
+          </li>
+          <ArrowRight :size="12" class="loop-strip__arrow" aria-hidden="true" />
+          <li class="loop-step">
+            <span class="loop-step__text">② 写入 MySQL 审计表</span>
+          </li>
+          <ArrowRight :size="12" class="loop-strip__arrow" aria-hidden="true" />
+          <li class="loop-step">
+            <span class="loop-step__text">③ Azkaban <code>pull_review</code> 拉取</span>
+          </li>
+          <ArrowRight :size="12" class="loop-strip__arrow" aria-hidden="true" />
+          <li class="loop-step is-zero">
+            <span class="loop-step__text">④ Hive DWD 影子表重归一</span>
+            <em class="loop-step__tag">0 大模型 Token 消耗</em>
+          </li>
+        </ol>
+      </div>
     </GlassCard>
 
     <EmptyState v-if="!roundsLoading && !rounds.length" title="还没有校验轮次" description="新建一轮：从有技能的岗位中按 hash 抽样，逐条人工判定大模型的抽取结果">
@@ -479,6 +505,10 @@ const levelOptions = [
               <SkillChip :name="s.skillName" :l1="s.categoryL1" :level="s.level" size="sm" />
               <span class="sk__level">{{ s.level === 'required' ? '必备' : '加分' }}</span>
               <span v-if="!s.grounded" class="sk__warn">证据未对齐</span>
+              <span v-if="verdicts[i]?.verdict === 'confirmed'" class="sk__verdict is-ok">✓ 已判正确</span>
+              <span v-else-if="verdicts[i]?.verdict === 'rejected'" class="sk__verdict is-bad">✗ 已判错误</span>
+              <span v-else-if="verdicts[i]?.verdict === 'corrected'" class="sk__verdict is-fix">✎ 已改名</span>
+              <span v-else-if="focus === i" class="sk__verdict is-focus">当前聚焦</span>
               <div class="sk__btns" role="group" :aria-label="`判定 ${s.skillName}`">
                 <button type="button" class="vb is-ok" :class="{ 'is-on': verdicts[i]?.verdict === 'confirmed' }" title="正确（1）" @click.stop="judge(i, { verdict: 'confirmed' })">
                   <Check :size="14" /><span>正确</span>
@@ -555,6 +585,85 @@ const levelOptions = [
   min-width: 0;
 }
 .bench__select { width: 340px; }
+/* 治理回流闭环状态带 */
+.loop-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 14px;
+  padding: 9px 14px;
+  border: 1px solid color-mix(in srgb, var(--brand) 32%, var(--line));
+  border-radius: var(--radius-ctl);
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--brand) 10%, rgba(7, 13, 28, 0.72)), rgba(7, 13, 28, 0.72) 45%, color-mix(in srgb, var(--ok) 9%, rgba(7, 13, 28, 0.72)));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+.loop-strip__badge {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--brand) 55%, transparent);
+  background: color-mix(in srgb, var(--brand) 15%, transparent);
+  color: var(--brand);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+.loop-strip__steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-12);
+  color: var(--text-2);
+}
+.loop-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.loop-step.is-live .loop-step__text {
+  color: var(--text-1);
+  font-weight: 600;
+}
+.loop-step code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--brand-2) 15%, transparent);
+  color: var(--brand-2);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.loop-step.is-zero .loop-step__text {
+  color: var(--text-1);
+  font-weight: 600;
+}
+.loop-step__tag {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ok) 58%, transparent);
+  background: color-mix(in srgb, var(--ok) 15%, transparent);
+  box-shadow: 0 0 12px -2px color-mix(in srgb, var(--ok) 45%, transparent);
+  color: var(--ok);
+  font-size: 11px;
+  font-weight: 600;
+  font-style: normal;
+}
+.loop-strip__arrow {
+  flex-shrink: 0;
+  color: color-mix(in srgb, var(--brand) 70%, var(--text-3));
+}
 .create {
   display: flex;
   flex-direction: column;
@@ -651,21 +760,38 @@ const levelOptions = [
   content: '';
   position: absolute;
   left: -1px;
-  top: 10px;
-  bottom: 10px;
+  top: 8px;
+  bottom: 8px;
   width: 3px;
   border-radius: 2px;
   background: var(--c);
+  box-shadow: 0 0 10px var(--c);
 }
-.sk.is-confirmed { --c: var(--ok); background: color-mix(in srgb, var(--ok) 6%, var(--surface-sunken)); }
-.sk.is-rejected { --c: var(--risk); background: color-mix(in srgb, var(--risk) 6%, var(--surface-sunken)); }
-.sk.is-corrected { --c: var(--gap); background: color-mix(in srgb, var(--gap) 6%, var(--surface-sunken)); }
 .sk.is-focus {
-  border-color: color-mix(in srgb, var(--brand) 70%, transparent);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--brand) 35%, transparent), 0 0 22px -6px color-mix(in srgb, var(--brand) 60%, transparent);
+  --c: var(--brand);
+  border-color: color-mix(in srgb, var(--brand) 85%, transparent);
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--brand) 13%, var(--surface-sunken)), var(--surface-sunken) 68%);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--brand) 48%, transparent),
+    0 0 26px -5px color-mix(in srgb, var(--brand) 65%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+.sk.is-confirmed { --c: var(--ok); background: color-mix(in srgb, var(--ok) 7%, var(--surface-sunken)); }
+.sk.is-rejected { --c: var(--risk); background: color-mix(in srgb, var(--risk) 7%, var(--surface-sunken)); }
+.sk.is-corrected { --c: var(--gap); background: color-mix(in srgb, var(--gap) 7%, var(--surface-sunken)); }
+.sk.is-focus.is-confirmed {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--brand) 12%, transparent), color-mix(in srgb, var(--ok) 9%, var(--surface-sunken)) 65%);
+}
+.sk.is-focus.is-rejected {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--brand) 12%, transparent), color-mix(in srgb, var(--risk) 9%, var(--surface-sunken)) 65%);
+}
+.sk.is-focus.is-corrected {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--brand) 12%, transparent), color-mix(in srgb, var(--gap) 9%, var(--surface-sunken)) 65%);
 }
 .sk__row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   min-width: 0;
@@ -674,14 +800,19 @@ const levelOptions = [
   display: grid;
   flex-shrink: 0;
   place-items: center;
-  width: 20px;
-  height: 20px;
+  width: 21px;
+  height: 21px;
   border-radius: 6px;
-  background: rgba(120, 160, 255, 0.1);
+  background: rgba(120, 160, 255, 0.12);
   font-size: 11px;
+  font-weight: 600;
   color: var(--text-3);
 }
-.sk.is-focus .sk__idx { color: var(--text-on-brand); background: var(--brand); }
+.sk.is-focus .sk__idx {
+  color: var(--text-on-brand);
+  background: var(--brand);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--brand) 70%, transparent);
+}
 .sk__level {
   font-size: var(--fs-12);
   color: var(--text-3);
@@ -691,7 +822,37 @@ const levelOptions = [
   border-radius: 4px;
   font-size: 11px;
   color: var(--gap);
-  background: color-mix(in srgb, var(--gap) 12%, transparent);
+  background: color-mix(in srgb, var(--gap) 14%, transparent);
+}
+.sk__verdict {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.sk__verdict.is-ok {
+  border: 1px solid color-mix(in srgb, var(--ok) 52%, transparent);
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+  color: var(--ok);
+}
+.sk__verdict.is-bad {
+  border: 1px solid color-mix(in srgb, var(--risk) 52%, transparent);
+  background: color-mix(in srgb, var(--risk) 14%, transparent);
+  color: var(--risk);
+}
+.sk__verdict.is-fix {
+  border: 1px solid color-mix(in srgb, var(--gap) 52%, transparent);
+  background: color-mix(in srgb, var(--gap) 14%, transparent);
+  color: var(--gap);
+}
+.sk__verdict.is-focus {
+  border: 1px solid color-mix(in srgb, var(--brand) 55%, transparent);
+  background: color-mix(in srgb, var(--brand) 14%, transparent);
+  color: var(--brand);
 }
 .sk__btns {
   display: flex;

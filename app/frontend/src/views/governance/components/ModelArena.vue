@@ -18,6 +18,7 @@ import type { LlmEval } from '@/api/types';
 import { brandGradient, gradientOf } from '@/theme/echarts';
 import { alpha, readTokens } from '@/theme/cssVar';
 import { formatNumber, formatPercent } from '@/utils/format';
+import { escapeHtml } from '@/utils/escape';
 
 const rows = ref<LlmEval[]>([]);
 const loading = ref(true);
@@ -53,6 +54,15 @@ const champion = computed(() => current.value.find((r) => r.compositeScore != nu
 const bestF1 = computed(() => current.value.reduce<LlmEval | null>((m, r) => ((r.f1 ?? -1) > (m?.f1 ?? -1) ? r : m), null));
 const nJobs = computed(() => current.value[0]?.nJobs ?? null);
 const isChamp = (r: LlmEval) => r.system === champion.value?.system;
+const runnersUp = computed(() => {
+  let rank = 1;
+  return current.value
+    .filter((x) => !isChamp(x))
+    .map((r) => ({
+      row: r,
+      rankNo: r.compositeScore != null ? ++rank : null,
+    }));
+});
 
 const fmtMs = (v?: number | null) => (v == null ? '—' : v >= 1000 ? `${(v / 1000).toFixed(2)} s` : `${Math.round(v)} ms`);
 const fmtCost = (v?: number | null) => (v == null ? '—' : `¥${formatNumber(v, 2)}`);
@@ -69,8 +79,10 @@ const f1Option = computed<EChartsOption>(() => {
       trigger: 'axis',
       axisPointer: { type: 'shadow' },
       formatter: (ps: unknown) => {
-        const r = list[(ps as { dataIndex: number }[])[0].dataIndex];
-        return `<b>${r.system}</b><br/>F1 ${formatPercent(r.f1, 1)}<br/>95% CI ${formatPercent(r.f1CiLow, 1)} – ${formatPercent(r.f1CiHigh, 1)}`;
+        const idx = (ps as { dataIndex?: number }[])?.[0]?.dataIndex;
+        const r = idx != null ? list[idx] : undefined;
+        if (!r) return '';
+        return `<b>${escapeHtml(r.system)}</b><br/>F1 ${formatPercent(r.f1, 1)}<br/>95% CI ${formatPercent(r.f1CiLow, 1)} – ${formatPercent(r.f1CiHigh, 1)}`;
       },
     },
     xAxis: { type: 'value', min, max: 1, axisLabel: { formatter: (v: number) => `${Math.round(v * 100)}` } },
@@ -205,7 +217,7 @@ const columns = computed<DataTableColumns<LlmEval>>(() => [
   {
     title: 'F1（95% CI）',
     key: 'f1',
-    width: 150,
+    width: 164,
     align: 'right',
     render: (r) => h('span', [h('b', { class: 'f1' }, pct(r.f1)), h('small', { class: 'ci' }, ` ${pct(r.f1CiLow)}–${pct(r.f1CiHigh)}`)]),
   },
@@ -220,12 +232,12 @@ const columns = computed<DataTableColumns<LlmEval>>(() => [
   {
     title: '综合分',
     key: 'compositeScore',
-    width: 120,
+    width: 168,
     align: 'right',
     fixed: 'right',
     render: (r) =>
       r.compositeScore == null
-        ? h('span', { class: 'text-ink-3' }, '—')
+        ? h('span', { class: 'score-baseline', title: '规则基线不参与综合排名，仅作单项指标对照' }, '基线对照 · 仅单项指标')
         : h('span', { class: 'score' }, [h('i', { style: { width: `${r.compositeScore * 100}%` } }), h('b', formatNumber(r.compositeScore, 3))]),
   },
 ]);
@@ -259,6 +271,7 @@ const rowClass = (r: LlmEval) => (isChamp(r) ? 'is-champ' : '');
       <div class="podium">
         <GlassCard v-if="champion" tone="gap" glow padding="lg" class="champ">
           <div class="champ__glow" aria-hidden="true" />
+          <Crown class="champ__watermark" :size="140" :stroke-width="1.2" aria-hidden="true" />
           <p class="champ__eyebrow"><Crown :size="16" />综合冠军 · {{ splitLabel(split) }}</p>
           <h3 class="champ__name">{{ champion.system }}</h3>
           <p class="champ__sub">{{ [champion.model !== champion.system ? champion.model : '', champion.promptVersion].filter(Boolean).join(' · ') || '—' }}</p>
@@ -284,15 +297,20 @@ const rowClass = (r: LlmEval) => (isChamp(r) ? 'is-champ' : '');
         </GlassCard>
 
         <div class="ranks">
-          <div v-for="(r, i) in current.filter((x) => !isChamp(x))" :key="r.system" class="rk" :style="{ animationDelay: `${i * 80}ms` }">
-            <span class="rk__no num-cond">#{{ i + 2 }}</span>
+          <div v-for="({ row: r, rankNo }, i) in runnersUp" :key="r.system" class="rk" :style="{ animationDelay: `${i * 80}ms` }">
+            <span class="rk__no" :class="rankNo != null ? 'num-cond' : 'is-baseline'">{{ rankNo != null ? `#${rankNo}` : '基线' }}</span>
             <div class="rk__body">
               <b>{{ r.system }}</b>
-              <span class="num">F1 {{ pct(r.f1) }} · 综合 {{ r.compositeScore == null ? '—' : formatNumber(r.compositeScore, 3) }}</span>
+              <span v-if="r.compositeScore != null" class="rk__sub num">
+                F1 {{ pct(r.f1) }} · 综合 {{ formatNumber(r.compositeScore, 3) }}
+              </span>
+              <span v-else class="rk__sub num">
+                <span>F1 {{ pct(r.f1) }}</span>
+                <span class="rk__baseline">规则基线 · 不参与综合排名</span>
+              </span>
             </div>
             <span v-if="r.system === bestF1?.system" class="rk__tag"><Medal :size="12" />F1 最高</span>
-            <span v-else-if="r.compositeScore == null" class="rk__tag is-muted">基线</span>
-            <span v-else-if="(r.f1 ?? 0) < f1Gate" class="rk__tag is-risk">未过门槛</span>
+            <span v-else-if="r.compositeScore != null && (r.f1 ?? 0) < f1Gate" class="rk__tag is-risk">未过门槛</span>
           </div>
         </div>
       </div>
@@ -307,7 +325,7 @@ const rowClass = (r: LlmEval) => (isChamp(r) ? 'is-champ' : '');
       </div>
 
       <GlassCard title="明细" subtitle="延迟为单条请求耗时；千条成本 = 实测 token × 当期单价（元）">
-        <n-data-table :columns="columns" :data="current" :row-key="(r: LlmEval) => r.system" :row-class-name="rowClass" :scroll-x="1520" :bordered="false" size="small" class="arena__table" />
+        <n-data-table :columns="columns" :data="current" :row-key="(r: LlmEval) => r.system" :row-class-name="rowClass" :scroll-x="1582" :bordered="false" size="small" class="arena__table" />
       </GlassCard>
     </template>
   </div>
@@ -349,6 +367,15 @@ const rowClass = (r: LlmEval) => (isChamp(r) ? 'is-champ' : '');
   gap: var(--gutter);
 }
 .champ { overflow: hidden; }
+.champ__watermark {
+  position: absolute;
+  right: 18px;
+  top: 12px;
+  color: var(--gap);
+  opacity: 0.1;
+  transform: rotate(12deg);
+  pointer-events: none;
+}
 .champ__glow {
   position: absolute;
   right: -80px;
@@ -395,8 +422,12 @@ const rowClass = (r: LlmEval) => (isChamp(r) ? 'is-champ' : '');
 .champ__nums div {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   min-width: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-ctl);
+  border: 1px solid rgba(255, 181, 71, 0.22);
+  background: rgba(6, 10, 20, 0.42);
 }
 .champ__nums > div > span {
   display: flex;
@@ -438,10 +469,27 @@ const rowClass = (r: LlmEval) => (isChamp(r) ? 'is-champ' : '');
   from { opacity: 0; transform: translateX(12px); }
 }
 .rk__no {
-  width: 36px;
+  flex-shrink: 0;
+  width: 40px;
   font-size: var(--fs-28);
   font-weight: 600;
   color: var(--text-3);
+}
+.rk__no.is-baseline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 0;
+  border-radius: 6px;
+  border: 1px solid var(--line-strong);
+  background: rgba(120, 160, 255, 0.08);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: 0.04em;
+  color: var(--text-2);
+  white-space: nowrap;
 }
 .rk__body {
   display: flex;
@@ -453,9 +501,26 @@ const rowClass = (r: LlmEval) => (isChamp(r) ? 'is-champ' : '');
   font-family: var(--font-mono);
   color: var(--text-1);
 }
-.rk__body span {
+.rk__sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
   font-size: var(--fs-12);
   color: var(--text-2);
+}
+.rk__baseline {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: rgba(120, 160, 255, 0.08);
+  font-family: var(--font-sans);
+  font-size: var(--fs-12);
+  line-height: 1.45;
+  color: var(--text-2);
+  white-space: nowrap;
 }
 .rk__tag {
   display: inline-flex;
@@ -468,7 +533,6 @@ const rowClass = (r: LlmEval) => (isChamp(r) ? 'is-champ' : '');
   font-size: var(--fs-12);
   white-space: nowrap;
 }
-.rk__tag.is-muted { border-color: var(--line); color: var(--text-3); }
 .rk__tag.is-risk { border-color: color-mix(in srgb, var(--risk) 45%, transparent); color: var(--risk); }
 .arena__table :deep(.n-data-table-td--fixed-left),
 .arena__table :deep(.n-data-table-td--fixed-right),
@@ -490,7 +554,7 @@ const rowClass = (r: LlmEval) => (isChamp(r) ? 'is-champ' : '');
   padding: 0 6px;
   border-radius: 999px;
   font-family: var(--font-sans);
-  font-size: 11px;
+  font-size: var(--fs-12);
   font-style: normal;
   color: var(--brand-2);
   border: 1px solid color-mix(in srgb, var(--brand-2) 45%, transparent);
@@ -508,7 +572,20 @@ const rowClass = (r: LlmEval) => (isChamp(r) ? 'is-champ' : '');
 }
 .arena__table :deep(.rank-1) { color: var(--bg-0); background: var(--gap); box-shadow: var(--glow-gap); }
 .arena__table :deep(.f1) { color: var(--text-1); }
-.arena__table :deep(.ci) { color: var(--text-3); font-size: 11px; }
+.arena__table :deep(.ci) { color: var(--text-2); font-size: var(--fs-12); }
+.arena__table :deep(.score-baseline) {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: rgba(120, 160, 255, 0.08);
+  font-family: var(--font-sans);
+  font-size: var(--fs-12);
+  line-height: 1.4;
+  color: var(--text-2);
+  white-space: nowrap;
+}
 .arena__table :deep(.score) {
   position: relative;
   display: inline-flex;

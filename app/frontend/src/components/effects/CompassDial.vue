@@ -1,14 +1,16 @@
 <script setup lang="ts">
 /**
- * 发光罗盘（SVG），Landing 主视觉，登录页与大屏可复用（同页只放一个，渐变 id 全局）。
+ * 发光罗盘（SVG），Landing 主视觉，登录页可复用。
  * 外圈刻度缓慢旋转、中圈五个航站点依次点亮（对应五步求职导航）、雷达扫描、星座连线、指针轻摆。
- * 指针视差：随鼠标轻微倾斜（「减少动态效果」时关闭）。
- * Props：lit 已点亮的航站数（0–5，和下方航线同步）
+ * Props：
+ * - lit   已点亮的航站数（0–5）
+ * - focus 当前悬停聚焦的航站序号（1–5，可选），聚焦时放大光环并触发脉冲
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { prefersReducedMotion } from '@/utils/motion';
 
-const props = withDefaults(defineProps<{ lit?: number }>(), { lit: 0 });
+const props = withDefaults(defineProps<{ lit?: number; focus?: number | null }>(), { lit: 0, focus: null });
+const uid = `dial-${Math.random().toString(36).slice(2, 8)}`;
 
 const C = 300;
 const polar = (r: number, deg: number) => {
@@ -41,14 +43,14 @@ const stations = Array.from({ length: 5 }, (_, i) => ({ ...polar(186, -54 + i * 
 
 /** 罗盘内的「技能星座」 */
 const stars = [
-  [228, 196, 2.2],
-  [262, 150, 1.6],
-  [330, 168, 2.6],
-  [388, 214, 1.8],
-  [404, 300, 2],
-  [372, 382, 1.6],
-  [214, 392, 2.4],
-  [184, 318, 1.6],
+  [228, 196, 2.4],
+  [262, 150, 1.8],
+  [330, 168, 2.8],
+  [388, 214, 2.0],
+  [404, 300, 2.2],
+  [372, 382, 1.8],
+  [214, 392, 2.6],
+  [184, 318, 1.8],
 ] as const;
 const links = [
   [0, 1],
@@ -67,7 +69,7 @@ function point(deg: number, len: number, w: number) {
   const r = polar(w, deg + 90);
   return { light: `M${C},${C} L${l.x},${l.y} L${tip.x},${tip.y} Z`, dark: `M${C},${C} L${r.x},${r.y} L${tip.x},${tip.y} Z` };
 }
-const rose = [...[0, 90, 180, 270].map((d) => ({ ...point(d, 112, 16), major: true })), ...[45, 135, 225, 315].map((d) => ({ ...point(d, 70, 11), major: false }))];
+const rose = [...[0, 90, 180, 270].map((d) => ({ ...point(d, 114, 16), major: true })), ...[45, 135, 225, 315].map((d) => ({ ...point(d, 72, 11), major: false }))];
 
 // 视差倾斜
 const tilt = ref({ x: 0, y: 0 });
@@ -99,26 +101,26 @@ const tiltStyle = computed(() => ({ transform: `perspective(1200px) rotateX(${ti
       <div class="dial__sweep" />
       <svg viewBox="0 0 600 600" class="dial__svg">
         <defs>
-          <linearGradient id="dial-brand" x1="0" y1="0" x2="1" y2="1">
+          <linearGradient :id="`${uid}-brand`" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0" style="stop-color: var(--brand)" />
             <stop offset="1" style="stop-color: var(--brand-2)" />
           </linearGradient>
-          <linearGradient id="dial-needle" x1="0" y1="1" x2="0" y2="0">
+          <linearGradient :id="`${uid}-needle`" x1="0" y1="1" x2="0" y2="0">
             <stop offset="0" style="stop-color: var(--brand); stop-opacity: 0.2" />
             <stop offset="1" style="stop-color: #ffffff" />
           </linearGradient>
-          <radialGradient id="dial-core">
-            <stop offset="0" style="stop-color: var(--brand); stop-opacity: 0.18" />
+          <radialGradient :id="`${uid}-core`">
+            <stop offset="0" style="stop-color: var(--brand); stop-opacity: 0.24" />
             <stop offset="1" style="stop-color: var(--brand); stop-opacity: 0" />
           </radialGradient>
-          <filter id="dial-glow" x="-50%" y="-50%" width="200%" height="200%">
-            <feGaussianBlur stdDeviation="4" result="b" />
+          <filter :id="`${uid}-glow`" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="4.5" result="b" />
             <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
           </filter>
         </defs>
 
         <!-- 外圈 -->
-        <circle :cx="C" :cy="C" r="282" class="dial__ring dial__ring--outer" pathLength="1" />
+        <circle :cx="C" :cy="C" r="282" class="dial__ring dial__ring--outer" :stroke="`url(#${uid}-brand)`" pathLength="1" />
         <g class="dial__spin-slow">
           <line v-for="(t, i) in ticks" :key="i" v-bind="t" :class="t.major ? 'dial__tick dial__tick--major' : 'dial__tick'" />
           <text v-for="l in tickLabels" :key="l.deg" :x="l.x" :y="l.y" class="dial__deg" :transform="`rotate(${l.deg} ${l.x} ${l.y})`">{{ l.text }}</text>
@@ -128,36 +130,42 @@ const tiltStyle = computed(() => ({ transform: `perspective(1200px) rotateX(${ti
         <!-- 中圈航站 -->
         <g class="dial__spin-rev">
           <circle :cx="C" :cy="C" r="186" class="dial__ring dial__ring--dash" />
-          <g v-for="(s, i) in stations" :key="s.no" class="dial__station" :class="{ 'is-lit': i < props.lit }">
-            <circle :cx="s.x" :cy="s.y" r="11" class="dial__station-halo" />
-            <circle :cx="s.x" :cy="s.y" r="5" class="dial__station-dot" />
+          <g
+            v-for="(s, i) in stations"
+            :key="s.no"
+            class="dial__station"
+            :class="{ 'is-lit': i < props.lit, 'is-focus': props.focus === s.no }"
+          >
+            <circle v-if="props.focus === s.no" :cx="s.x" :cy="s.y" r="22" class="dial__station-focus" />
+            <circle :cx="s.x" :cy="s.y" r="12" class="dial__station-halo" />
+            <circle :cx="s.x" :cy="s.y" r="5.5" class="dial__station-dot" />
           </g>
         </g>
 
         <!-- 内圈与星座 -->
         <circle :cx="C" :cy="C" r="150" class="dial__ring" />
         <circle :cx="C" :cy="C" r="128" class="dial__ring dial__ring--dot" />
-        <circle :cx="C" :cy="C" r="150" fill="url(#dial-core)" />
+        <circle :cx="C" :cy="C" r="150" :fill="`url(#${uid}-core)`" />
         <g class="dial__constellation">
           <line v-for="([a, b], i) in links" :key="i" :x1="stars[a][0]" :y1="stars[a][1]" :x2="stars[b][0]" :y2="stars[b][1]" />
           <circle v-for="(s, i) in stars" :key="i" :cx="s[0]" :cy="s[1]" :r="s[2]" :style="{ animationDelay: `${i * 0.6}s` }" />
         </g>
 
         <!-- 罗盘玫瑰 -->
-        <g filter="url(#dial-glow)">
+        <g :filter="`url(#${uid}-glow)`">
           <g v-for="(p, i) in rose" :key="i" :class="p.major ? 'dial__rose' : 'dial__rose dial__rose--minor'">
-            <path :d="p.light" class="dial__rose-light" />
+            <path :d="p.light" class="dial__rose-light" :fill="p.major ? `url(#${uid}-brand)` : undefined" />
             <path :d="p.dark" class="dial__rose-dark" />
           </g>
         </g>
 
         <!-- 指针 -->
         <g class="dial__needle">
-          <path :d="`M${C},${C - 176} L${C + 7},${C} L${C},${C + 60} L${C - 7},${C} Z`" fill="url(#dial-needle)" filter="url(#dial-glow)" />
-          <circle :cx="C" :cy="C - 176" r="3.5" class="dial__needle-tip" />
+          <path :d="`M${C},${C - 180} L${C + 7.5},${C} L${C},${C + 62} L${C - 7.5},${C} Z`" :fill="`url(#${uid}-needle)`" :filter="`url(#${uid}-glow)`" />
+          <circle :cx="C" :cy="C - 180" r="4" class="dial__needle-tip" />
         </g>
-        <circle :cx="C" :cy="C" r="13" class="dial__hub" />
-        <circle :cx="C" :cy="C" r="5" class="dial__hub-core" />
+        <circle :cx="C" :cy="C" r="14" class="dial__hub" :stroke="`url(#${uid}-brand)`" />
+        <circle :cx="C" :cy="C" r="5.5" class="dial__hub-core" />
       </svg>
     </div>
   </div>
@@ -177,19 +185,19 @@ const tiltStyle = computed(() => ({ transform: `perspective(1200px) rotateX(${ti
 }
 .dial__halo {
   position: absolute;
-  inset: 4%;
+  inset: 2%;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(45, 212, 230, 0.16) 0%, rgba(124, 140, 255, 0.08) 45%, transparent 70%);
-  filter: blur(10px);
+  background: radial-gradient(circle, rgba(45, 212, 230, 0.22) 0%, rgba(124, 140, 255, 0.12) 45%, transparent 72%);
+  filter: blur(14px);
 }
 .dial__sweep {
   position: absolute;
   inset: 18.5%;
   border-radius: 50%;
-  background: conic-gradient(from 0deg, transparent 0deg, rgba(45, 212, 230, 0) 300deg, rgba(45, 212, 230, 0.28) 358deg, rgba(45, 212, 230, 0.55) 360deg);
+  background: conic-gradient(from 0deg, transparent 0deg, rgba(45, 212, 230, 0) 295deg, rgba(45, 212, 230, 0.34) 356deg, rgba(45, 212, 230, 0.65) 360deg);
   -webkit-mask-image: radial-gradient(circle, transparent 12%, #000 14%, #000 70%, transparent 71%);
   mask-image: radial-gradient(circle, transparent 12%, #000 14%, #000 70%, transparent 71%);
-  animation: spin 7s linear infinite;
+  animation: spin 6.5s linear infinite;
 }
 .dial__svg {
   position: relative;
@@ -200,31 +208,30 @@ const tiltStyle = computed(() => ({ transform: `perspective(1200px) rotateX(${ti
 .dial__ring {
   fill: none;
   stroke: var(--line-strong);
-  stroke-width: 1;
+  stroke-width: 1.1;
 }
 .dial__ring--outer {
-  stroke: url(#dial-brand);
-  stroke-width: 1.5;
+  stroke-width: 1.8;
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
-  filter: drop-shadow(0 0 6px rgba(45, 212, 230, 0.5));
+  filter: drop-shadow(0 0 8px rgba(45, 212, 230, 0.6));
   animation: draw 2s var(--ease) 0.2s forwards;
 }
 .dial__ring--dash {
-  stroke: rgba(124, 140, 255, 0.4);
-  stroke-dasharray: 2 6;
+  stroke: rgba(124, 140, 255, 0.48);
+  stroke-dasharray: 3 6;
 }
 .dial__ring--dot {
-  stroke: rgba(120, 160, 255, 0.22);
-  stroke-dasharray: 1 4;
+  stroke: rgba(130, 175, 255, 0.3);
+  stroke-dasharray: 1.5 4;
 }
 .dial__tick {
-  stroke: rgba(120, 160, 255, 0.28);
+  stroke: rgba(130, 175, 255, 0.34);
   stroke-width: 1;
 }
 .dial__tick--major {
-  stroke: rgba(45, 212, 230, 0.7);
-  stroke-width: 1.5;
+  stroke: rgba(45, 212, 230, 0.8);
+  stroke-width: 1.6;
 }
 .dial__deg {
   fill: var(--text-3);
@@ -238,25 +245,25 @@ const tiltStyle = computed(() => ({ transform: `perspective(1200px) rotateX(${ti
   fill: var(--text-2);
   font-family: var(--font-num-cond);
   font-size: 20px;
-  font-weight: 600;
+  font-weight: 700;
   text-anchor: middle;
   dominant-baseline: middle;
 }
 .dial__cardinal.is-hot {
   fill: var(--brand);
-  filter: drop-shadow(0 0 6px var(--brand));
+  filter: drop-shadow(0 0 8px var(--brand));
 }
 .dial__spin-slow {
   transform-origin: 300px 300px;
-  animation: spin 160s linear infinite;
+  animation: spin 150s linear infinite;
 }
 .dial__spin-rev {
   transform-origin: 300px 300px;
-  animation: spin 90s linear infinite reverse;
+  animation: spin 85s linear infinite reverse;
 }
 .dial__station-halo {
-  fill: rgba(124, 140, 255, 0.08);
-  stroke: rgba(124, 140, 255, 0.35);
+  fill: rgba(124, 140, 255, 0.1);
+  stroke: rgba(124, 140, 255, 0.42);
   transition: all var(--dur-3) var(--ease);
 }
 .dial__station-dot {
@@ -264,32 +271,44 @@ const tiltStyle = computed(() => ({ transform: `perspective(1200px) rotateX(${ti
   transition: all var(--dur-3) var(--ease);
 }
 .dial__station.is-lit .dial__station-halo {
-  fill: rgba(45, 212, 230, 0.18);
+  fill: rgba(45, 212, 230, 0.24);
   stroke: var(--brand);
-  filter: drop-shadow(0 0 8px var(--brand));
+  stroke-width: 1.6;
+  filter: drop-shadow(0 0 10px var(--brand));
 }
 .dial__station.is-lit .dial__station-dot {
   fill: #fff;
+  filter: drop-shadow(0 0 6px #fff);
+}
+.dial__station.is-focus .dial__station-halo {
+  fill: rgba(45, 212, 230, 0.36);
+  stroke: #fff;
+  stroke-width: 2;
+}
+.dial__station-focus {
+  fill: none;
+  stroke: var(--brand);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+  filter: drop-shadow(0 0 10px var(--brand));
+  animation: station-pulse 1.5s ease-in-out infinite;
 }
 .dial__constellation line {
-  stroke: rgba(124, 140, 255, 0.35);
-  stroke-width: 0.8;
+  stroke: rgba(124, 140, 255, 0.44);
+  stroke-width: 0.9;
 }
 .dial__constellation circle {
-  fill: #e6f6ff;
-  filter: drop-shadow(0 0 4px var(--brand));
+  fill: #eef8ff;
+  filter: drop-shadow(0 0 5px var(--brand));
   animation: star-twinkle 4s ease-in-out infinite;
 }
-.dial__rose-light {
-  fill: url(#dial-brand);
-}
 .dial__rose-dark {
-  fill: rgba(17, 26, 46, 0.92);
-  stroke: rgba(45, 212, 230, 0.45);
-  stroke-width: 0.8;
+  fill: rgba(16, 26, 48, 0.94);
+  stroke: rgba(45, 212, 230, 0.55);
+  stroke-width: 0.9;
 }
 .dial__rose--minor .dial__rose-light {
-  fill: rgba(124, 140, 255, 0.7);
+  fill: rgba(124, 140, 255, 0.78);
 }
 .dial__needle {
   transform-origin: 300px 300px;
@@ -298,12 +317,11 @@ const tiltStyle = computed(() => ({ transform: `perspective(1200px) rotateX(${ti
 }
 .dial__needle-tip {
   fill: #fff;
-  filter: drop-shadow(0 0 6px #fff) drop-shadow(0 0 12px var(--brand));
+  filter: drop-shadow(0 0 7px #fff) drop-shadow(0 0 14px var(--brand));
 }
 .dial__hub {
   fill: var(--bg-1);
-  stroke: url(#dial-brand);
-  stroke-width: 2;
+  stroke-width: 2.2;
 }
 .dial__hub-core {
   fill: var(--text-1);
@@ -320,6 +338,9 @@ const tiltStyle = computed(() => ({ transform: `perspective(1200px) rotateX(${ti
 }
 @keyframes star-twinkle {
   50% { opacity: 0.35; }
+}
+@keyframes station-pulse {
+  50% { opacity: 0.45; stroke-width: 2.4; }
 }
 @keyframes dial-in {
   from { opacity: 0; transform: scale(0.86) rotate(-12deg); }

@@ -9,6 +9,7 @@ import type { JobSearchQuery } from '@/api/types';
 import { alpha, cssVar } from '@/theme/cssVar';
 import { colorOfL1, salaryColor, salaryStops } from '@/theme/skillColors';
 import { formatSalary } from '@/utils/format';
+import { escapeHtml } from '@/utils/escape';
 
 /** ECharts 配置类型断言（扩展系列如 wordCloud、GL 不在官方类型里） */
 export const asOption = (o: unknown) => o as EChartsOption;
@@ -181,13 +182,14 @@ export function jitter(i: number): number {
   return x - Math.floor(x);
 }
 
-/** tooltip 一行：色点 + 名称 + 值 */
-export function tipRow(color: string, name: string, value: string): string {
-  return `<div style="display:flex;align-items:center;gap:8px;justify-content:space-between;min-width:180px"><span style="display:inline-flex;align-items:center;gap:6px"><i style="width:8px;height:8px;border-radius:50%;background:${color};display:inline-block"></i>${name}</span><b style="font-weight:600">${value}</b></div>`;
+/** tooltip 一行：色点 + 名称 + 值 + 可选弱化副值（全部自动转义 HTML 特殊字符，防止爬虫脏标签破版或 XSS） */
+export function tipRow(color: string, name: string, value: string, subValue?: string): string {
+  const sub = subValue ? ` <span style="opacity:.65;font-weight:400">${escapeHtml(subValue)}</span>` : '';
+  return `<div style="display:flex;align-items:center;gap:8px;justify-content:space-between;min-width:180px"><span style="display:inline-flex;align-items:center;gap:6px"><i style="width:8px;height:8px;border-radius:50%;background:${escapeHtml(color)};display:inline-block"></i>${escapeHtml(name)}</span><b style="font-weight:600">${escapeHtml(value)}${sub}</b></div>`;
 }
 
-/** tooltip 标题 */
-export const tipTitle = (t: string) => `<div style="font-weight:600;margin-bottom:6px">${t}</div>`;
+/** tooltip 标题（自动转义 HTML） */
+export const tipTitle = (t: string) => `<div style="font-weight:600;margin-bottom:6px">${escapeHtml(t)}</div>`;
 
 /** 省份简称 → 地图要素名（GeoJSON 用全称） */
 const provinceFull = [

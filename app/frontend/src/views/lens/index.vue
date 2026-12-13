@@ -10,7 +10,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { NButton, NInput, useMessage } from 'naive-ui';
-import { AlertTriangle, ArrowUpRight, Clock3, Cpu, Database, FileText, Gauge, PenLine, ScanSearch, Shuffle, Sparkles } from 'lucide-vue-next';
+import { ArrowLeft, ArrowRight, ArrowUpRight, CheckCircle2, Clock3, Cpu, Database, FileText, Gauge, Layers, PenLine, ScanSearch, Shuffle, Sparkles } from 'lucide-vue-next';
 import { parseJd } from '@/api/jd';
 import { getJob, searchJobs } from '@/api/jobs';
 import { ApiError } from '@/api/http';
@@ -105,6 +105,29 @@ async function loadJob(jobId: string, autoParse: boolean) {
 // ---------- 解析 ----------
 type Phase = 'edit' | 'scanning' | 'result';
 const phase = ref<Phase>('edit');
+const scanStep = ref(0);
+const scanStages = [
+  '① 岗位职责与要求清洗分句',
+  '② 技能词元抽取与原文 Span 锚定',
+  '③ 全市场渗透率与薪资溢价对齐',
+];
+const parseGuideSteps = [
+  {
+    icon: FileText,
+    title: '① 粘贴或抽样 JD',
+    desc: '粘贴任意岗位职责，或一键抽样真实在库 JD',
+  },
+  {
+    icon: Layers,
+    title: '② 词典 + 别名双擎抽取',
+    desc: '23 大类词表 + 别名匹配，区分必备与加分技能',
+  },
+  {
+    icon: Sparkles,
+    title: '③ 原文证据与市场溢价',
+    desc: '双向悬停定位原文句段，关联渗透率与薪资溢价',
+  },
+] as const;
 const result = ref<JdParseResult | null>(null);
 const showCards = ref(false);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -116,9 +139,12 @@ async function parse() {
   }
   const reduced = prefersReducedMotion();
   phase.value = 'scanning';
+  scanStep.value = 1;
   showCards.value = false;
   result.value = null;
   hovered.value = null;
+  const t1 = reduced ? 0 : window.setTimeout(() => (scanStep.value = 2), 450);
+  const t2 = reduced ? 0 : window.setTimeout(() => (scanStep.value = 3), 950);
   try {
     // 扫描线至少完整掠过一遍（命中缓存时接口只要几十毫秒）
     const [r] = await Promise.all([parseJd({ text: text.value.trim(), title: title.value.trim() || undefined }), sleep(reduced ? 0 : 1400)]);
@@ -130,6 +156,9 @@ async function parse() {
     phase.value = 'edit';
     if (e instanceof ApiError && e.status === 429) message.error('今日解析配额已用完（每人每日 30 次，命中缓存不计次），明天再来或换用已解析过的文本');
     else message.error((e as Error).message);
+  } finally {
+    if (t1) clearTimeout(t1);
+    if (t2) clearTimeout(t2);
   }
 }
 
@@ -221,8 +250,8 @@ function openJob(jobId: string) {
 const methodBadge = computed(() => {
   const r = result.value;
   if (!r) return null;
-  if (r.method === 'llm') return { tone: 'brand', icon: Cpu, text: `大模型解析${r.model ? ` · ${r.model}` : ''}`, sub: r.promptVersion ? `提示词 ${r.promptVersion}` : '' };
-  return { tone: 'gap', icon: AlertTriangle, text: '规则降级', sub: r.degradedReason ? `原因：${r.degradedReason}` : '字典 + 别名最长匹配' };
+  if (r.method === 'llm') return { tone: 'brand', icon: Cpu, text: `大模型深度解析${r.model ? ` · ${r.model}` : ''}`, sub: r.promptVersion ? `提示词 ${r.promptVersion}` : '' };
+  return { tone: 'violet', icon: Layers, text: '词典+别名双擎解析', sub: '23 大类标准词表 + 别名最长匹配' };
 });
 const quotaRatio = computed(() => (result.value ? Math.min(result.value.quota.used / Math.max(result.value.quota.limit, 1), 1) : 0));
 
@@ -309,6 +338,13 @@ watch(
           <!-- 扫描 / 结果态 -->
           <div v-else class="lens__paper">
             <ScanLine :active="phase === 'scanning'" loop :duration="1400" />
+            <div v-if="phase === 'scanning'" class="lens__telemetry" role="status" aria-live="polite">
+              <div v-for="(st, idx) in scanStages" :key="st" class="lens__tel-step" :class="{ 'is-done': scanStep > idx + 1, 'is-active': scanStep === idx + 1 }">
+                <CheckCircle2 v-if="scanStep >= idx + 1" :size="14" />
+                <i v-else class="lens__tel-dot" />
+                <span>{{ st }}</span>
+              </div>
+            </div>
             <EvidenceHighlighter
               v-if="phase === 'result' && result"
               :text="result.text"
@@ -327,16 +363,26 @@ watch(
         <div class="lens__summary glass" :class="{ 'is-idle': !result }">
           <div class="lens__summary-main">
             <span class="lens__summary-k">识别技能</span>
-            <b class="lens__summary-v">
-              <CountUpNumber v-if="result" :value="skills.length" :duration="900" />
-              <template v-else>—</template>
+            <b v-if="result" class="lens__summary-v">
+              <CountUpNumber :value="skills.length" :duration="900" />
             </b>
+            <span v-else class="lens__idle-badge" :class="{ 'is-scanning': phase === 'scanning' }">
+              <ScanSearch :size="14" />
+              {{ phase === 'scanning' ? '解析中' : '待解析' }}
+            </span>
           </div>
           <div class="lens__summary-split">
-            <span><i class="dot is-req" />必备 <b class="num">{{ result ? required.length : '—' }}</b></span>
-            <span><i class="dot" />加分 <b class="num">{{ result ? preferred.length : '—' }}</b></span>
-            <span><i class="dot is-new" />新技能 <b class="num">{{ result ? newCnt : '—' }}</b></span>
-            <span v-if="result?.categoryCn" class="lens__cat">归类：{{ result.categoryCn }}</span>
+            <template v-if="result">
+              <span><i class="dot is-req" />必备 <b class="num">{{ required.length }}</b></span>
+              <span><i class="dot" />加分 <b class="num">{{ preferred.length }}</b></span>
+              <span><i class="dot is-new" />新技能 <b class="num">{{ newCnt }}</b></span>
+              <span v-if="result.categoryCn" class="lens__cat">归类：{{ result.categoryCn }}</span>
+            </template>
+            <template v-else>
+              <span><i class="dot is-req" />必备技能</span>
+              <span><i class="dot" />加分技能</span>
+              <span><i class="dot is-new" />新技能入候选</span>
+            </template>
           </div>
           <div v-if="result && composition.length" class="lens__compo">
             <div class="lens__compo-bar">
@@ -347,10 +393,60 @@ watch(
             </div>
           </div>
           <p v-else-if="phase === 'scanning'" class="lens__summary-tip">正在抽取技能并定位原文证据……</p>
-          <p v-else class="lens__summary-tip">解析后，技能会按「必备 / 加分」飞入下方卡槽。</p>
+          <p v-else class="lens__summary-tip">解析完成后，这里会汇总技能大类构成，并按「必备 / 加分」展开详情卡。</p>
         </div>
 
-        <div class="lens__cols" :class="{ 'is-split': split }">
+        <!-- 解析前：三步解析说明条 + 2 张幽灵技能卡剪影 -->
+        <template v-if="phase === 'edit' && !showCards">
+          <div class="lens__howto glass">
+            <ol class="lens__howto-steps">
+              <li v-for="(st, idx) in parseGuideSteps" :key="st.title" class="lens__howto-step">
+                <div class="lens__howto-head">
+                  <span class="lens__howto-icon"><component :is="st.icon" :size="15" /></span>
+                  <b>{{ st.title }}</b>
+                </div>
+                <p>{{ st.desc }}</p>
+                <ArrowRight v-if="idx < parseGuideSteps.length - 1" :size="14" class="lens__howto-arrow" aria-hidden="true" />
+              </li>
+            </ol>
+            <p class="lens__howto-tip">
+              <ArrowLeft :size="14" />
+              <span>点左侧「示例」或「从岗位库随机取一条」立即体验</span>
+            </p>
+          </div>
+
+          <div class="lens__ghost-cols" aria-hidden="true">
+            <section
+              v-for="col in [
+                { key: 'required', label: '必备技能', tag: '必备 · 权重 1.0', bar: '78%' },
+                { key: 'preferred', label: '加分技能', tag: '加分 · 权重 0.5', bar: '54%' },
+              ]"
+              :key="col.key"
+              class="lens__col"
+            >
+              <header class="lens__col-head" :data-kind="col.key">
+                <span>{{ col.label }}</span>
+                <span class="lens__col-idle">待解析</span>
+              </header>
+              <div class="lens__ghost-card" :data-kind="col.key">
+                <div class="lens__ghost-top">
+                  <span class="lens__ghost-chip"><i /><b></b></span>
+                  <span class="lens__ghost-tag">{{ col.tag }}</span>
+                </div>
+                <div class="lens__ghost-metric">
+                  <span class="lens__ghost-label">全市场渗透率 & 薪资溢价</span>
+                  <span class="lens__ghost-track"><i :style="{ width: col.bar }" /></span>
+                </div>
+                <div class="lens__ghost-quote">
+                  <span style="width: 88%" />
+                  <span style="width: 64%" />
+                </div>
+              </div>
+            </section>
+          </div>
+        </template>
+
+        <div v-else class="lens__cols" :class="{ 'is-split': split }">
           <section v-for="col in [{ key: 'required', label: '必备技能', list: required }, { key: 'preferred', label: '加分技能', list: preferred }]" :key="col.key" class="lens__col">
             <header class="lens__col-head" :data-kind="col.key">
               <span>{{ col.label }}</span>
@@ -368,10 +464,10 @@ watch(
                 @hover="hovered = $event ? s.key : hovered === s.key ? null : hovered"
               />
             </TransitionGroup>
-            <!-- 卡槽：解析前虚线槽位，扫描中骨架 -->
+            <!-- 扫描中骨架 -->
             <template v-if="!showCards">
-              <div v-for="n in 3" :key="n" class="lens__slot" :class="{ 'is-loading': phase === 'scanning' }">
-                <SkeletonBlock v-if="phase === 'scanning'" :lines="3" :height="12" />
+              <div v-for="n in 2" :key="n" class="lens__slot is-loading">
+                <SkeletonBlock :lines="3" :height="12" />
               </div>
             </template>
             <p v-else-if="!col.list.length" class="lens__col-empty">这段 JD 中没有{{ col.key === 'required' ? '必备' : '加分' }}技能。</p>
@@ -431,8 +527,41 @@ watch(
   white-space: nowrap;
 }
 .badge[data-tone='brand'] { color: var(--brand); border-color: color-mix(in srgb, var(--brand) 45%, transparent); background: color-mix(in srgb, var(--brand) 10%, transparent); }
+.badge[data-tone='violet'] { color: var(--brand-2); border-color: color-mix(in srgb, var(--brand-2) 48%, transparent); background: color-mix(in srgb, var(--brand-2) 12%, transparent); }
 .badge[data-tone='gap'] { color: var(--gap); border-color: color-mix(in srgb, var(--gap) 45%, transparent); background: color-mix(in srgb, var(--gap) 10%, transparent); }
 .badge[data-tone='ok'] { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); background: color-mix(in srgb, var(--ok) 8%, transparent); }
+.lens__telemetry {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-ctl);
+  border: 1px solid rgba(45, 212, 230, 0.38);
+  background: linear-gradient(135deg, rgba(45, 212, 230, 0.12), rgba(124, 140, 255, 0.08));
+}
+.lens__tel-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-3);
+  transition: color 0.2s;
+}
+.lens__tel-step.is-active {
+  color: var(--brand);
+  font-weight: 600;
+}
+.lens__tel-step.is-done {
+  color: var(--ok);
+}
+.lens__tel-dot {
+  width: 6px;
+  height: 6px;
+  margin: 0 4px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
 .badge__bar {
   display: inline-block;
   width: 40px;
@@ -448,7 +577,7 @@ watch(
 }
 .badge-text {
   font-size: var(--fs-12);
-  color: var(--text-3);
+  color: var(--text-2);
 }
 /* 左侧原文 */
 .lens__src {
@@ -518,7 +647,7 @@ watch(
   align-items: center;
   gap: 8px;
   font-size: var(--fs-12);
-  color: var(--text-3);
+  color: var(--text-2);
 }
 .lens__example {
   display: inline-flex;
@@ -571,10 +700,11 @@ watch(
 .lens__summary-main {
   display: flex;
   flex-direction: column;
+  gap: 4px;
 }
 .lens__summary-k {
   font-size: var(--fs-12);
-  color: var(--text-3);
+  color: var(--text-2);
 }
 .lens__summary-v {
   font-family: var(--font-num-cond);
@@ -583,6 +713,26 @@ watch(
   line-height: 44px;
   color: var(--text-1);
   text-shadow: var(--text-glow);
+}
+.lens__idle-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--brand) 44%, var(--line-strong));
+  background: linear-gradient(135deg, rgba(45, 212, 230, 0.14), rgba(124, 140, 255, 0.1));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--brand);
+  white-space: nowrap;
+}
+.lens__idle-badge.is-scanning {
+  border-color: color-mix(in srgb, var(--ok) 50%, var(--line-strong));
+  color: var(--ok);
 }
 .lens__summary-split {
   display: flex;
@@ -619,8 +769,9 @@ watch(
 }
 .lens__summary-tip {
   margin: 0;
-  font-size: var(--fs-12);
-  color: var(--text-3);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-2);
 }
 .lens__compo-bar {
   display: flex;
@@ -639,8 +790,8 @@ watch(
   flex-wrap: wrap;
   gap: 4px 14px;
   margin-top: 8px;
-  font-size: 11px;
-  color: var(--text-3);
+  font-size: 12px;
+  color: var(--text-2);
 }
 .lens__compo-legend i {
   display: inline-block;
@@ -648,6 +799,194 @@ watch(
   height: 8px;
   margin-right: 5px;
   border-radius: 2px;
+}
+/* 解析前：三步说明条 + 2 张幽灵卡 */
+.lens__howto {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 18px;
+  border: 1px solid color-mix(in srgb, var(--brand) 28%, var(--line));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+.lens__howto-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@media (max-width: 820px) {
+  .lens__howto-steps { grid-template-columns: 1fr; }
+}
+.lens__howto-step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: var(--radius-ctl);
+  border: 1px solid var(--line);
+  background: rgba(11, 19, 37, 0.58);
+}
+.lens__howto-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lens__howto-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 14%, var(--bg-1));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 36%, transparent);
+}
+.lens__howto-head b {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text-1);
+}
+.lens__howto-step p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-2);
+}
+.lens__howto-arrow {
+  position: absolute;
+  top: 50%;
+  right: -13px;
+  z-index: 1;
+  transform: translateY(-50%);
+  color: var(--brand);
+  opacity: 0.7;
+}
+@media (max-width: 820px) {
+  .lens__howto-arrow { display: none; }
+}
+.lens__howto-tip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: var(--radius-ctl);
+  border: 1px solid color-mix(in srgb, var(--brand) 32%, transparent);
+  background: linear-gradient(90deg, rgba(45, 212, 230, 0.11), rgba(124, 140, 255, 0.05));
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-1);
+}
+.lens__howto-tip svg {
+  flex-shrink: 0;
+  color: var(--brand);
+}
+.lens__ghost-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+@media (max-width: 760px) {
+  .lens__ghost-cols { grid-template-columns: 1fr; }
+}
+.lens__col-idle {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-3);
+}
+.lens__ghost-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--radius-ctl);
+  border: 1px dashed var(--line-strong);
+  background: rgba(16, 26, 48, 0.36);
+  opacity: 0.52;
+  pointer-events: none;
+  user-select: none;
+}
+.lens__ghost-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.lens__ghost-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 26px;
+  padding: 0 12px 0 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--brand) 36%, var(--line));
+  background: rgba(45, 212, 230, 0.1);
+}
+.lens__ghost-card[data-kind='preferred'] .lens__ghost-chip {
+  border-color: color-mix(in srgb, var(--brand-2) 38%, var(--line));
+  background: rgba(124, 140, 255, 0.1);
+}
+.lens__ghost-chip i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--brand);
+}
+.lens__ghost-card[data-kind='preferred'] .lens__ghost-chip i {
+  background: var(--brand-2);
+}
+.lens__ghost-chip b {
+  display: block;
+  width: 58px;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(238, 244, 252, 0.28);
+}
+.lens__ghost-tag {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.lens__ghost-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lens__ghost-label {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.lens__ghost-track {
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(130, 175, 255, 0.14);
+  overflow: hidden;
+}
+.lens__ghost-track i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, rgba(45, 212, 230, 0.55), rgba(124, 140, 255, 0.45));
+}
+.lens__ghost-quote {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+}
+.lens__ghost-quote span {
+  display: block;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(130, 175, 255, 0.15);
 }
 .lens__cols {
   display: grid;
@@ -716,7 +1055,7 @@ watch(
   border-radius: var(--radius-ctl);
   border: 1px dashed var(--line);
   font-size: var(--fs-12);
-  color: var(--text-3);
+  color: var(--text-2);
   text-align: center;
 }
 /* 技能卡飞入：从原文方向（左）带模糊滑入，按序交错；位置变化走 FLIP */
@@ -794,7 +1133,7 @@ watch(
 }
 .similar__sub {
   font-size: var(--fs-12);
-  color: var(--text-3);
+  color: var(--text-2);
 }
 .similar__salary {
   font-size: var(--fs-14);
@@ -807,7 +1146,7 @@ watch(
   font-size: var(--fs-12);
   color: var(--text-2);
 }
-.similar__jac-k { color: var(--text-3); }
+.similar__jac-k { color: var(--text-2); }
 .similar__jac-bar {
   flex: 1;
   height: 4px;

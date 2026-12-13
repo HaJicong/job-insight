@@ -68,9 +68,12 @@ const chips = computed(() => {
   const f = props.filter ?? {};
   const list: { key: string; text: string }[] = [];
   if (f.category) list.push({ key: 'category', text: `类别：${dims.categoryName(f.category)}` });
+  if (f.industry) list.push({ key: 'industry', text: `行业：${f.industry}` });
   if (f.city) list.push({ key: 'city', text: `城市：${f.city}` });
   if (f.tier) list.push({ key: 'tier', text: `城市档：${f.tier}` });
   if (f.education) list.push({ key: 'education', text: `学历：${f.education}` });
+  if (f.exp) list.push({ key: 'exp', text: `经验：${expLabel.value.get(f.exp) ?? f.exp}` });
+  if (f.companySize) list.push({ key: 'companySize', text: `规模：${f.companySize}` });
   if (f.skillId) list.push({ key: 'skill', text: `技能：${dims.skillById.get(f.skillId)?.skillName ?? f.skillId}` });
   if (f.fresh) list.push({ key: 'fresh', text: '应届友好' });
   if (f.keyword) list.push({ key: 'keyword', text: `关键词：${f.keyword}` });
@@ -81,11 +84,15 @@ const salaryOf = (j: JobBrief) => j.salaryText || (j.salaryAvg ? formatSalary(j.
 </script>
 
 <template>
-  <n-drawer :show="show" :width="620" placement="right" @update:show="emit('update:show', $event)">
+  <n-drawer :show="show" width="min(620px, 95vw)" placement="right" @update:show="emit('update:show', $event)">
     <n-drawer-content closable :native-scrollbar="false" body-content-style="padding: 16px 20px 20px">
       <template #header>
-        <div class="min-w-0">
-          <p class="eyebrow">钻取 · 岗位列表</p>
+        <div class="drawer-hero">
+          <span class="drawer-hero__glow" aria-hidden="true" />
+          <div class="drawer-hero__pill">
+            <i class="drawer-hero__dot" aria-hidden="true" />
+            <span class="eyebrow">钻取 · 岗位列表</span>
+          </div>
           <h3 class="drawer-title">{{ title }}</h3>
         </div>
       </template>
@@ -93,7 +100,7 @@ const salaryOf = (j: JobBrief) => j.salaryText || (j.salaryAvg ? formatSalary(j.
       <div class="summary">
         <n-tag v-for="c in chips" :key="c.key" size="small" round :bordered="false" type="info">{{ c.text }}</n-tag>
         <span class="summary__total">
-          共 <b class="num">{{ result ? formatNumber(result.total) : '—' }}</b> 个岗位
+          共 <b class="num-cond">{{ result ? formatNumber(result.total) : '—' }}</b> 个岗位
         </span>
         <n-button v-if="filter?.category && !filter.skillId" size="tiny" quaternary @click="emit('goSkillScope', filter.category)">
           <template #icon><Network :size="13" /></template>
@@ -116,7 +123,7 @@ const salaryOf = (j: JobBrief) => j.salaryText || (j.salaryAvg ? formatSalary(j.
           <button type="button" class="job" @click="emit('openJob', j.jobId)">
             <div class="job__top">
               <span class="job__title">{{ j.jobTitle }}</span>
-              <span class="job__salary num">{{ salaryOf(j) }}</span>
+              <span class="job__salary num-cond">{{ salaryOf(j) }}</span>
             </div>
             <div class="job__meta">
               <span><Building2 :size="13" />{{ j.companyName }}</span>
@@ -143,15 +150,52 @@ const salaryOf = (j: JobBrief) => j.salaryText || (j.salaryAvg ? formatSalary(j.
 </template>
 
 <style scoped>
+/* ---------- 头部全息背光区 ---------- */
+.drawer-hero {
+  position: relative;
+  min-width: 0;
+  padding: 2px 0 4px;
+}
+.drawer-hero__glow {
+  position: absolute;
+  inset: -20px -26px -18px -26px;
+  background:
+    radial-gradient(85% 130% at 8% 0%, color-mix(in srgb, var(--brand) 22%, transparent), transparent 68%),
+    radial-gradient(65% 100% at 92% 0%, color-mix(in srgb, var(--brand-2) 16%, transparent), transparent 72%);
+  pointer-events: none;
+  z-index: 0;
+}
+.drawer-hero > *:not(.drawer-hero__glow) {
+  position: relative;
+  z-index: 1;
+}
+.drawer-hero__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  padding: 2px 9px 2px 7px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--brand) 36%, transparent);
+  background: color-mix(in srgb, var(--brand) 10%, rgba(6, 10, 20, 0.5));
+}
+.drawer-hero__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--brand);
+  box-shadow: 0 0 8px var(--brand);
+}
 .drawer-title {
-  margin: 2px 0 0;
+  margin: 0;
   overflow: hidden;
   font-size: var(--fs-20);
-  font-weight: 600;
+  font-weight: 700;
   line-height: 28px;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-1);
+  text-shadow: 0 0 22px color-mix(in srgb, var(--brand) 30%, transparent);
 }
 .summary {
   display: flex;
@@ -159,15 +203,32 @@ const salaryOf = (j: JobBrief) => j.salaryText || (j.salaryAvg ? formatSalary(j.
   align-items: center;
   gap: 8px;
   margin-bottom: 14px;
+  padding: 8px 12px;
+  border-radius: var(--radius-ctl);
+  border: 1px solid rgba(130, 175, 255, 0.14);
+  background: rgba(8, 14, 28, 0.52);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.summary :deep(.n-tag),
+.summary :deep(.n-button) {
+  font-size: var(--fs-12);
 }
 .summary__total {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
   margin-left: auto;
   font-size: var(--fs-12);
-  color: var(--text-3);
+  color: var(--text-2);
 }
 .summary__total b {
-  font-size: var(--fs-16);
+  font-family: var(--font-num-cond);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.1;
   color: var(--brand);
+  text-shadow: 0 0 16px color-mix(in srgb, var(--brand) 48%, transparent);
 }
 .jobs {
   display: flex;
@@ -185,22 +246,57 @@ const salaryOf = (j: JobBrief) => j.salaryText || (j.salaryAvg ? formatSalary(j.
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
   width: 100%;
-  padding: 12px 36px 12px 14px;
-  border: 1px solid var(--line);
+  padding: 13px 38px 13px 16px;
+  border: 1px solid rgba(130, 175, 255, 0.16);
   border-radius: var(--radius-ctl);
-  background: var(--surface-sunken);
+  background: linear-gradient(180deg, rgba(16, 27, 50, 0.72), rgba(7, 13, 26, 0.78));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  overflow: hidden;
   text-align: left;
   color: inherit;
   cursor: pointer;
   transition:
     border-color var(--dur-1) var(--ease),
-    background var(--dur-1) var(--ease);
+    background var(--dur-1) var(--ease),
+    box-shadow var(--dur-2) var(--ease);
 }
-.job:hover {
-  border-color: color-mix(in srgb, var(--brand) 45%, transparent);
-  background: var(--surface-hover);
+.job::before {
+  content: '';
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--brand);
+  box-shadow: 0 0 10px var(--brand);
+  opacity: 0;
+  transform: scaleY(0.45);
+  transition:
+    opacity var(--dur-1) var(--ease),
+    transform var(--dur-2) var(--ease);
+}
+.job:hover,
+.job:focus-visible {
+  border-color: color-mix(in srgb, var(--brand) 48%, transparent);
+  background:
+    radial-gradient(90% 140% at 0% 50%, color-mix(in srgb, var(--brand) 10%, transparent), transparent 65%),
+    var(--surface-hover);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.15),
+    0 10px 26px -12px rgba(0, 0, 0, 0.55),
+    0 0 20px -8px color-mix(in srgb, var(--brand) 32%, transparent);
+}
+.job:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+}
+.job:hover::before,
+.job:focus-visible::before {
+  opacity: 1;
+  transform: scaleY(1);
 }
 .job__top {
   display: flex;
@@ -215,19 +311,27 @@ const salaryOf = (j: JobBrief) => j.salaryText || (j.salaryAvg ? formatSalary(j.
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-1);
+  transition: transform var(--dur-1) var(--ease);
+}
+.job:hover .job__title {
+  transform: translateX(2px);
 }
 .job__salary {
   flex-shrink: 0;
-  font-size: var(--fs-14);
+  font-family: var(--font-num-cond);
+  font-size: 17px;
   font-weight: 600;
-  color: var(--gap);
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  color: var(--brand);
+  text-shadow: 0 0 16px color-mix(in srgb, var(--brand) 38%, transparent);
 }
 .job__meta {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 14px;
   font-size: var(--fs-12);
-  color: var(--text-3);
+  color: var(--text-2);
 }
 .job__meta span {
   display: inline-flex;
@@ -247,8 +351,8 @@ const salaryOf = (j: JobBrief) => j.salaryText || (j.salaryAvg ? formatSalary(j.
 .job__flag {
   padding: 0 8px;
   border-radius: 999px;
-  font-size: 11px;
-  line-height: 20px;
+  font-size: var(--fs-12);
+  line-height: 21px;
   color: var(--text-2);
   background: color-mix(in srgb, var(--brand-2) 14%, transparent);
 }
@@ -266,8 +370,23 @@ const salaryOf = (j: JobBrief) => j.salaryText || (j.salaryAvg ? formatSalary(j.
   right: 12px;
   transform: translateY(-50%);
   color: var(--text-3);
+  transition:
+    transform var(--dur-1) var(--ease),
+    color var(--dur-1) var(--ease);
 }
 .job:hover .job__go {
+  transform: translate(2px, -50%);
   color: var(--brand);
+}
+@media (prefers-reduced-motion: reduce) {
+  .job:hover .job__title {
+    transform: none;
+  }
+  .job:hover .job__go {
+    transform: translateY(-50%);
+  }
+  .job::before {
+    transform: none;
+  }
 }
 </style>

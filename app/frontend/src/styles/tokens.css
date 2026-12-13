@@ -7,22 +7,25 @@
 :root {
   color-scheme: dark;
 
-  /* ---------- 底色与表面 ---------- */
+  /* ---------- 底色与表面（投影高对比调优） ---------- */
   --bg-0: #060a14; /* 页面底色（大屏相同） */
-  --bg-1: #0b1222; /* 侧栏、顶栏 */
-  --bg-2: #111a2e; /* 浮层实底（弹窗、下拉） */
-  --surface: rgba(17, 26, 46, 0.66); /* 玻璃卡片 */
-  --surface-strong: rgba(17, 26, 46, 0.86);
-  --surface-hover: rgba(30, 44, 74, 0.72);
-  --surface-sunken: rgba(6, 10, 20, 0.55); /* 输入框、内嵌区 */
-  --glass-blur: blur(16px) saturate(140%);
-  --line: rgba(120, 160, 255, 0.14); /* 卡片描边 */
-  --line-strong: rgba(120, 160, 255, 0.28);
+  --bg-1: #0b1325; /* 侧栏、顶栏 */
+  --bg-2: #121d35; /* 浮层实底（弹窗、下拉） */
+  --surface: rgba(16, 26, 48, 0.72); /* 玻璃卡片 */
+  --surface-strong: rgba(18, 29, 53, 0.9);
+  --surface-hover: rgba(28, 44, 78, 0.8);
+  --surface-sunken: rgba(5, 9, 19, 0.62); /* 输入框、内嵌区 */
+  --glass-blur: blur(18px) saturate(155%);
+  --line: rgba(130, 175, 255, 0.2); /* 卡片描边：提升投影仪辨识度 */
+  --line-strong: rgba(130, 175, 255, 0.36);
+  --specular-top: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --aurora-cyan: rgba(45, 212, 230, 0.12);
+  --aurora-indigo: rgba(124, 140, 255, 0.14);
 
   /* ---------- 文字 ---------- */
-  --text-1: #e6edf7;
-  --text-2: #a9b6cc;
-  --text-3: #6b7a93;
+  --text-1: #eef4fc;
+  --text-2: #b8c5db;
+  --text-3: #7f90ab;
   --text-on-brand: #04131a; /* 青色渐变按钮上的文字 */
 
   /* ---------- 品牌与语义 ---------- */
@@ -95,12 +98,12 @@
   --topbar-h: 64px;
 
   /* ---------- 阴影与发光（发光只用于选中态、关键数字和大屏） ---------- */
-  --shadow-card: 0 20px 60px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  --shadow-pop: 0 24px 72px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  --glow-brand: 0 0 24px rgba(45, 212, 230, 0.35);
-  --glow-brand-strong: 0 0 12px rgba(45, 212, 230, 0.55), 0 0 36px rgba(124, 140, 255, 0.35);
-  --glow-gap: 0 0 20px rgba(255, 181, 71, 0.35);
-  --text-glow: 0 0 18px rgba(45, 212, 230, 0.45);
+  --shadow-card: 0 22px 64px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.11);
+  --shadow-pop: 0 26px 76px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  --glow-brand: 0 0 28px rgba(45, 212, 230, 0.42);
+  --glow-brand-strong: 0 0 14px rgba(45, 212, 230, 0.65), 0 0 42px rgba(124, 140, 255, 0.42);
+  --glow-gap: 0 0 22px rgba(255, 181, 71, 0.4);
+  --text-glow: 0 0 20px rgba(45, 212, 230, 0.52);
 
   /* ---------- 动效（时长 150/240/400，图表 600，交错 40ms） ---------- */
   --dur-1: 150ms;

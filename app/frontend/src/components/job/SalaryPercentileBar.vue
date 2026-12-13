@@ -38,6 +38,11 @@ const tip = computed(() => {
       <span v-else class="spb__na">无有效薪资</span>
     </div>
     <div class="spb__track" :style="{ '--grad': grad }">
+      <template v-if="!compact">
+        <i class="spb__tick" style="left: 25%" aria-hidden="true" />
+        <i class="spb__tick is-mid" style="left: 50%" aria-hidden="true" />
+        <i class="spb__tick" style="left: 75%" aria-hidden="true" />
+      </template>
       <span v-if="has" class="spb__cursor" :style="{ left: `${p * 100}%`, '--dot': dot }" />
     </div>
     <div v-if="!compact && has" class="spb__foot">
@@ -76,23 +81,47 @@ const tip = computed(() => {
 }
 .spb__track {
   position: relative;
-  height: 6px;
+  height: 8px;
   border-radius: 999px;
   background: var(--grad);
-  opacity: 0.85;
+  opacity: 0.9;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.28),
+    0 0 14px rgba(45, 212, 230, 0.16);
 }
 .is-empty .spb__track {
   background: rgba(120, 160, 255, 0.12);
+  box-shadow: none;
+}
+.spb__tick {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  width: 1px;
+  background: rgba(6, 10, 20, 0.55);
+  box-shadow: 1px 0 0 rgba(255, 255, 255, 0.25);
+  pointer-events: none;
+}
+.spb__tick.is-mid {
+  top: 0;
+  bottom: 0;
+  width: 1.5px;
+  background: rgba(6, 10, 20, 0.72);
+  box-shadow: 1px 0 0 rgba(255, 255, 255, 0.38);
 }
 .spb__cursor {
   position: absolute;
   top: 50%;
-  width: 14px;
-  height: 14px;
+  z-index: 1;
+  width: 15px;
+  height: 15px;
   border-radius: 50%;
   border: 2px solid var(--bg-0);
   background: var(--dot);
-  box-shadow: 0 0 0 1px var(--dot), 0 0 12px var(--dot);
+  box-shadow:
+    0 0 0 1.5px var(--dot),
+    0 0 0 4px color-mix(in srgb, var(--dot) 24%, transparent),
+    0 0 14px var(--dot);
   transform: translate(-50%, -50%);
   transition: left var(--dur-3) var(--ease);
 }
@@ -109,11 +138,16 @@ const tip = computed(() => {
 .spb.is-compact .spb__track {
   flex: 1;
   height: 4px;
+  box-shadow: none;
 }
 .spb.is-compact .spb__cursor {
   width: 10px;
   height: 10px;
   border-width: 1.5px;
+  box-shadow:
+    0 0 0 1px var(--dot),
+    0 0 0 2.5px color-mix(in srgb, var(--dot) 20%, transparent),
+    0 0 8px var(--dot);
 }
 .spb.is-compact .spb__p {
   min-width: 30px;

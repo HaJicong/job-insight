@@ -212,12 +212,13 @@ function buildTheme(t: Tokens) {
       pageIconInactiveColor: t.text3,
     },
     tooltip: {
-      backgroundColor: alpha(t.bg2, 0.78),
-      borderColor: t.lineStrong,
+      backgroundColor: 'rgba(12, 20, 38, 0.9)',
+      borderColor: 'rgba(45, 212, 230, 0.32)',
       borderWidth: 1,
       padding: [10, 14],
       textStyle: { color: t.text1, fontSize: 13, fontFamily: numFont },
-      extraCssText: `backdrop-filter: blur(14px) saturate(140%); -webkit-backdrop-filter: blur(14px) saturate(140%); border-radius: ${t.radiusCtl}; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);`,
+      extraCssText:
+        'backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-radius: 10px; box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.14);',
       axisPointer: {
         lineStyle: { color: alpha(t.brand, 0.5), width: 1 },
         crossStyle: { color: alpha(t.brand, 0.5) },

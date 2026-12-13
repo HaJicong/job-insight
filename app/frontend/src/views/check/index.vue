@@ -6,13 +6,13 @@
  *     优势清单、缺口 Top10 琥珀卡片（可解锁岗位对比条）、解读文字打字机效果（标注大模型 / 模板）、「生成学习路线」。
  * 档案有未保存改动时「开始体检」先保存再体检（学习路线与岗位匹配都读已保存的档案）。
  */
-import { computed, onMounted, reactive, ref, watch } from 'vue';
-import { useRouter } from 'vue-router';
-import { NButton, NSlider, useMessage } from 'naive-ui';
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { NButton, NSlider, useDialog, useMessage } from 'naive-ui';
 import { useDebounceFn } from '@vueuse/core';
-import { AlertTriangle, ArrowRight, Bot, FileSearch, Route, Save, Stethoscope, Target } from 'lucide-vue-next';
+import { AlertTriangle, ArrowRight, Bot, FileSearch, Route, Save, Sparkles, Stethoscope, Target } from 'lucide-vue-next';
 import { diagnose, getProfile, saveProfile } from '@/api/career';
-import type { Diagnosis, ExtractedSkill, Profile, ProfileTarget } from '@/api/types';
+import type { Diagnosis, ExtractedSkill, Gap, Profile, ProfileTarget } from '@/api/types';
 import PageHeader from '@/components/common/PageHeader.vue';
 import GlassCard from '@/components/common/GlassCard.vue';
 import GaugeRing from '@/components/common/GaugeRing.vue';
@@ -23,16 +23,19 @@ import BaseChart from '@/components/charts/BaseChart.vue';
 import CountUpNumber from '@/components/effects/CountUpNumber.vue';
 import { meVsMarketRadar } from '@/components/job/meVsMarketRadar';
 import { regionLabel } from '@/components/job/labels';
-import ProfileEditor, { type EditSkill } from './components/ProfileEditor.vue';
+import ProfileEditor, { isPresetKey, PRESET_LABELS, type EditSkill, type PresetKey } from './components/ProfileEditor.vue';
 import ExtractDialog from './components/ExtractDialog.vue';
 import GapCard from './components/GapCard.vue';
 import TypewriterText from './components/TypewriterText.vue';
 import { useDimsStore } from '@/stores/dims';
 import { formatNumber, formatPercent } from '@/utils/format';
 
+const route = useRoute();
 const router = useRouter();
+const dialog = useDialog();
 const message = useMessage();
 const dims = useDimsStore();
+const editorRef = ref<InstanceType<typeof ProfileEditor> | null>(null);
 
 // ---------- 档案 ----------
 const loading = ref(true);
@@ -149,9 +152,85 @@ function toRoadmap() {
   void router.push({ path: '/app/roadmap', query: theta.value !== 0.6 ? { theta: String(theta.value) } : undefined });
 }
 
+async function onPreset(label: string) {
+  if (saving.value || diagnosing.value) return;
+  await nextTick();
+  if (!ready.value) {
+    message.warning(skills.value.length ? '请先选择目标岗位类别与学历' : '先添加至少 1 项技能');
+    return;
+  }
+  const ok = await save(true);
+  if (!ok) return;
+  message.success(`已载入「${label}」预设画像，正在生成体检报告…`);
+  await runDiagnose();
+}
+
+async function onTryAddGap(g: Gap) {
+  if (owned.value.has(g.skillId) || diagnosing.value || saving.value) return;
+  const prev = [...skills.value];
+  skills.value = [
+    ...prev,
+    { skillId: g.skillId, skillName: g.skillName, level: 'proficient', categoryL1: g.categoryL1, categoryL1Cn: g.categoryL1Cn },
+  ];
+  const ok = await save(true);
+  if (!ok) {
+    skills.value = prev;
+    return;
+  }
+  message.success(`已将「${g.skillName}」并入档案（熟练），正在重算匹配度…`);
+  await runDiagnose();
+}
+
+async function handlePresetQuery(raw: unknown) {
+  const keyStr = Array.isArray(raw) ? raw[0] : raw;
+  if (!keyStr) return;
+  void router.replace({ query: { ...route.query, preset: undefined } });
+  if (!isPresetKey(keyStr)) return;
+  const key: PresetKey = keyStr;
+  await nextTick();
+  const label = PRESET_LABELS[key];
+  editorRef.value?.highlightPreset(key);
+
+  if (!skills.value.length) {
+    const clearHighlight = () => {
+      editorRef.value?.highlightPreset(null);
+    };
+    dialog.info({
+      title: '载入典型应届画像',
+      content: `确认载入「${label}」预设画像并立即生成技能体检报告？该操作将保存至你的个人技能档案。`,
+      positiveText: '确认载入并体检',
+      negativeText: '取消',
+      maskClosable: true,
+      onPositiveClick: async () => {
+        await editorRef.value?.applyPresetByKey(key);
+      },
+      onNegativeClick: clearHighlight,
+      onClose: clearHighlight,
+      onMaskClick: clearHighlight,
+      onEsc: clearHighlight,
+    });
+  } else {
+    message.info(`已高亮「${label}」预设画像；你当前已有技能档案，如需替换请手动点击上方预设胶囊。`);
+  }
+}
+
+watch(
+  () => route.query.preset,
+  (val) => {
+    if (!loading.value && !loadError.value && val) {
+      void handlePresetQuery(val);
+    }
+  },
+);
+
 onMounted(async () => {
   await load();
-  if (ready.value) void runDiagnose();
+  if (!loadError.value) {
+    if (route.query.preset) {
+      await handlePresetQuery(route.query.preset);
+    }
+    if (ready.value) void runDiagnose();
+  }
 });
 </script>
 
@@ -180,27 +259,102 @@ onMounted(async () => {
       <EmptyState v-else-if="loadError" :icon="AlertTriangle" title="档案加载失败" :description="loadError">
         <n-button size="small" @click="load">重试</n-button>
       </EmptyState>
-      <ProfileEditor v-else v-model:skills="skills" v-model:target="target" />
+      <ProfileEditor v-else ref="editorRef" v-model:skills="skills" v-model:target="target" :busy="saving || diagnosing" @apply-preset="onPreset" />
       <p v-if="dirty" class="ck__dirty"><i />档案有未保存的改动</p>
     </GlassCard>
 
-    <!-- 体检结果 -->
+    <!-- 体检结果：空档案幽灵报告预览 -->
+    <div v-if="!loading && !loadError && !diag && !diagnosing && !ready" class="ck__ghost-wrap">
+      <div class="ck__ghost-grid" aria-hidden="true">
+        <div class="ck-ghost-card">
+          <div class="ck-ghost-card__head">
+            <span class="ck-ghost-bar" style="width: 84px" />
+            <span class="ck-ghost-bar is-sm" style="width: 56px" />
+          </div>
+          <div class="ck-ghost-gauge">
+            <svg viewBox="0 0 180 180" class="ck-ghost-gauge__svg">
+              <circle cx="90" cy="90" r="70" class="ck-ghost-gauge__track" />
+              <circle cx="90" cy="90" r="54" class="ck-ghost-gauge__inner" />
+            </svg>
+            <div class="ck-ghost-gauge__center">
+              <span class="num">--%</span>
+              <small>群体匹配度</small>
+            </div>
+          </div>
+          <div class="ck-ghost-bars">
+            <span class="ck-ghost-bar" style="width: 72%" />
+            <span class="ck-ghost-bar is-sm" style="width: 92%" />
+          </div>
+        </div>
+
+        <div class="ck-ghost-card">
+          <div class="ck-ghost-card__head">
+            <span class="ck-ghost-title">我 vs 目标市场</span>
+            <span class="ck-ghost-bar is-sm" style="width: 68px" />
+          </div>
+          <div class="ck-ghost-radar">
+            <svg viewBox="0 0 220 200" class="ck-ghost-radar__svg">
+              <polygon points="110,18 182,59 182,141 110,182 38,141 38,59" class="ck-ghost-radar__web" />
+              <polygon points="110,46 158,73 158,127 110,154 62,127 62,73" class="ck-ghost-radar__web" />
+              <polygon points="110,74 134,88 134,112 110,126 86,112 86,88" class="ck-ghost-radar__web" />
+              <line x1="110" y1="18" x2="110" y2="182" class="ck-ghost-radar__axis" />
+              <line x1="38" y1="59" x2="182" y2="141" class="ck-ghost-radar__axis" />
+              <line x1="182" y1="59" x2="38" y2="141" class="ck-ghost-radar__axis" />
+              <polygon points="110,32 168,68 164,132 110,164 56,128 62,70" class="ck-ghost-radar__mk" />
+              <polygon points="110,56 146,84 138,122 110,136 78,118 82,78" class="ck-ghost-radar__me" />
+            </svg>
+          </div>
+        </div>
+
+        <div class="ck-ghost-card is-gap">
+          <div class="ck-ghost-card__head">
+            <span class="ck-ghost-title">缺口 Top 10</span>
+            <span class="ck-ghost-pill">按收益排序</span>
+          </div>
+          <div class="ck-ghost-gaps">
+            <div v-for="rank in ['01', '02', '03']" :key="rank" class="ck-ghost-gap">
+              <span class="ck-ghost-gap__rank num">{{ rank }}</span>
+              <div class="ck-ghost-gap__body">
+                <span class="ck-ghost-bar" :style="{ width: rank === '01' ? '66%' : rank === '02' ? '58%' : '50%' }" />
+                <span class="ck-ghost-track"><i :style="{ width: rank === '01' ? '76%' : rank === '02' ? '62%' : '48%' }" /></span>
+              </div>
+              <span class="ck-ghost-gap__plus num">+??</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ck__ghost-overlay" role="status">
+        <div class="ck__ghost-pill">
+          <p class="ck__ghost-pill-main">
+            <Sparkles :size="16" class="ck__ghost-pill-icon" />
+            <span>↑ 选一个典型应届画像，3 秒生成完整体检报告（含匹配度仪表、双层雷达与 Top 10 缺口）</span>
+          </p>
+          <p class="ck__ghost-pill-sub">也可在上方手动选择岗位类别与技能，或点击右上角「从简历 / 课程文本识别」</p>
+        </div>
+      </div>
+    </div>
+
     <EmptyState
-      v-if="!loading && !loadError && !diag && !diagnosing"
+      v-else-if="!loading && !loadError && !diag && !diagnosing"
       class="ck__empty"
-      :icon="diagError && ready ? AlertTriangle : Target"
-      :title="!ready ? '先完善档案' : diagError ? '体检计算失败' : '准备好了，开始体检'"
-      :description="!ready ? '选择目标岗位类别与学历，并至少添加 1 项技能' : diagError || '按目标岗位群计算匹配度、可投岗位与缺口 Top10'"
+      :icon="diagError ? AlertTriangle : Target"
+      :title="diagError ? '体检计算失败' : '准备好了，开始体检'"
+      :description="diagError || '按目标岗位群计算匹配度、可投岗位与缺口 Top10'"
     >
-      <n-button v-if="ready" type="primary" @click="runDiagnose">{{ diagError ? '重新体检' : '开始体检' }}</n-button>
+      <n-button type="primary" @click="runDiagnose">{{ diagError ? '重新体检' : '开始体检' }}</n-button>
     </EmptyState>
 
     <div v-else-if="!loading && !loadError" class="ck__results" :class="{ 'is-busy': diagnosing && diag }">
       <!-- 仪表 -->
       <GlassCard class="ck__gauge" tone="brand" glow>
         <div class="ck__gauge-body">
-          <SkeletonBlock v-if="!diag" circle :height="220" />
-          <GaugeRing v-else :value="diag.match" :size="220" :thickness="14" label="群体匹配度" :sublabel="groupText" />
+          <div class="ck__gauge-stage">
+            <span class="ck__gauge-halo" aria-hidden="true" />
+            <span class="ck__gauge-orbit" aria-hidden="true" />
+            <SkeletonBlock v-if="!diag" circle :height="220" />
+            <GaugeRing v-else :value="diag.match" :size="220" :thickness="14" :threshold="theta" label="群体匹配度" :sublabel="groupText" />
+          </div>
           <div class="ck__elig">
             <span class="ck__elig-k">当前可投岗位</span>
             <div class="ck__elig-v">
@@ -276,7 +430,18 @@ onMounted(async () => {
           <SkeletonBlock v-for="n in 4" :key="n" :height="120" radius="var(--radius-ctl)" />
         </div>
         <div v-else-if="diag.gaps.length" class="ck__gap-grid">
-          <GapCard v-for="(g, i) in diag.gaps" :key="g.skillId" :gap="g" :rank="i + 1" :eligible="diag.eligible" :scale-max="gapScale" :total="diag.totalInGroup" />
+          <GapCard
+            v-for="(g, i) in diag.gaps"
+            :key="g.skillId"
+            :gap="g"
+            :rank="i + 1"
+            :eligible="diag.eligible"
+            :scale-max="gapScale"
+            :total="diag.totalInGroup"
+            :added="owned.has(g.skillId)"
+            :busy="diagnosing || saving"
+            @try-add="onTryAddGap"
+          />
         </div>
         <EmptyState v-else compact title="没有明显缺口" description="目标岗位群的高权重技能你都已具备，可以去岗位匹配直接投递" />
       </GlassCard>
@@ -299,7 +464,7 @@ onMounted(async () => {
   align-items: center;
   gap: 6px;
   margin: 0;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--gap);
 }
 .ck__dirty i {
@@ -308,6 +473,235 @@ onMounted(async () => {
   border-radius: 50%;
   background: var(--gap);
   box-shadow: 0 0 8px var(--gap);
+}
+.ck__ghost-wrap {
+  position: relative;
+}
+.ck__ghost-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--gutter);
+  opacity: 0.48;
+  pointer-events: none;
+  user-select: none;
+}
+@media (max-width: 1120px) {
+  .ck__ghost-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ck-ghost-card.is-gap { grid-column: 1 / -1; }
+}
+@media (max-width: 720px) {
+  .ck__ghost-grid { grid-template-columns: 1fr; }
+}
+.ck-ghost-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 22px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.ck-ghost-card.is-gap {
+  border-color: color-mix(in srgb, var(--gap) 32%, var(--line));
+}
+.ck-ghost-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ck-ghost-title {
+  font-size: var(--fs-14);
+  font-weight: 600;
+  color: var(--text-2);
+}
+.ck-ghost-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--gap) 35%, transparent);
+  background: color-mix(in srgb, var(--gap) 10%, transparent);
+  font-size: 12px;
+  color: var(--gap);
+}
+.ck-ghost-bar {
+  display: block;
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(130, 175, 255, 0.16);
+}
+.ck-ghost-bar.is-sm {
+  height: 7px;
+  background: rgba(130, 175, 255, 0.11);
+}
+.ck-ghost-gauge {
+  position: relative;
+  width: 164px;
+  height: 164px;
+  margin: 4px auto;
+}
+.ck-ghost-gauge__svg {
+  width: 100%;
+  height: 100%;
+}
+.ck-ghost-gauge__track {
+  fill: none;
+  stroke: rgba(45, 212, 230, 0.36);
+  stroke-width: 10;
+  stroke-dasharray: 8 6;
+  stroke-linecap: round;
+}
+.ck-ghost-gauge__inner {
+  fill: none;
+  stroke: rgba(124, 140, 255, 0.22);
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+}
+.ck-ghost-gauge__center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+.ck-ghost-gauge__center span {
+  font-family: var(--font-num-cond);
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--text-2);
+}
+.ck-ghost-gauge__center small {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.ck-ghost-bars {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+}
+.ck-ghost-radar {
+  display: grid;
+  place-items: center;
+  flex: 1;
+}
+.ck-ghost-radar__svg {
+  width: 100%;
+  max-width: 210px;
+  height: 190px;
+}
+.ck-ghost-radar__web {
+  fill: none;
+  stroke: rgba(130, 175, 255, 0.22);
+  stroke-width: 1;
+}
+.ck-ghost-radar__axis {
+  stroke: rgba(130, 175, 255, 0.16);
+  stroke-width: 1;
+}
+.ck-ghost-radar__mk {
+  fill: rgba(124, 140, 255, 0.12);
+  stroke: rgba(124, 140, 255, 0.52);
+  stroke-width: 1.5;
+}
+.ck-ghost-radar__me {
+  fill: rgba(45, 212, 230, 0.18);
+  stroke: rgba(45, 212, 230, 0.58);
+  stroke-width: 1.5;
+}
+.ck-ghost-gaps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: auto 0;
+}
+.ck-ghost-gap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--radius-ctl);
+  border: 1px solid color-mix(in srgb, var(--gap) 24%, var(--line));
+  background: rgba(11, 19, 37, 0.56);
+}
+.ck-ghost-gap__rank {
+  font-family: var(--font-num-cond);
+  font-size: var(--fs-20);
+  font-weight: 600;
+  color: var(--gap);
+}
+.ck-ghost-gap__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+.ck-ghost-track {
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(130, 175, 255, 0.12);
+  overflow: hidden;
+}
+.ck-ghost-track i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, rgba(45, 212, 230, 0.5), rgba(255, 181, 71, 0.6));
+}
+.ck-ghost-gap__plus {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--gap) 16%, transparent);
+  font-family: var(--font-num-cond);
+  font-size: var(--fs-14);
+  font-weight: 600;
+  color: var(--gap);
+}
+.ck__ghost-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+.ck__ghost-pill {
+  max-width: 680px;
+  padding: 16px 24px;
+  border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--brand) 48%, var(--line-strong));
+  background: rgba(11, 19, 37, 0.88);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: var(--shadow-pop), 0 0 34px -10px rgba(45, 212, 230, 0.36);
+  text-align: center;
+}
+.ck__ghost-pill-main {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.55;
+  color: var(--text-1);
+}
+.ck__ghost-pill-icon {
+  flex-shrink: 0;
+  color: var(--brand);
+}
+.ck__ghost-pill-sub {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-2);
 }
 .ck__empty {
   border-radius: var(--radius-card);
@@ -341,6 +735,53 @@ onMounted(async () => {
   align-items: center;
   gap: 14px;
 }
+.ck__gauge-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 244px;
+  height: 244px;
+}
+.ck__gauge-halo {
+  position: absolute;
+  inset: 10px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(45, 212, 230, 0.16) 0%, rgba(124, 140, 255, 0.08) 46%, transparent 72%);
+  box-shadow: inset 0 0 28px rgba(45, 212, 230, 0.12);
+  pointer-events: none;
+}
+.ck__gauge-orbit {
+  position: absolute;
+  inset: 2px;
+  border-radius: 50%;
+  border: 1px dashed rgba(45, 212, 230, 0.28);
+  box-shadow:
+    inset 0 0 0 8px rgba(124, 140, 255, 0.04),
+    0 0 24px rgba(45, 212, 230, 0.12);
+  pointer-events: none;
+  animation: orbit-spin 42s linear infinite;
+}
+.ck__gauge-orbit::before,
+.ck__gauge-orbit::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  transform: translateX(-50%);
+  background: var(--brand);
+  box-shadow: 0 0 10px var(--brand);
+}
+.ck__gauge-orbit::before { top: -3.5px; }
+.ck__gauge-orbit::after {
+  bottom: -3.5px;
+  background: var(--brand-2);
+  box-shadow: 0 0 10px var(--brand-2);
+}
+@keyframes orbit-spin {
+  to { transform: rotate(360deg); }
+}
 .ck__elig {
   display: flex;
   flex-direction: column;
@@ -348,13 +789,13 @@ onMounted(async () => {
 }
 .ck__elig-k {
   font-size: var(--fs-12);
-  color: var(--text-3);
+  color: var(--text-2);
 }
 .ck__elig-v {
   display: flex;
   align-items: baseline;
   gap: 6px;
-  color: var(--text-3);
+  color: var(--text-2);
 }
 .ck__elig-num {
   font-family: var(--font-num-cond);
@@ -365,8 +806,8 @@ onMounted(async () => {
   text-shadow: 0 0 18px color-mix(in srgb, var(--ok) 40%, transparent);
 }
 .ck__elig-sub {
-  font-size: 11px;
-  color: var(--text-3);
+  font-size: 12px;
+  color: var(--text-2);
 }
 .ck__theta {
   width: 100%;
@@ -390,7 +831,7 @@ onMounted(async () => {
   align-items: center;
   gap: 6px;
   margin: 0;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--gap);
 }
 /* 优势（列表随卡片等高均匀铺开，口径说明沉底） */
@@ -407,9 +848,9 @@ onMounted(async () => {
   margin: 16px 0 0;
   padding-top: 12px;
   border-top: 1px dashed var(--line);
-  font-size: 11px;
-  line-height: 18px;
-  color: var(--text-3);
+  font-size: 12px;
+  line-height: 19px;
+  color: var(--text-2);
 }
 .ck__str-list {
   display: flex;
@@ -444,8 +885,8 @@ onMounted(async () => {
   animation: grow 800ms var(--ease-out-expo) both;
 }
 .ck__str-pen {
-  font-size: 11px;
-  color: var(--text-3);
+  font-size: 12px;
+  color: var(--text-2);
   white-space: nowrap;
 }
 /* 解读 */
@@ -484,8 +925,8 @@ onMounted(async () => {
   padding: 1px 8px;
   border-radius: 999px;
   border: 1px solid var(--line-strong);
-  font-size: 11px;
-  color: var(--text-3);
+  font-size: 12px;
+  color: var(--text-2);
 }
 .ck__method[data-llm='true'] {
   color: var(--brand);
@@ -515,8 +956,8 @@ onMounted(async () => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 11px;
-  color: var(--text-3);
+  font-size: 12px;
+  color: var(--text-2);
 }
 .ck__gap-legend i {
   width: 12px;

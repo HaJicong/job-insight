@@ -1,30 +1,35 @@
 <script setup lang="ts">
 /**
- * 大屏中央：3D 中国地图（echarts-gl geo3D）+ 城市光柱（bar3D，高度 = 岗位数、颜色 = 薪资中位数）
- * + 从「你的城市」飞向岗位数 Top 城市的飞线（lines3D 拖尾）；镜头随轮播城市缓慢转向。
- * 每 6 秒轮播一个城市详情卡（岗位数、中位薪资、应届友好率、机会指数、Top 技能）。
- * WebGL 不可用（或 ?mode=2d）时降级为 2D：双层 geo 伪立体 + effectScatter + lines 飞线，同样有拖尾。
- *
- * Props：cities（ads_city_opportunity）、home（你的城市名）、homeDefault（是否为默认值，图例里注明）、active（入场动画结束后开始轮播）
+ * 大屏中央：全息旋转雷达托盘 + 3D 中国地图（echarts-gl geo3D）+ 城市光柱（bar3D，高度 = 岗位数、颜色 = 薪资中位数）
+ * + 从「飞线中心城市」飞向岗位数 Top 城市的飞线（lines3D 拖尾）；镜头随轮播城市缓慢转向。
+ * 支持现场答辩交互：
+ * - 点击地图任意光柱/气泡直接锁定检视该城市；
+ * - 城市详情卡内置 ◀ / 暂停·播放 / ▶ 与 Top10 快速导航圆点；
+ * - 一键将当前城市或热门枢纽（武汉/北京/上海/深圳/杭州/成都）设为 3D 飞线发射中心！
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { MapPin, Navigation } from 'lucide-vue-next';
+import { ChevronLeft, ChevronRight, MapPin, Navigation, Pause, Play } from 'lucide-vue-next';
+import type { ECElementEvent } from 'echarts/core';
 import BaseChart from '@/components/charts/BaseChart.vue';
 import SkillChip from '@/components/common/SkillChip.vue';
 import type { CityOpportunity } from '@/api/types';
 import { ensureEchartsGl } from '@/theme/echarts';
 import { alpha, cssVar, mix } from '@/theme/cssVar';
+import { escapeHtml } from '@/utils/escape';
 import { formatNumber, formatPercent, formatSalary } from '@/utils/format';
 import { asOption, extent, salaryColorIn, tierColor, tipRow, tipTitle } from '@/views/insight/shared';
 import { useDimsStore } from '@/stores/dims';
 
-const props = defineProps<{ cities: CityOpportunity[]; home: string; homeDefault?: boolean; active: boolean }>();
+const props = defineProps<{ cities: CityOpportunity[]; home: string; active: boolean }>();
+const emit = defineEmits<{ 'update:home': [city: string] }>();
 
 const route = useRoute();
 const dims = useDimsStore();
 const chart = ref<InstanceType<typeof BaseChart> | null>(null);
 const mode = ref<'pending' | '3d' | '2d'>('pending');
+
+const hubPresets = ['武汉', '北京', '上海', '深圳', '杭州', '成都'];
 
 function webglAvailable(): boolean {
   try {
@@ -54,96 +59,99 @@ const list = computed(() => props.cities.filter((c) => c.lng != null && c.lat !=
 const byJobs = computed(() => [...list.value].sort((a, b) => (b.jobCnt ?? 0) - (a.jobCnt ?? 0)));
 const salaryRange = computed(() => extent(list.value.map((c) => c.salaryMedian ?? NaN)));
 const colorOf = (c: CityOpportunity) => salaryColorIn(c.salaryMedian, salaryRange.value[0], salaryRange.value[1]);
-const homeCity = computed(() => list.value.find((c) => c.city === props.home) ?? null);
+const homeCity = computed(() => list.value.find((c) => c.city === props.home) ?? byJobs.value[0] ?? null);
 const targets = computed(() => byJobs.value.filter((c) => c.city !== homeCity.value?.city).slice(0, 8));
-/** 轮播：岗位数前 10 的城市 */
+
+/** 轮播：岗位数前 10 的城市；也允许点击地图任意城市临时检视 */
 const carousel = computed(() => byJobs.value.slice(0, 10));
 const focusIdx = ref(0);
-const focus = computed(() => carousel.value[focusIdx.value % Math.max(carousel.value.length, 1)] ?? null);
-/** 地图 option 只随数据变化重建；轮播只做局部更新，所以这里用非响应式变量记住当前焦点城市 */
+const customFocus = ref<CityOpportunity | null>(null);
+const paused = ref(false);
+
+const focus = computed(() => customFocus.value ?? carousel.value[focusIdx.value % Math.max(carousel.value.length, 1)] ?? null);
 let focusCity: CityOpportunity | null = null;
 
 function cityTip(c: CityOpportunity) {
   return (
-    tipTitle(`${c.city} · ${c.cityTier ?? ''}`) +
+    tipTitle(c.cityTier ? `${c.city} · ${c.cityTier}` : c.city) +
     tipRow(cssVar('--brand'), '岗位数', formatNumber(c.jobCnt)) +
     tipRow(colorOf(c), '薪资中位数', formatSalary(c.salaryMedian)) +
-    tipRow(cssVar('--ok'), '应届友好率', formatPercent(c.freshRatio))
+    tipRow(cssVar('--ok'), '应届友好率', formatPercent(c.freshRatio)) +
+    `<div style="margin-top:4px;font-size:11px;color:${escapeHtml(cssVar('--brand'))}">点击锁定城市卡片</div>`
   );
 }
 
 // ---------------- 3D ----------------
 const brand = () => cssVar('--brand');
-function barData(focusCity: string | null) {
+function barData(focusName: string | null) {
   return list.value.map((c) => {
-    const on = c.city === focusCity;
+    const on = c.city === focusName;
+    const isHub = c.city === homeCity.value?.city;
     return {
       name: c.city,
       value: [c.lng, c.lat, c.jobCnt],
       c,
-      itemStyle: { color: on ? mix(colorOf(c), cssVar('--text-1'), 0.55) : colorOf(c), opacity: on ? 1 : 0.92 },
+      itemStyle: {
+        color: on ? mix(colorOf(c), '#ffffff', 0.58) : isHub ? cssVar('--brand') : colorOf(c),
+        opacity: on || isHub ? 1 : 0.92,
+      },
       label: on
         ? {
             show: true,
-            distance: 1.5,
+            distance: 1.6,
             formatter: `${c.city}  ${formatNumber(c.jobCnt)}`,
             color: cssVar('--text-1'),
             fontSize: 18,
-            fontWeight: 600,
-            backgroundColor: alpha(cssVar('--bg-1'), 0.82),
+            fontWeight: 700,
+            backgroundColor: alpha(cssVar('--bg-1'), 0.88),
             borderColor: brand(),
-            borderWidth: 1,
-            padding: [6, 10],
-            borderRadius: 4,
+            borderWidth: 1.2,
+            padding: [6, 11],
+            borderRadius: 5,
           }
         : { show: false },
     };
   });
 }
 
-/**
- * 飞线弧：在经纬度上线性插值、高度按正弦拱起（高度单位与光柱相同，即岗位数），越远拱得越高。
- * lines3D 自带的贝塞尔弧在平面坐标系下拱高很低，贴着地图几乎看不见，所以自己生成折线点。
- */
 function arc(a: CityOpportunity, b: CityOpportunity): number[][] {
   const maxJobs = byJobs.value[0]?.jobCnt ?? 1;
   const d = Math.hypot((b.lng ?? 0) - (a.lng ?? 0), (b.lat ?? 0) - (a.lat ?? 0));
-  const peak = maxJobs * Math.min(0.25 + d / 40, 0.7);
+  const peak = maxJobs * Math.min(0.26 + d / 38, 0.72);
   return Array.from({ length: 25 }, (_, i) => {
     const t = i / 24;
     return [(a.lng ?? 0) + ((b.lng ?? 0) - (a.lng ?? 0)) * t, (a.lat ?? 0) + ((b.lat ?? 0) - (a.lat ?? 0)) * t, Math.sin(Math.PI * t) * peak];
   });
 }
 
-/** 镜头朝向：按城市经度在 ±16° 内转动，制造缓慢的环绕感 */
 const betaFor = (c: CityOpportunity | null) => (c ? Math.max(-16, Math.min(16, ((c.lng ?? 110) - 110) * 0.9)) : 0);
 
 const option3D = computed(() => {
   const home = homeCity.value;
-  const land = mix(cssVar('--bg-2'), cssVar('--brand-2'), 0.18);
+  const land = mix(cssVar('--bg-2'), cssVar('--brand-2'), 0.22);
   return asOption({
     tooltip: { formatter: (p: { data?: { c?: CityOpportunity } }) => (p.data?.c ? cityTip(p.data.c) : '') },
     geo3D: {
       map: 'china',
       roam: true,
-      regionHeight: 1.2,
+      regionHeight: 1.35,
       boxWidth: 118,
-      boxHeight: 18,
+      boxHeight: 19,
       environment: 'none',
       shading: 'lambert',
       light: {
-        main: { color: cssVar('--text-1'), intensity: 1.15, shadow: false, alpha: 50, beta: 30 },
-        ambient: { color: cssVar('--brand-2'), intensity: 0.55 },
+        main: { color: cssVar('--text-1'), intensity: 1.22, shadow: false, alpha: 50, beta: 30 },
+        ambient: { color: cssVar('--brand-2'), intensity: 0.6 },
       },
-      itemStyle: { color: land, opacity: 1, borderWidth: 1, borderColor: alpha(brand(), 0.7) },
-      emphasis: { label: { show: false }, itemStyle: { color: mix(land, cssVar('--brand'), 0.25) } },
+      itemStyle: { color: land, opacity: 0.96, borderWidth: 1.2, borderColor: alpha(brand(), 0.85) },
+      emphasis: { label: { show: false }, itemStyle: { color: mix(land, cssVar('--brand'), 0.3) } },
       label: { show: false },
       groundPlane: { show: false },
-      postEffect: { enable: true, bloom: { enable: true, bloomIntensity: 0.12 } },
+      postEffect: { enable: true, bloom: { enable: true, bloomIntensity: 0.26 } },
       temporalSuperSampling: { enable: true },
       viewControl: {
         projection: 'perspective',
-        distance: 108,
+        distance: 106,
         alpha: 48,
         beta: betaFor(focusCity),
         center: [0, 0, -6],
@@ -152,7 +160,7 @@ const option3D = computed(() => {
         zoomSensitivity: 0,
         panSensitivity: 0,
         animation: true,
-        animationDurationUpdate: 2800,
+        animationDurationUpdate: 2400,
         animationEasingUpdate: 'cubicInOut',
       },
     },
@@ -162,8 +170,8 @@ const option3D = computed(() => {
         type: 'bar3D',
         coordinateSystem: 'geo3D',
         shading: 'lambert',
-        barSize: 0.9,
-        minHeight: 0.4,
+        barSize: 0.95,
+        minHeight: 0.45,
         bevelSize: 0.35,
         bevelSmoothness: 2,
         animationDurationUpdate: 900,
@@ -175,12 +183,11 @@ const option3D = computed(() => {
         coordinateSystem: 'geo3D',
         polyline: true,
         blendMode: 'lighter',
-        effect: { show: true, period: 3, trailWidth: 4, trailLength: 0.3, trailOpacity: 1, trailColor: brand() },
-        lineStyle: { width: 1.5, color: cssVar('--brand-2'), opacity: 0.55 },
+        effect: { show: true, period: 2.8, trailWidth: 4.5, trailLength: 0.34, trailOpacity: 1, trailColor: brand() },
+        lineStyle: { width: 1.6, color: cssVar('--brand-2'), opacity: 0.62 },
         silent: true,
         data: home ? targets.value.map((t) => ({ coords: arc(home, t) })) : [],
       },
-      // 高度轴零点锚：geo3D 的高度轴默认取 [数据最小, 数据最大]，补一个高度 0 的不可见点，光柱高度才与岗位数成正比
       {
         id: 'zero',
         type: 'scatter3D',
@@ -211,7 +218,7 @@ const option2D = computed(() => {
         layoutCenter: ['50%', '52.4%'],
         silent: true,
         z: 1,
-        itemStyle: { areaColor: alpha(cssVar('--brand-2'), 0.35), borderColor: alpha(cssVar('--brand-2'), 0.35), shadowColor: alpha(brand(), 0.55), shadowBlur: 36 },
+        itemStyle: { areaColor: alpha(cssVar('--brand-2'), 0.38), borderColor: alpha(cssVar('--brand-2'), 0.4), shadowColor: alpha(brand(), 0.6), shadowBlur: 40 },
       },
       {
         ...geoCommon,
@@ -225,14 +232,14 @@ const option2D = computed(() => {
             y: 0.5,
             r: 0.8,
             colorStops: [
-              { offset: 0, color: mix(cssVar('--bg-2'), cssVar('--brand-2'), 0.3) },
+              { offset: 0, color: mix(cssVar('--bg-2'), cssVar('--brand-2'), 0.34) },
               { offset: 1, color: cssVar('--bg-1') },
             ],
           },
-          borderColor: alpha(brand(), 0.65),
-          borderWidth: 1,
+          borderColor: alpha(brand(), 0.78),
+          borderWidth: 1.2,
         },
-        emphasis: { itemStyle: { areaColor: alpha(brand(), 0.22) }, label: { show: false } },
+        emphasis: { itemStyle: { areaColor: alpha(brand(), 0.25) }, label: { show: false } },
       },
     ],
     series: [
@@ -242,7 +249,7 @@ const option2D = computed(() => {
         coordinateSystem: 'geo',
         geoIndex: 1,
         zlevel: 1,
-        itemStyle: { opacity: 0.85 },
+        itemStyle: { opacity: 0.88 },
         emphasis: { scale: 1.6, label: { show: true, formatter: '{b}', position: 'top', color: cssVar('--text-1'), fontSize: 16, fontWeight: 600 } },
         data: list.value.filter((c) => !top.has(c.city)).map(point),
       },
@@ -252,7 +259,7 @@ const option2D = computed(() => {
         coordinateSystem: 'geo',
         geoIndex: 1,
         zlevel: 2,
-        rippleEffect: { brushType: 'stroke', scale: 3, period: 4 },
+        rippleEffect: { brushType: 'stroke', scale: 3.2, period: 3.6 },
         labelLayout: { hideOverlap: true },
         label: { show: true, formatter: '{b}', position: 'right', color: cssVar('--text-1'), fontSize: 14, textShadowColor: cssVar('--bg-0'), textShadowBlur: 4 },
         emphasis: { scale: 1.5, label: { fontSize: 18, fontWeight: 700 } },
@@ -265,8 +272,8 @@ const option2D = computed(() => {
         geoIndex: 1,
         zlevel: 3,
         silent: true,
-        effect: { show: true, period: 3.6, trailLength: 0.45, symbol: 'circle', symbolSize: 5, color: brand() },
-        lineStyle: { color: cssVar('--brand-2'), width: 1.2, opacity: 0.4, curveness: 0.28 },
+        effect: { show: true, period: 3.2, trailLength: 0.45, symbol: 'circle', symbolSize: 5.5, color: brand() },
+        lineStyle: { color: cssVar('--brand-2'), width: 1.4, opacity: 0.48, curveness: 0.28 },
         data: home ? targets.value.map((t) => ({ coords: [[home.lng, home.lat], [t.lng, t.lat]] })) : [],
       },
     ],
@@ -275,7 +282,7 @@ const option2D = computed(() => {
 
 const option = computed(() => (mode.value === '3d' ? option3D.value : option2D.value));
 
-// ---------------- 轮播（只做局部 setOption，避免整图重建） ----------------
+// ---------------- 轮播与手控交互 ----------------
 let timer: ReturnType<typeof setInterval> | null = null;
 let lastFocus: string | null = null;
 
@@ -297,14 +304,57 @@ function start() {
   stop();
   if (!carousel.value.length) return;
   applyFocus();
+  if (paused.value) return;
   timer = setInterval(() => {
+    customFocus.value = null;
     focusIdx.value = (focusIdx.value + 1) % Math.max(carousel.value.length, 1);
     applyFocus();
   }, 6000);
 }
+
 function stop() {
   if (timer) clearInterval(timer);
   timer = null;
+}
+
+function stepBy(delta: number) {
+  const n = Math.max(carousel.value.length, 1);
+  customFocus.value = null;
+  focusIdx.value = (focusIdx.value + delta + n) % n;
+  if (props.active && mode.value !== 'pending') start();
+}
+
+function jumpTo(idx: number) {
+  customFocus.value = null;
+  focusIdx.value = idx;
+  if (props.active && mode.value !== 'pending') start();
+}
+
+function togglePause() {
+  paused.value = !paused.value;
+  if (paused.value) stop();
+  else if (props.active && mode.value !== 'pending') start();
+}
+
+function onMapClick(params: ECElementEvent) {
+  const raw = (params.data as { c?: CityOpportunity } | undefined)?.c;
+  const targetCity = raw ?? list.value.find((x) => x.city === params.name) ?? null;
+  if (!targetCity) return;
+  const idx = carousel.value.findIndex((x) => x.city === targetCity.city);
+  if (idx >= 0) {
+    customFocus.value = null;
+    focusIdx.value = idx;
+  } else {
+    customFocus.value = targetCity;
+  }
+  paused.value = true;
+  stop();
+  applyFocus();
+}
+
+function setAsHome(city: string) {
+  if (!city) return;
+  emit('update:home', city);
 }
 
 watch(
@@ -314,49 +364,123 @@ watch(
     else stop();
   },
 );
+watch(homeCity, () => {
+  if (props.active && mode.value !== 'pending') {
+    void nextTick(() => applyFocus());
+  }
+});
 onBeforeUnmount(stop);
 
-
 // ---------------- 卡片 ----------------
-const topSkills = computed(() => (Array.isArray(focus.value?.topSkills) ? focus.value!.topSkills!.slice(0, 3) : []));
+const topSkills = computed(() => (Array.isArray(focus.value?.topSkills) ? focus.value!.topSkills!.slice(0, 2) : []));
 const legendStops = computed(() => ['--salary-0', '--salary-1', '--salary-2', '--salary-3'].map((v) => `var(${v})`).join(', '));
+const availablePresets = computed(() => hubPresets.filter((name) => list.value.some((c) => c.city === name)));
 </script>
 
 <template>
   <div class="geo">
-    <BaseChart v-if="mode !== 'pending'" ref="chart" :option="option" height="100%" :empty="!list.length" empty-text="暂无城市数据" />
+    <!-- 全息旋转雷达底座（3D 透视悬浮托盘） -->
+    <div class="pedestal" aria-hidden="true">
+      <div class="pedestal__disc">
+        <svg viewBox="0 0 600 600" class="pedestal__svg">
+          <defs>
+            <radialGradient id="ped-glow">
+              <stop offset="0" stop-color="var(--brand)" stop-opacity="0.22" />
+              <stop offset="0.6" stop-color="var(--brand-2)" stop-opacity="0.08" />
+              <stop offset="1" stop-color="var(--brand)" stop-opacity="0" />
+            </radialGradient>
+          </defs>
+          <circle cx="300" cy="300" r="286" fill="url(#ped-glow)" />
+          <circle cx="300" cy="300" r="278" class="ped__ring ped__ring--outer" />
+          <circle cx="300" cy="300" r="236" class="ped__ring ped__ring--dash ped__spin" />
+          <circle cx="300" cy="300" r="188" class="ped__ring ped__ring--inner ped__spin-rev" />
+          <circle cx="300" cy="300" r="132" class="ped__ring ped__ring--dot" />
+          <line x1="20" y1="300" x2="580" y2="300" class="ped__cross" />
+          <line x1="300" y1="20" x2="300" y2="580" class="ped__cross" />
+        </svg>
+        <div class="pedestal__sweep" />
+      </div>
+    </div>
 
-    <!-- 图例：左下 -->
+    <BaseChart
+      v-if="mode !== 'pending'"
+      ref="chart"
+      class="geo__chart"
+      :option="option"
+      height="100%"
+      :empty="!list.length"
+      empty-text="暂无城市数据"
+      @click="onMapClick"
+    />
+
+    <!-- 图例与飞线枢纽快捷控制台：左下 -->
     <div class="legend">
       <div class="legend__row">
-        <span class="legend__key">{{ mode === '2d' ? '气泡大小' : '光柱高度' }}</span>
-        <span>= 岗位数</span>
+        <span class="legend__key">{{ mode === '2d' ? '气泡大小' : '3D 光柱高度' }}</span>
+        <span>= 岗位规模 · 点击光柱锁定城市</span>
       </div>
       <div class="legend__row">
-        <span class="legend__key">颜色</span>
-        <span>= 薪资中位数</span>
+        <span class="legend__key">光柱色阶</span>
+        <span>= 城市薪资中位数</span>
       </div>
       <div class="legend__bar" :style="{ background: `linear-gradient(90deg, ${legendStops})` }" />
       <div class="legend__ends num">
         <span>{{ formatSalary(salaryRange[0]) }}</span>
         <span>{{ formatSalary(salaryRange[1]) }}</span>
       </div>
-      <div v-if="homeCity" class="legend__row legend__fly">
-        <Navigation :size="13" />
-        <span>飞线：你的城市 <b>{{ homeCity.city }}</b> → 岗位数前 {{ targets.length }} 城</span>
+
+      <div v-if="homeCity" class="legend__hub">
+        <div class="legend__row legend__fly">
+          <Navigation :size="13" />
+          <span>飞线枢纽：<b>{{ homeCity.city }}</b> → 全国 Top {{ targets.length }} 城</span>
+        </div>
+        <div v-if="availablePresets.length" class="legend__presets">
+          <button
+            v-for="city in availablePresets"
+            :key="city"
+            type="button"
+            class="hub-pill"
+            :class="{ 'is-active': homeCity.city === city }"
+            @click="setAsHome(city)"
+          >
+            {{ city }}
+          </button>
+        </div>
       </div>
-      <div v-if="homeCity && homeDefault" class="legend__mode">「你的城市」为默认值，地址后加 ?home=城市名 可切换</div>
-      <div class="legend__mode">{{ mode === '3d' ? 'WebGL 3D · 拖拽可旋转' : mode === '2d' ? '2D 模式' : '' }}</div>
+      <div class="legend__mode">{{ mode === '3d' ? 'WebGL 3D 全息沙盘 · 拖拽可旋转视角' : mode === '2d' ? '2D 矢量沙盘模式' : '' }}</div>
     </div>
 
-    <!-- 城市详情卡：左上（新疆以北的空白处，不遮地图），6 秒轮播 -->
+    <!-- 城市详情卡：左上，支持播放暂停、前后切换、一键设为飞线中心 -->
     <div class="card-slot">
       <article v-if="focus" :key="focus.city" class="card">
         <header class="card__head">
-          <span class="card__no num">NO.{{ String(focusIdx + 1).padStart(2, '0') }}<em>/ {{ carousel.length }}</em></span>
+          <span class="card__no num">
+            <template v-if="customFocus">LOCK</template>
+            <template v-else>NO.{{ String(focusIdx + 1).padStart(2, '0')}}<em>/ {{ carousel.length }}</em></template>
+          </span>
           <h4 class="card__city"><MapPin :size="18" />{{ focus.city }}</h4>
           <span class="card__tier" :style="{ color: tierColor(focus.cityTier), borderColor: tierColor(focus.cityTier) }">{{ focus.cityTier }}</span>
+
+          <div class="card__ctls">
+            <button
+              v-if="homeCity?.city !== focus.city"
+              type="button"
+              class="card__hub-btn"
+              title="从该城市发射全国迁徙飞线"
+              @click="setAsHome(focus.city)"
+            >
+              <Navigation :size="11" />飞线起点
+            </button>
+            <span v-else class="card__hub-tag">飞线中心</span>
+            <button type="button" class="card__ctl" aria-label="上一个城市" @click="stepBy(-1)"><ChevronLeft :size="14" /></button>
+            <button type="button" class="card__ctl" :aria-label="paused ? '继续轮播' : '暂停轮播'" @click="togglePause">
+              <Play v-if="paused" :size="12" />
+              <Pause v-else :size="12" />
+            </button>
+            <button type="button" class="card__ctl" aria-label="下一个城市" @click="stepBy(1)"><ChevronRight :size="14" /></button>
+          </div>
         </header>
+
         <div class="card__grid">
           <div>
             <span>岗位数</span><b class="num">{{ formatNumber(focus.jobCnt) }}</b>
@@ -370,14 +494,29 @@ const legendStops = computed(() => ['--salary-0', '--salary-1', '--salary-2', '-
           <div>
             <span>机会指数</span>
             <b class="num">{{ focus.opportunityIndex == null ? '—' : focus.opportunityIndex.toFixed(2) }}</b>
-            <em v-if="focus.rankNo">第 {{ focus.rankNo }}</em>
+            <em v-if="focus.rankNo">#{{ focus.rankNo }}</em>
           </div>
         </div>
-        <div v-if="topSkills.length" class="card__skills">
-          <span class="card__label">Top 技能</span>
-          <SkillChip v-for="s in topSkills" :key="s.id" :name="s.name" :l1="dims.skillById.get(s.id)?.categoryL1" :suffix="formatPercent(s.pen, 0)" size="sm" />
+
+        <div class="card__foot">
+          <div v-if="topSkills.length" class="card__skills">
+            <span class="card__label">Top 技能</span>
+            <SkillChip v-for="s in topSkills" :key="s.id" :name="s.name" :l1="dims.skillById.get(s.id)?.categoryL1" :suffix="formatPercent(s.pen, 0)" size="sm" />
+          </div>
+          <div class="card__dots" role="tablist" aria-label="Top10 城市">
+            <button
+              v-for="(c, idx) in carousel"
+              :key="c.city"
+              type="button"
+              class="card__dot"
+              :class="{ 'is-on': !customFocus && idx === focusIdx }"
+              :title="c.city"
+              @click="jumpTo(idx)"
+            />
+          </div>
         </div>
-        <div class="card__progress"><i /></div>
+
+        <div class="card__progress"><i :class="{ 'is-paused': paused }" /></div>
       </article>
     </div>
   </div>
@@ -388,22 +527,100 @@ const legendStops = computed(() => ['--salary-0', '--salary-1', '--salary-2', '-
   position: relative;
   width: 100%;
   height: 100%;
+  isolation: isolate;
 }
+.geo__chart {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---------- 3D 全息旋转雷达底座 ---------- */
+.pedestal {
+  position: absolute;
+  left: 50%;
+  top: 56%;
+  width: 760px;
+  height: 760px;
+  transform: translate(-50%, -50%) perspective(950px) rotateX(66deg);
+  pointer-events: none;
+  z-index: 0;
+}
+.pedestal__disc {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+.pedestal__svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.ped__ring {
+  fill: none;
+  stroke: rgba(45, 212, 230, 0.32);
+  stroke-width: 1.4;
+}
+.ped__ring--outer {
+  stroke: rgba(45, 212, 230, 0.48);
+  stroke-width: 2;
+  filter: drop-shadow(0 0 12px rgba(45, 212, 230, 0.55));
+}
+.ped__ring--dash {
+  stroke: rgba(124, 140, 255, 0.48);
+  stroke-width: 2.5;
+  stroke-dasharray: 14 18 4 18;
+}
+.ped__ring--inner {
+  stroke: rgba(45, 212, 230, 0.4);
+  stroke-dasharray: 6 10;
+}
+.ped__ring--dot {
+  stroke: rgba(130, 175, 255, 0.28);
+  stroke-dasharray: 2 8;
+}
+.ped__cross {
+  stroke: rgba(45, 212, 230, 0.14);
+  stroke-width: 1;
+  stroke-dasharray: 4 8;
+}
+.ped__spin {
+  transform-origin: 300px 300px;
+  animation: ped-rot 42s linear infinite;
+}
+.ped__spin-rev {
+  transform-origin: 300px 300px;
+  animation: ped-rot 28s linear infinite reverse;
+}
+.pedestal__sweep {
+  position: absolute;
+  inset: 8%;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0deg, rgba(45, 212, 230, 0) 290deg, rgba(45, 212, 230, 0.22) 355deg, rgba(45, 212, 230, 0.45) 360deg);
+  -webkit-mask-image: radial-gradient(circle, transparent 15%, #000 22%, #000 72%, transparent 74%);
+  mask-image: radial-gradient(circle, transparent 15%, #000 22%, #000 72%, transparent 74%);
+  animation: ped-rot 8s linear infinite;
+}
+@keyframes ped-rot {
+  to { transform: rotate(360deg); }
+}
+
+/* ---------- 图例与枢纽切换 ---------- */
 .legend {
   position: absolute;
   left: 8px;
   bottom: 8px;
+  z-index: 3;
   display: flex;
   flex-direction: column;
   gap: 4px;
-  width: 300px;
+  width: 332px;
   padding: 12px 14px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--bg-0) 72%, transparent);
-  font-size: 13px;
+  background: linear-gradient(160deg, rgba(11, 19, 37, 0.88), rgba(6, 10, 20, 0.84));
+  box-shadow: var(--specular-top), 0 14px 32px rgba(0, 0, 0, 0.45);
+  font-size: 12px;
   color: var(--text-2);
-  pointer-events: none;
 }
 .legend__row {
   display: flex;
@@ -415,47 +632,81 @@ const legendStops = computed(() => ['--salary-0', '--salary-1', '--salary-2', '-
   font-weight: 600;
 }
 .legend__bar {
-  height: 8px;
-  margin-top: 4px;
+  height: 7px;
+  margin-top: 3px;
   border-radius: 999px;
 }
 .legend__ends {
   display: flex;
   justify-content: space-between;
-  font-size: 12px;
+  font-size: 11px;
   color: var(--text-3);
 }
+.legend__hub {
+  margin-top: 5px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
 .legend__fly {
-  margin-top: 6px;
   color: var(--text-2);
 }
-.legend__fly svg {
-  color: var(--brand);
-}
+.legend__fly svg,
 .legend__fly b {
   color: var(--brand);
 }
-.legend__mode {
+.legend__presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+.hub-pill {
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: rgba(16, 26, 48, 0.72);
+  color: var(--text-2);
   font-size: 11px;
-  letter-spacing: 0.06em;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.18s;
+}
+.hub-pill:hover {
+  color: var(--text-1);
+  border-color: var(--brand);
+}
+.hub-pill.is-active {
+  color: var(--text-on-brand);
+  border-color: transparent;
+  background: var(--grad-brand);
+  box-shadow: 0 0 12px rgba(45, 212, 230, 0.55);
+}
+.legend__mode {
+  margin-top: 3px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
   color: var(--text-3);
 }
+
+/* ---------- 城市详情轮播卡 ---------- */
 .card-slot {
   position: absolute;
   left: 8px;
   top: 8px;
-  width: 420px;
+  z-index: 3;
+  width: 472px;
 }
 .card {
   position: relative;
-  padding: 16px 18px 14px;
+  padding: 14px 16px 13px;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--brand) 45%, transparent);
+  border: 1px solid color-mix(in srgb, var(--brand) 52%, transparent);
   border-radius: var(--radius-sm);
-  background: linear-gradient(160deg, color-mix(in srgb, var(--bg-2) 92%, transparent), color-mix(in srgb, var(--bg-0) 88%, transparent));
+  background: linear-gradient(160deg, rgba(18, 29, 53, 0.92), rgba(6, 10, 20, 0.88));
   box-shadow:
-    0 0 32px -6px color-mix(in srgb, var(--brand) 45%, transparent),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    0 0 36px -6px color-mix(in srgb, var(--brand) 48%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  animation: card-in 0.45s var(--ease) both;
 }
 .card::before {
   content: '';
@@ -467,11 +718,15 @@ const legendStops = computed(() => ['--salary-0', '--salary-1', '--salary-2', '-
 .card__head {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  min-width: 0;
 }
 .card__no {
+  flex-shrink: 0;
+  white-space: nowrap;
   font-family: var(--font-num-cond);
-  font-size: 14px;
+  font-size: 13px;
+  font-weight: 700;
   letter-spacing: 0.1em;
   color: var(--brand);
 }
@@ -483,35 +738,103 @@ const legendStops = computed(() => ['--salary-0', '--salary-1', '--salary-2', '-
 .card__city {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  min-width: 0;
   margin: 0;
-  font-size: 26px;
-  font-weight: 700;
+  font-size: 23px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--text-1);
   text-shadow: var(--text-glow);
 }
 .card__city svg {
+  flex-shrink: 0;
   color: var(--brand);
 }
 .card__tier {
-  margin-left: auto;
-  padding: 0 8px;
+  flex-shrink: 0;
+  white-space: nowrap;
+  padding: 0 7px;
   border: 1px solid;
   border-radius: 999px;
-  font-size: 12px;
-  line-height: 20px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 19px;
 }
+.card__ctls {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+.card__hub-btn {
+  display: inline-flex;
+  flex-shrink: 0;
+  white-space: nowrap;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  margin-right: 2px;
+  border-radius: 999px;
+  border: 1px solid rgba(45, 212, 230, 0.45);
+  background: rgba(45, 212, 230, 0.12);
+  color: var(--brand);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.18s;
+}
+.card__hub-btn:hover {
+  background: var(--brand);
+  color: var(--text-on-brand);
+  box-shadow: 0 0 12px var(--brand);
+}
+.card__hub-tag {
+  flex-shrink: 0;
+  white-space: nowrap;
+  padding: 0 8px;
+  margin-right: 2px;
+  border-radius: 999px;
+  background: rgba(61, 220, 151, 0.14);
+  border: 1px solid rgba(61, 220, 151, 0.42);
+  color: var(--ok);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 22px;
+}
+.card__ctl {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 5px;
+  border: 1px solid var(--line-strong);
+  background: rgba(11, 19, 37, 0.75);
+  color: var(--text-2);
+  cursor: pointer;
+  transition: all 0.18s;
+}
+.card__ctl:hover {
+  color: var(--brand);
+  border-color: var(--brand);
+}
+
 .card__grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
-  margin: 12px 0 10px;
+  margin: 10px 0 9px;
 }
 .card__grid div {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 2px 8px;
+  gap: 2px 6px;
 }
 .card__grid span {
   width: 100%;
@@ -519,26 +842,58 @@ const legendStops = computed(() => ['--salary-0', '--salary-1', '--salary-2', '-
   color: var(--text-3);
 }
 .card__grid b {
-  font-size: 24px;
-  font-weight: 600;
-  line-height: 30px;
+  font-size: 23px;
+  font-weight: 700;
+  line-height: 28px;
   color: var(--text-1);
 }
 .card__grid em {
   font-size: 12px;
   font-style: normal;
+  font-weight: 600;
   color: var(--gap);
+}
+.card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 .card__skills {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
 }
 .card__label {
+  flex-shrink: 0;
+  white-space: nowrap;
   margin-right: 2px;
   font-size: 12px;
   color: var(--text-3);
+}
+.card__dots {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.card__dot {
+  width: 6px;
+  height: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(130, 175, 255, 0.28);
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.card__dot.is-on {
+  width: 16px;
+  background: var(--brand);
+  box-shadow: 0 0 8px var(--brand);
 }
 .card__progress {
   position: absolute;
@@ -556,23 +911,26 @@ const legendStops = computed(() => ['--salary-0', '--salary-1', '--salary-2', '-
   transform-origin: left;
   animation: card-progress 6s linear forwards;
 }
+.card__progress i.is-paused {
+  animation-play-state: paused;
+  opacity: 0.45;
+}
 @keyframes card-progress {
   from { transform: scaleX(0); }
   to { transform: scaleX(1); }
 }
-/* 换城市时整张卡按 key 重建，用纯 CSS 动画入场（不依赖逐帧回调，低帧率下也不会卡在透明态） */
-.card {
-  animation: card-in 0.5s var(--ease) both;
-}
 @keyframes card-in {
   from {
     opacity: 0;
-    transform: translateX(24px);
+    transform: translateX(20px);
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .card,
-  .card__progress i {
+  .card__progress i,
+  .ped__spin,
+  .ped__spin-rev,
+  .pedestal__sweep {
     animation: none;
   }
 }

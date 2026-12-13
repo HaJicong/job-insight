@@ -185,6 +185,12 @@ export function createNaiveOverrides(): GlobalThemeOverrides {
       dividerColor: t.line,
       borderRadius: t.radiusCtl,
     },
+    Drawer: {
+      color: alpha(t.bg1, 0.92),
+      headerBorderBottom: `1px solid ${t.line}`,
+      footerBorderTop: `1px solid ${t.line}`,
+      boxShadow: '-16px 0 48px rgba(0, 0, 0, 0.55)',
+    },
     Message: {
       color: alpha(t.bg2, 0.95),
       textColor: t.text1,

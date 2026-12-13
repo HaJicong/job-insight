@@ -6,36 +6,47 @@ import type { PipelineRun } from '@/api/types';
 
 export interface FlowNode {
   name: string;
+  titleCn: string;
   deps: string[];
   col: number;
   row: number;
 }
 
-export const flowColumns = ['ODS · DIM', 'DWD 标准化', '大模型抽取', 'DWD 宽表', 'DWS', 'ADS', '质量 · 回流'];
+export const flowColumns = ['ODS · DIM', 'DWD 标准化', '大模型抽取', 'DWD 宽表', 'DWS 汇总', 'ADS 集市', '质量 · 回流'];
+
+export const flowLaneTones = [
+  'var(--brand)',
+  'var(--l1-backend)',
+  'var(--l1-llm)',
+  'var(--brand-2)',
+  'var(--l1-ai_ml)',
+  'var(--ok)',
+  'var(--gap)',
+];
 
 export const mainFlow: FlowNode[] = [
-  { name: 'check_env', deps: [], col: 0, row: 1 },
-  { name: 'ingest_ods', deps: ['check_env'], col: 0, row: 2 },
-  { name: 'dim_load', deps: ['ingest_ods'], col: 0, row: 3 },
-  { name: 'dwd_job_base', deps: ['dim_load'], col: 1, row: 3 },
-  { name: 'dwd_text_enrich', deps: ['dwd_job_base'], col: 1, row: 1 },
-  { name: 'build_window', deps: ['dwd_job_base'], col: 1, row: 5 },
-  { name: 'llm_input', deps: ['dwd_text_enrich'], col: 2, row: 1 },
-  { name: 'llm_extract', deps: ['llm_input'], col: 2, row: 2 },
-  { name: 'llm_ground', deps: ['llm_extract'], col: 2, row: 3 },
-  { name: 'skill_suggest', deps: ['llm_ground'], col: 2, row: 4 },
-  { name: 'dwd_job_detail', deps: ['llm_ground', 'build_window'], col: 3, row: 5 },
-  { name: 'dwd_job_skill', deps: ['dwd_job_detail', 'skill_suggest'], col: 3, row: 4 },
-  { name: 'dws_build', deps: ['dwd_job_skill'], col: 4, row: 3 },
-  { name: 'ads_market', deps: ['dws_build'], col: 5, row: 0 },
-  { name: 'ads_skill', deps: ['dws_build'], col: 5, row: 1 },
-  { name: 'skill_community', deps: ['ads_skill'], col: 5, row: 2 },
-  { name: 'ads_community', deps: ['skill_community'], col: 5, row: 3 },
-  { name: 'ads_emerging', deps: ['dws_build'], col: 5, row: 4 },
-  { name: 'ads_student', deps: ['dws_build'], col: 5, row: 5 },
-  { name: 'dq_check', deps: ['ads_market', 'ads_community', 'ads_emerging', 'ads_student'], col: 6, row: 2 },
-  { name: 'export_mariadb', deps: ['dq_check'], col: 6, row: 3 },
-  { name: 'report_and_refresh', deps: ['export_mariadb'], col: 6, row: 4 },
+  { name: 'check_env', titleCn: '集群环境自检', deps: [], col: 0, row: 1 },
+  { name: 'ingest_ods', titleCn: 'DataX 源表入仓', deps: ['check_env'], col: 0, row: 2 },
+  { name: 'dim_load', titleCn: '23类种子维表装载', deps: ['ingest_ods'], col: 0, row: 3 },
+  { name: 'dwd_job_base', titleCn: '岗位基础明细清洗', deps: ['dim_load'], col: 1, row: 3 },
+  { name: 'dwd_text_enrich', titleCn: 'JD 文本分句规范化', deps: ['dwd_job_base'], col: 1, row: 1 },
+  { name: 'build_window', titleCn: '发布时间窗口切分', deps: ['dwd_job_base'], col: 1, row: 5 },
+  { name: 'llm_input', titleCn: '批处理分片准备', deps: ['dwd_text_enrich'], col: 2, row: 1 },
+  { name: 'llm_extract', titleCn: '多大模型并发抽取', deps: ['llm_input'], col: 2, row: 2 },
+  { name: 'llm_ground', titleCn: '原文 Span 证据锚定', deps: ['llm_extract'], col: 2, row: 3 },
+  { name: 'skill_suggest', titleCn: '新技能候选发现', deps: ['llm_ground'], col: 2, row: 4 },
+  { name: 'dwd_job_detail', titleCn: 'DWD 岗位大宽表', deps: ['llm_ground', 'build_window'], col: 3, row: 5 },
+  { name: 'dwd_job_skill', titleCn: 'DWD 岗位技能桥表', deps: ['dwd_job_detail', 'skill_suggest'], col: 3, row: 4 },
+  { name: 'dws_build', titleCn: 'DWS 多维轻度汇总', deps: ['dwd_job_skill'], col: 4, row: 3 },
+  { name: 'ads_market', titleCn: 'ADS 市场概览集市', deps: ['dws_build'], col: 5, row: 0 },
+  { name: 'ads_skill', titleCn: 'ADS 技能热度集市', deps: ['dws_build'], col: 5, row: 1 },
+  { name: 'skill_community', titleCn: 'Louvain 技能社区', deps: ['ads_skill'], col: 5, row: 2 },
+  { name: 'ads_community', titleCn: 'ADS 共现星图网络', deps: ['skill_community'], col: 5, row: 3 },
+  { name: 'ads_emerging', titleCn: 'ADS 新兴置信趋势', deps: ['dws_build'], col: 5, row: 4 },
+  { name: 'ads_student', titleCn: 'ADS 求职体检集市', deps: ['dws_build'], col: 5, row: 5 },
+  { name: 'dq_check', titleCn: '双擎 DQ 质量门禁', deps: ['ads_market', 'ads_community', 'ads_emerging', 'ads_student'], col: 6, row: 2 },
+  { name: 'export_mariadb', titleCn: '影子表原子回流', deps: ['dq_check'], col: 6, row: 3 },
+  { name: 'report_and_refresh', titleCn: '缓存刷新与归档', deps: ['export_mariadb'], col: 6, row: 4 },
 ];
 
 export const mainFlowNames = new Set(mainFlow.map((n) => n.name));
@@ -77,7 +88,6 @@ export function summarizeRuns(runs: PipelineRun[]): Map<string, Map<string, Node
     cur.events.push(r);
     switch (r.event) {
       case 'start':
-        // 重试：以最后一次 start 为准
         cur.state = 'running';
         cur.start = t;
         cur.end = undefined;

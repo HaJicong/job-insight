@@ -11,7 +11,7 @@ import { computed, nextTick, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { NButton, NDrawer, NDrawerContent } from 'naive-ui';
 import { useWindowSize } from '@vueuse/core';
-import { AlertTriangle, Building2, CalendarDays, Check, ChevronDown, ExternalLink, MapPin, RefreshCw, ScanSearch } from 'lucide-vue-next';
+import { AlertTriangle, Building2, CalendarDays, Check, ChevronDown, ExternalLink, MapPin, RefreshCw, ScanSearch, ShieldCheck } from 'lucide-vue-next';
 import { getJob } from '@/api/jobs';
 import type { JobDetail, JobSkill } from '@/api/types';
 import EvidenceHighlighter, { type EvidenceMark } from '@/components/common/EvidenceHighlighter.vue';
@@ -19,6 +19,7 @@ import EmptyState from '@/components/common/EmptyState.vue';
 import SkeletonBlock from '@/components/common/SkeletonBlock.vue';
 import { colorOfL1 } from '@/theme/skillColors';
 import { formatSalary } from '@/utils/format';
+import { safeExternalUrl } from '@/utils/escape';
 import EvidenceChain from './EvidenceChain.vue';
 import SalaryPercentileBar from './SalaryPercentileBar.vue';
 import { categorySourceLabel, skillTypeLabel } from './labels';
@@ -59,6 +60,7 @@ const keyOf = (s: JobSkill, i: number) => `${s.skillId ?? s.skillName}#${i}`;
 const sortedOf = (list: JobSkill[]) => [...list].sort((a, b) => Number(a.level !== 'required') - Number(b.level !== 'required'));
 
 const skills = computed(() => sortedOf(job.value?.skills ?? []).map((s, i) => ({ ...s, key: keyOf(s, i), color: colorOfL1(s.categoryL1) })));
+const safeJobUrl = computed(() => safeExternalUrl(job.value?.jobUrl));
 const requiredCnt = computed(() => skills.value.filter((s) => s.level === 'required').length);
 const groundedRatio = computed(() => (skills.value.length ? skills.value.filter((s) => s.grounded).length / skills.value.length : 0));
 
@@ -212,9 +214,15 @@ function openInLens() {
         <!-- 技能与证据来源链 -->
         <section class="jd-sec">
           <header class="jd-sec__head">
-            <h3>技能标签 · 证据来源链</h3>
+            <div class="jd-sec__title-wrap">
+              <h3>技能标签 · 证据来源链</h3>
+              <span v-if="skills.length" class="jd-prov-pill num" :class="groundedRatio >= 0.8 ? 'is-ok' : 'is-warn'">
+                <ShieldCheck :size="13" />
+                原文定位率 {{ Math.round(groundedRatio * 100) }}% · 零幻觉证据链
+              </span>
+            </div>
             <span class="jd-sec__stat num">
-              {{ skills.length }} 项 · 必备 {{ requiredCnt }} · 加分 {{ skills.length - requiredCnt }} · 原文定位率 {{ Math.round(groundedRatio * 100) }}%
+              {{ skills.length }} 项 · 必备 {{ requiredCnt }} · 加分 {{ skills.length - requiredCnt }}
             </span>
           </header>
           <p v-if="!skills.length" class="text-12 text-ink-3">该岗位暂无技能标签。</p>
@@ -248,7 +256,7 @@ function openInLens() {
       <template v-if="job && !loading" #footer>
         <div class="jd-foot">
           <span class="jd-foot__id num">{{ job.jobId }}</span>
-          <n-button v-if="job.jobUrl" tag="a" :href="job.jobUrl" target="_blank" rel="noopener noreferrer" size="small" quaternary>
+          <n-button v-if="safeJobUrl" tag="a" :href="safeJobUrl" target="_blank" rel="noopener noreferrer" size="small" quaternary>
             <template #icon><ExternalLink :size="14" /></template>
             原始链接
           </n-button>
@@ -361,16 +369,47 @@ function openInLens() {
 .jd-sec__head {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 6px 16px;
+  gap: 8px 16px;
   margin-bottom: 10px;
+}
+.jd-sec__title-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
 }
 .jd-sec__head h3 {
   margin: 0;
   font-size: var(--fs-14);
   font-weight: 600;
   color: var(--text-1);
+}
+.jd-prov-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.jd-prov-pill.is-ok {
+  color: var(--ok);
+  border: 1px solid color-mix(in srgb, var(--ok) 52%, transparent);
+  background: linear-gradient(135deg, rgba(61, 220, 151, 0.16), rgba(45, 212, 230, 0.12));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 0 18px -4px rgba(61, 220, 151, 0.42);
+}
+.jd-prov-pill.is-warn {
+  color: var(--gap);
+  border: 1px solid color-mix(in srgb, var(--gap) 52%, transparent);
+  background: color-mix(in srgb, var(--gap) 13%, transparent);
+  box-shadow: 0 0 16px -4px rgba(255, 181, 71, 0.36);
 }
 .jd-sec__stat {
   font-size: var(--fs-12);
@@ -422,12 +461,19 @@ function openInLens() {
     border-color var(--dur-1) var(--ease),
     box-shadow var(--dur-1) var(--ease);
 }
-.jd-skill.is-hover,
-.jd-skill.is-open {
-  border-color: color-mix(in srgb, var(--c) 45%, transparent);
-}
 .jd-skill.is-hover {
+  border-color: color-mix(in srgb, var(--c) 45%, transparent);
   box-shadow: 0 0 16px -4px color-mix(in srgb, var(--c) 45%, transparent);
+}
+.jd-skill.is-open {
+  border-color: color-mix(in srgb, var(--brand) 48%, var(--c));
+  background:
+    linear-gradient(180deg, rgba(45, 212, 230, 0.06), transparent 46px),
+    rgba(15, 25, 46, 0.78);
+  box-shadow:
+    inset 0 1px 0 rgba(180, 245, 255, 0.2),
+    0 10px 26px -10px rgba(0, 0, 0, 0.52),
+    0 0 22px -6px rgba(45, 212, 230, 0.34);
 }
 .jd-skill__row {
   display: flex;

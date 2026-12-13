@@ -22,11 +22,13 @@
   }
 
   ::selection {
-    background: rgba(45, 212, 230, 0.32);
+    background: rgba(45, 212, 230, 0.28);
     color: var(--text-1);
   }
 
-  :focus-visible {
+  a:focus-visible,
+  button:focus-visible,
+  [role='tab']:focus-visible {
     outline: 2px solid var(--brand);
     outline-offset: 2px;
   }
@@ -34,17 +36,21 @@
   /* 细滚动条 */
   * {
     scrollbar-width: thin;
-    scrollbar-color: rgba(120, 160, 255, 0.22) transparent;
+    scrollbar-color: rgba(124, 140, 255, 0.28) transparent;
   }
   *::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+    width: 6px;
+    height: 6px;
   }
   *::-webkit-scrollbar-thumb {
     border-radius: 999px;
-    background: rgba(120, 160, 255, 0.22);
+    background: rgba(124, 140, 255, 0.28);
   }
-  *::-webkit-scrollbar-track {
+  *::-webkit-scrollbar-thumb:hover {
+    background: rgba(124, 140, 255, 0.48);
+  }
+  *::-webkit-scrollbar-track,
+  *::-webkit-scrollbar-corner {
     background: transparent;
   }
 }
@@ -100,6 +106,23 @@
     text-transform: uppercase;
     color: var(--brand);
   }
+
+  /* 错落入场动画工具类（按 --i 递增延迟） */
+  .stagger-item {
+    animation: jc-stagger-in var(--dur-3) var(--ease-out-expo) both;
+    animation-delay: calc(var(--i, 0) * var(--stagger));
+  }
+}
+
+@keyframes jc-stagger-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 /* ---------------- Naive UI 深度定制（themeOverrides 管不到的部分） ---------------- */
@@ -151,6 +174,19 @@
 .n-base-select-menu {
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
+}
+
+/* 抽屉统一毛玻璃质感 + 右侧抽屉青光描边 */
+.n-drawer {
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+}
+.n-drawer.n-drawer--right-placement {
+  border-left: 1px solid rgba(45, 212, 230, 0.24);
+}
+.n-drawer .n-drawer-content .n-drawer-header,
+.n-drawer .n-drawer-header {
+  border-bottom: 1px solid var(--line);
 }
 
 /* 表格悬停行左侧发光条 */

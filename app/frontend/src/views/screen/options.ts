@@ -6,6 +6,7 @@ import type { CategoryDist, CooccurGraph, EmergingTrend, IndustryDist, SalaryCro
 import { alpha, cssVar } from '@/theme/cssVar';
 import { colorOfL1, salaryColor } from '@/theme/skillColors';
 import { formatNumber, formatPercent, formatSalary } from '@/utils/format';
+import { escapeHtml } from '@/utils/escape';
 import {
   asOption,
   categoryColor,
@@ -24,39 +25,65 @@ import {
 
 const num = () => cssVar('--font-num');
 
-/** 岗位类别玫瑰（右侧图例由页面用 HTML 画，这里只画花瓣） */
-export function roseOption(rows: CategoryDist[]) {
+/** 岗位类别玫瑰（支持点击选中某类别高亮联动，右侧图例由页面用 HTML 画） */
+export function roseOption(rows: CategoryDist[], activeCode: string | null = null) {
   return asOption({
     tooltip: {
       formatter: (p: { data: { r: CategoryDist } }) =>
         tipTitle(p.data.r.categoryCn ?? p.data.r.jobCategory) +
         tipRow(categoryColor(p.data.r.jobCategory), '岗位数', `${formatNumber(p.data.r.jobCnt)}（${formatPercent(p.data.r.share)}）`) +
-        tipRow(cssVar('--salary-2'), '薪资中位数', formatSalary(p.data.r.salaryMedian)),
+        tipRow(cssVar('--salary-2'), '薪资中位数', formatSalary(p.data.r.salaryMedian)) +
+        `<div style="margin-top:4px;font-size:11px;color:${escapeHtml(cssVar('--brand'))}">点击联动右侧技能词云与星图</div>`,
     },
     series: [
       {
         id: 'rose',
         type: 'pie',
         roseType: 'area',
-        radius: ['16%', '92%'],
+        radius: ['18%', '92%'],
         center: ['50%', '50%'],
+        selectedMode: false,
         label: { show: false },
-        itemStyle: { borderRadius: 4, borderColor: cssVar('--bg-0'), borderWidth: 1.5, shadowBlur: 16, shadowColor: alpha(cssVar('--brand'), 0.25) },
-        data: rows.map((r) => ({ name: r.categoryCn ?? r.jobCategory, value: r.jobCnt, r, itemStyle: { color: categoryColor(r.jobCategory) } })),
+        itemStyle: { borderRadius: 5, borderColor: cssVar('--bg-0'), borderWidth: 1.5, shadowBlur: 18, shadowColor: alpha(cssVar('--brand'), 0.3) },
+        data: rows.map((r) => {
+          const isSelected = activeCode === r.jobCategory;
+          const isDimmed = activeCode != null && !isSelected;
+          const c = categoryColor(r.jobCategory);
+          return {
+            name: r.categoryCn ?? r.jobCategory,
+            value: r.jobCnt,
+            r,
+            selected: isSelected,
+            itemStyle: {
+              color: c,
+              opacity: isDimmed ? 0.32 : 1,
+              borderColor: isSelected ? '#ffffff' : cssVar('--bg-0'),
+              borderWidth: isSelected ? 2 : 1.5,
+              shadowBlur: isSelected ? 26 : 16,
+              shadowColor: isSelected ? c : alpha(cssVar('--brand'), 0.25),
+            },
+          };
+        }),
       },
     ],
   });
 }
 
-/** 学历 × 经验薪资中位数热力（小样本格斜纹、不着色） */
+/** 学历 × 经验薪资中位数热力（小样本格斜纹、不着色；全行不足 30 样本的学历档自动隐藏） */
 export function crossOption(rows: SalaryCross[]) {
-  const edus = [...new Map(rows.map((r) => [r.educationLevel, r.eduSort ?? 99])).entries()].sort((a, b) => a[1] - b[1]).map(([e]) => e);
+  const allEdus = [...new Map(rows.map((r) => [r.educationLevel, r.eduSort ?? 99])).entries()].sort((a, b) => a[1] - b[1]).map(([e]) => e);
+  const isValid = (r: SalaryCross) => !r.smallSample && (r.n ?? 0) >= 30 && r.median != null;
+  const allOk = rows.filter(isValid);
+  const validEdus = new Set(allOk.map((r) => r.educationLevel));
+  const edus = validEdus.size > 0 ? allEdus.filter((e) => validEdus.has(e)) : allEdus;
+  const keepEdu = new Set(edus);
   const exps = [...new Map(rows.map((r) => [r.expBucket, { label: r.expLabel || r.expBucket, sort: r.expSort ?? 99 }])).entries()].sort(
     (a, b) => a[1].sort - b[1].sort,
   );
   const xi = new Map(exps.map(([code], i) => [code, i]));
   const yi = new Map(edus.map((e, i) => [e, i]));
-  const ok = rows.filter((r) => !r.smallSample && r.median != null);
+  const ok = allOk.filter((r) => keepEdu.has(r.educationLevel));
+  const low = rows.filter((r) => keepEdu.has(r.educationLevel) && !isValid(r));
   const [lo, hi] = extent(ok.map((r) => r.median!));
   const span = hi - lo || 1;
   const shortExp = (l: string) => l.replace('经验', '').replace(/\s/g, '');
@@ -66,7 +93,9 @@ export function crossOption(rows: SalaryCross[]) {
       formatter: (p: { data: { r: SalaryCross } }) => {
         const r = p.data.r;
         const head = tipTitle(`${r.educationLevel} × ${r.expLabel ?? r.expBucket}`);
-        return r.smallSample ? `${head}样本不足（n=${formatNumber(r.n)}）` : head + `中位数 ${formatSalary(r.median, false)}（n=${formatNumber(r.n)}）`;
+        return !isValid(r)
+          ? `${head}样本不足（n=${escapeHtml(formatNumber(r.n))}）`
+          : `${head}中位数 ${escapeHtml(formatSalary(r.median, false))}（n=${escapeHtml(formatNumber(r.n))}）`;
       },
     },
     xAxis: { type: 'category', data: exps.map(([, v]) => shortExp(v.label)), axisLabel: { color: cssVar('--text-2'), fontSize: 11, interval: 0 }, axisLine: { show: false } },
@@ -86,7 +115,7 @@ export function crossOption(rows: SalaryCross[]) {
         type: 'heatmap',
         itemStyle: { borderColor: cssVar('--bg-0'), borderWidth: 2, borderRadius: 3, decal: hatchDecal() },
         label: { show: false },
-        data: rows.filter((r) => r.smallSample || r.median == null).map((r) => ({ value: [xi.get(r.expBucket), yi.get(r.educationLevel), 0], r })),
+        data: low.map((r) => ({ value: [xi.get(r.expBucket), yi.get(r.educationLevel), 0], r })),
       },
     ],
   });
@@ -102,10 +131,15 @@ export function industryOption(rows: IndustryDist[]) {
   const span = hi - lo || 1;
   return asOption({
     tooltip: {
-      formatter: (p: { data: { r: IndustryDist } }) =>
-        tipTitle(p.data.r.industryL1) +
-        tipRow(cssVar('--brand'), '岗位数', `${formatNumber(p.data.r.jobCnt)}（${formatPercent(p.data.r.share)}）`) +
-        tipRow(salaryColor((((p.data.r.salaryMedian ?? lo) - lo) / span)), '薪资中位数', formatSalary(p.data.r.salaryMedian)),
+      formatter: (p: { data?: { r?: IndustryDist } }) => {
+        const r = p?.data?.r;
+        if (!r) return '';
+        return (
+          tipTitle(r.industryL1) +
+          tipRow(cssVar('--brand'), '岗位数', `${formatNumber(r.jobCnt)}（${formatPercent(r.share)}）`) +
+          tipRow(salaryColor((((r.salaryMedian ?? lo) - lo) / span)), '薪资中位数', formatSalary(r.salaryMedian))
+        );
+      },
     },
     series: [
       {
@@ -124,15 +158,36 @@ export function industryOption(rows: IndustryDist[]) {
           fontSize: 13,
           fontWeight: 600,
           lineHeight: 17,
-          formatter: (p: { name: string; data: { r: IndustryDist } }) => `${p.name}\n{v|${formatSalary(p.data.r.salaryMedian)}}`,
+          padding: [2, 4],
+          overflow: 'none',
+          formatter: (p: { name?: string; data?: { r?: IndustryDist } }) => {
+            const r = p?.data?.r;
+            if (!r) return p?.name ?? '';
+            return `${p.name ?? ''}\n{v|${formatSalary(r.salaryMedian)}}`;
+          },
           rich: { v: { fontSize: 11, fontFamily: num() } },
         },
         data: list.map((r) => {
+          const share = (r.jobCnt ?? 0) / total;
           const t = ((r.salaryMedian ?? lo) - lo) / span;
           const c = labelOnSalary(t);
-          // 面积不足 2.5% 的小块放不下文字，只保留悬停提示
-          const show = (r.jobCnt ?? 0) / total >= 0.025;
-          return { name: r.industryL1, value: r.jobCnt, r, itemStyle: { color: salaryColor(t) }, label: { show, color: c, rich: { v: { color: c } } } };
+          // 面积不足 4.5% 的小块隐藏文字，避免出现单字残缺（悬停仍展示完整行业与薪资）
+          if (share < 0.045) {
+            return { name: r.industryL1, value: r.jobCnt, r, itemStyle: { color: salaryColor(t) }, label: { show: false } };
+          }
+          // 中等块（4.5%–9%）仅展示简洁行业名，不显示薪资副行
+          if (share < 0.09) {
+            const parts = r.industryL1.split('/').filter(Boolean);
+            const concise = r.industryL1.length > 4 && parts.length > 1 ? parts.slice(0, 2).join('\n') : r.industryL1;
+            return {
+              name: r.industryL1,
+              value: r.jobCnt,
+              r,
+              itemStyle: { color: salaryColor(t) },
+              label: { show: true, color: c, fontSize: 11, fontWeight: 600, lineHeight: 14, overflow: 'none', formatter: () => concise },
+            };
+          }
+          return { name: r.industryL1, value: r.jobCnt, r, itemStyle: { color: salaryColor(t) }, label: { show: true, color: c, overflow: 'none', rich: { v: { color: c } } } };
         }),
       },
     ],
@@ -248,7 +303,7 @@ function spread(pos: Map<string, [number, number]>, aspect: number): Map<string,
 }
 
 /** 技能共现迷你星图：取渗透率前 limit 个节点与它们之间的边，后端坐标固定布局 */
-export function miniGraphOption(graph: CooccurGraph, limit = 48, aspect = 1.9) {
+export function miniGraphOption(graph: CooccurGraph, limit = 48, aspect = 1.8) {
   const nodes = [...graph.nodes].sort((a, b) => (b.pen ?? 0) - (a.pen ?? 0)).slice(0, limit);
   const keep = new Set(nodes.map((n) => n.skillId));
   const links = graph.links.filter((l) => keep.has(l.skillA) && keep.has(l.skillB));
@@ -259,23 +314,23 @@ export function miniGraphOption(graph: CooccurGraph, limit = 48, aspect = 1.9) {
   return asOption({
     tooltip: {
       formatter: (p: { dataType: string; data: { n?: { skillName?: string; pen?: number; communityLabel?: string }; l?: { aName?: string; bName?: string; lift?: number } } }) => {
-        if (p.dataType === 'edge') return p.data.l ? `${p.data.l.aName} ⇄ ${p.data.l.bName}<br/>lift ${(p.data.l.lift ?? 0).toFixed(2)}` : '';
+        if (p.dataType === 'edge') return p.data.l ? `${escapeHtml(p.data.l.aName)} ⇄ ${escapeHtml(p.data.l.bName)}<br/>lift ${(p.data.l.lift ?? 0).toFixed(2)}` : '';
         const n = p.data.n;
-        return n ? tipTitle(n.skillName ?? '') + `渗透率 ${formatPercent(n.pen)}<br/>技能栈 ${n.communityLabel ?? '—'}` : '';
+        return n ? tipTitle(n.skillName ?? '') + `渗透率 ${escapeHtml(formatPercent(n.pen))}<br/>技能栈 ${escapeHtml(n.communityLabel ?? '—')}` : '';
       },
     },
     series: [
       {
         type: 'graph',
         layout: 'none',
-        top: 14,
-        bottom: 14,
-        left: 14,
-        right: 14,
+        top: '10%',
+        bottom: '10%',
+        left: '8%',
+        right: '18%',
         roam: false,
         draggable: false,
         lineStyle: { color: 'source', curveness: 0.2 },
-        label: { position: 'right', fontSize: 11, color: cssVar('--text-1'), textShadowColor: cssVar('--bg-0'), textShadowBlur: 4 },
+        label: { position: 'right', distance: 5, padding: [2, 4], overflow: 'none', fontSize: 11, color: cssVar('--text-1'), textShadowColor: cssVar('--bg-0'), textShadowBlur: 4 },
         labelLayout: { hideOverlap: true },
         emphasis: { focus: 'adjacency', label: { show: true }, lineStyle: { width: 2.5, opacity: 0.9 } },
         blur: { itemStyle: { opacity: 0.12 }, lineStyle: { opacity: 0.03 } },
@@ -290,7 +345,7 @@ export function miniGraphOption(graph: CooccurGraph, limit = 48, aspect = 1.9) {
             n,
             symbolSize: 5 + Math.sqrt((n.pen ?? 0) / maxPen) * 22,
             itemStyle: { color, shadowBlur: 16, shadowColor: color },
-            label: { show: i < 14 },
+            label: { show: i < 10, position: x > aspect * 0.85 ? 'left' : 'right' },
           };
         }),
         links: links.map((l) => {

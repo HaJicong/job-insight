@@ -6,8 +6,8 @@
  */
 import { computed, defineAsyncComponent, onMounted, provide, ref, shallowRef, type Component } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { NButton, NTab, NTabs, useMessage } from 'naive-ui';
-import { BrainCircuit, Building2, MapPinned, MonitorPlay, PieChart, Sparkles, Wallet } from 'lucide-vue-next';
+import { useMessage } from 'naive-ui';
+import { ArrowUpRight, BrainCircuit, Building2, MapPinned, MonitorPlay, PieChart, Sparkles, Wallet } from 'lucide-vue-next';
 import PageHeader from '@/components/common/PageHeader.vue';
 import DataModeBadge from '@/components/common/DataModeBadge.vue';
 import KpiTile from '@/components/common/KpiTile.vue';
@@ -32,13 +32,13 @@ const route = useRoute();
 const router = useRouter();
 const message = useMessage();
 
-const tabs: { key: TabKey; label: string; icon: Component; desc: string }[] = [
-  { key: 'category', label: '职位分布', icon: PieChart, desc: '类别占比、城市档与学历构成' },
-  { key: 'salary', label: '薪资', icon: Wallet, desc: '学历、经验、城市档、类别、规模、行业的薪资分布' },
-  { key: 'skill', label: '技能', icon: Sparkles, desc: '技能热度、共现星图与技能栈' },
-  { key: 'city', label: '城市', icon: MapPinned, desc: '城市岗位、薪资与机会指数' },
-  { key: 'industry', label: '行业', icon: Building2, desc: '行业规模、薪资与技能构成' },
-  { key: 'emerging', label: 'AI 新兴技能', icon: BrainCircuit, desc: 'AI 工具与大模型技能的渗透与薪资' },
+const tabs: { key: TabKey; code: string; label: string; icon: Component; desc: string }[] = [
+  { key: 'category', code: 'D1', label: '职位分布', icon: PieChart, desc: '类别占比、城市档与学历构成' },
+  { key: 'salary', code: 'D2', label: '薪资', icon: Wallet, desc: '学历、经验、城市档、类别、规模、行业的薪资分布' },
+  { key: 'skill', code: 'D3', label: '技能', icon: Sparkles, desc: '技能热度、共现星图与技能栈' },
+  { key: 'city', code: 'D4', label: '城市', icon: MapPinned, desc: '城市岗位、薪资与机会指数' },
+  { key: 'industry', code: 'D5', label: '行业', icon: Building2, desc: '行业规模、薪资与技能构成' },
+  { key: 'emerging', code: 'D6', label: 'AI 新兴技能', icon: BrainCircuit, desc: 'AI 工具与大模型技能的渗透与薪资' },
 ];
 const tabComponents: Record<TabKey, Component> = {
   category: CategoryTab,
@@ -58,6 +58,21 @@ const activeMeta = computed(() => tabs.find((t) => t.key === activeTab.value)!);
 
 function setTab(key: TabKey, extra: Record<string, string> = {}) {
   void router.replace({ query: { ...route.query, ...extra, tab: key } });
+}
+
+function onTabKeydown(e: KeyboardEvent, idx: number) {
+  let nextIdx = -1;
+  if (e.key === 'ArrowRight') nextIdx = (idx + 1) % tabs.length;
+  else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + tabs.length) % tabs.length;
+  else if (e.key === 'Home') nextIdx = 0;
+  else if (e.key === 'End') nextIdx = tabs.length - 1;
+  if (nextIdx < 0) return;
+  e.preventDefault();
+  const target = tabs[nextIdx];
+  if (!target) return;
+  setTab(target.key);
+  const buttons = (e.currentTarget as HTMLElement | null)?.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+  buttons?.[nextIdx]?.focus();
 }
 
 // ---------------- 顶部 KPI ----------------
@@ -132,10 +147,12 @@ function openJob(jobId: string) {
         <span v-if="batchText" class="batch num">{{ batchText }}</span>
       </template>
       <template #actions>
-        <n-button secondary tag="a" href="/screen" target="_blank">
-          <template #icon><MonitorPlay :size="16" /></template>
-          数据大屏
-        </n-button>
+        <a href="/screen" target="_blank" rel="noopener" class="screen-cta">
+          <span class="screen-cta__icon" aria-hidden="true"><MonitorPlay :size="16" :stroke-width="2.1" /></span>
+          <span class="screen-cta__text">3D 数据大屏</span>
+          <span class="screen-cta__live num"><i aria-hidden="true" />LIVE</span>
+          <ArrowUpRight :size="15" class="screen-cta__arrow" aria-hidden="true" />
+        </a>
       </template>
     </PageHeader>
 
@@ -154,19 +171,44 @@ function openJob(jobId: string) {
       </div>
     </GlassCard>
 
-    <nav class="tabs">
-      <n-tabs :value="activeTab" type="line" size="large" animated @update:value="(k: TabKey) => setTab(k)">
-        <n-tab v-for="t in tabs" :key="t.key" :name="t.key">
-          <span class="tabs__label"><component :is="t.icon" :size="16" />{{ t.label }}</span>
-        </n-tab>
-      </n-tabs>
+    <nav class="dim-deck" aria-label="市场洞察六维切换舱">
+      <div class="dim-deck__grid" role="tablist" aria-label="六个市场分析维度">
+        <button
+          v-for="(t, idx) in tabs"
+          :key="t.key"
+          :id="`insight-tab-${t.key}`"
+          type="button"
+          role="tab"
+          class="dim-card"
+          :class="{ 'is-active': activeTab === t.key }"
+          :aria-selected="activeTab === t.key"
+          :aria-controls="`insight-panel-${t.key}`"
+          :tabindex="activeTab === t.key ? 0 : -1"
+          :title="`${t.code} ${t.label}：${t.desc}`"
+          @click="setTab(t.key)"
+          @keydown="onTabKeydown($event, idx)"
+        >
+          <span class="dim-card__specular" aria-hidden="true" />
+          <span class="dim-card__top">
+            <span class="dim-card__code num">{{ t.code }}</span>
+            <span class="dim-card__icon" aria-hidden="true">
+              <component :is="t.icon" :size="17" :stroke-width="1.9" />
+            </span>
+          </span>
+          <span class="dim-card__title">{{ t.label }}</span>
+          <span class="dim-card__desc">{{ t.desc }}</span>
+          <span class="dim-card__beam" aria-hidden="true" />
+        </button>
+      </div>
     </nav>
 
-    <Transition name="tab" mode="out-in">
-      <KeepAlive>
-        <component :is="tabComponents[activeTab]" :key="activeTab" />
-      </KeepAlive>
-    </Transition>
+    <div :id="`insight-panel-${activeTab}`" role="tabpanel" :aria-labelledby="`insight-tab-${activeTab}`">
+      <Transition name="tab" mode="out-in">
+        <KeepAlive>
+          <component :is="tabComponents[activeTab]" :key="activeTab" />
+        </KeepAlive>
+      </Transition>
+    </div>
 
     <JobListDrawer
       v-model:show="jobList.show"
@@ -195,6 +237,103 @@ function openJob(jobId: string) {
   font-size: var(--fs-12);
   color: var(--text-3);
 }
+
+/* ---------- 3D 数据大屏 LIVE 胶囊 CTA ---------- */
+.screen-cta {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 14px 0 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(45, 212, 230, 0.48);
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgba(45, 212, 230, 0.28), transparent 62%),
+    linear-gradient(135deg, rgba(16, 36, 62, 0.92) 0%, rgba(28, 35, 76, 0.9) 100%);
+  color: var(--text-1);
+  font-size: var(--fs-14);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-decoration: none;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 0 22px rgba(45, 212, 230, 0.24),
+    0 8px 24px -10px rgba(0, 0, 0, 0.65);
+  transition:
+    transform var(--dur-1) var(--ease),
+    border-color var(--dur-1) var(--ease),
+    box-shadow var(--dur-2) var(--ease),
+    background var(--dur-2) var(--ease);
+}
+.screen-cta:hover {
+  transform: translateY(-1.5px);
+  border-color: rgba(45, 212, 230, 0.85);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    var(--glow-brand-strong);
+}
+.screen-cta:active {
+  transform: translateY(0) scale(0.985);
+}
+.screen-cta:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.screen-cta__icon {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  color: var(--brand);
+  background: rgba(45, 212, 230, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(45, 212, 230, 0.36);
+}
+.screen-cta__text {
+  white-space: nowrap;
+}
+.screen-cta__live {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-on-brand);
+  background: var(--grad-brand);
+  box-shadow: 0 0 12px rgba(45, 212, 230, 0.45);
+}
+.screen-cta__live i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--text-on-brand);
+  animation: live-pulse 2s ease-in-out infinite;
+}
+.screen-cta__arrow {
+  color: var(--brand);
+  transition: transform var(--dur-1) var(--ease);
+}
+.screen-cta:hover .screen-cta__arrow {
+  transform: translate(1.5px, -1.5px);
+}
+@keyframes live-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.42;
+    transform: scale(0.82);
+  }
+}
+
+/* ---------- 顶部 KPI 条 ---------- */
 .kpis__grid {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -213,19 +352,245 @@ function openJob(jobId: string) {
     border-left: 0;
   }
 }
-.tabs {
+@media (max-width: 680px) {
+  .kpis__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .kpis__grid > * + * {
+    padding-left: 12px;
+    border-left: 1px solid var(--line);
+  }
+  .kpis__grid > :nth-child(2n + 1) {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
+/* ---------- 六维全息切换舱 (6-Dimension Holographic Switcher Deck) ---------- */
+.dim-deck {
   position: sticky;
   top: var(--topbar-h);
-  z-index: 5;
-  margin: -4px -4px -6px;
-  padding: 4px 4px 0;
-  background: linear-gradient(180deg, var(--bg-0) 70%, transparent);
+  z-index: 6;
+  margin: -4px 0 0;
+  padding: 6px 0 4px;
+  background: linear-gradient(180deg, rgba(6, 10, 20, 0.92) 72%, transparent);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
 }
-.tabs__label {
+.dim-deck__grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 1200px) {
+  .dim-deck {
+    position: relative;
+    top: auto;
+    margin: 0;
+    padding: 0;
+    background: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .dim-deck__grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 680px) {
+  .dim-deck__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
+
+.dim-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px 14px 13px;
+  border-radius: 14px;
+  border: 1px solid rgba(130, 175, 255, 0.18);
+  background:
+    radial-gradient(120% 100% at 0% 0%, rgba(45, 212, 230, 0.05), transparent 60%),
+    rgba(13, 22, 42, 0.74);
+  color: var(--text-2);
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 12px 28px -18px rgba(0, 0, 0, 0.65);
+  transition:
+    transform var(--dur-1) var(--ease),
+    border-color var(--dur-1) var(--ease),
+    background var(--dur-2) var(--ease),
+    box-shadow var(--dur-2) var(--ease),
+    color var(--dur-1) var(--ease);
+}
+.dim-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(45, 212, 230, 0.42);
+  background:
+    radial-gradient(120% 100% at 0% 0%, rgba(45, 212, 230, 0.11), transparent 62%),
+    rgba(20, 33, 62, 0.84);
+  color: var(--text-1);
+}
+.dim-card:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.dim-card.is-active {
+  border-color: rgba(45, 212, 230, 0.62);
+  background:
+    radial-gradient(130% 110% at 0% 0%, rgba(45, 212, 230, 0.2), transparent 58%),
+    radial-gradient(110% 100% at 100% 100%, rgba(124, 140, 255, 0.2), transparent 62%),
+    rgba(18, 31, 58, 0.92);
+  color: var(--text-1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 16px 36px -14px rgba(0, 0, 0, 0.72),
+    0 0 26px -6px rgba(45, 212, 230, 0.34);
+}
+
+.dim-card__specular {
+  position: absolute;
+  top: 0;
+  left: 12%;
+  right: 12%;
+  height: 1px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+  opacity: 0.45;
+  pointer-events: none;
+  transition: opacity var(--dur-2) var(--ease);
+}
+.dim-card.is-active .dim-card__specular {
+  left: 8%;
+  right: 8%;
+  background: linear-gradient(90deg, transparent, rgba(45, 212, 230, 0.85), rgba(255, 255, 255, 0.9), rgba(124, 140, 255, 0.75), transparent);
+  opacity: 0.95;
+}
+
+.dim-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.dim-card__code {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-3);
+  background: rgba(5, 9, 19, 0.55);
+  border: 1px solid rgba(130, 175, 255, 0.18);
+  transition:
+    color var(--dur-1) var(--ease),
+    border-color var(--dur-1) var(--ease),
+    background var(--dur-1) var(--ease),
+    box-shadow var(--dur-1) var(--ease);
 }
+.dim-card:hover .dim-card__code {
+  color: var(--brand);
+  border-color: rgba(45, 212, 230, 0.36);
+}
+.dim-card.is-active .dim-card__code {
+  color: var(--brand);
+  background: rgba(45, 212, 230, 0.14);
+  border-color: rgba(45, 212, 230, 0.48);
+  box-shadow: 0 0 10px rgba(45, 212, 230, 0.22);
+}
+
+.dim-card__icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  color: var(--text-2);
+  background: rgba(130, 175, 255, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(130, 175, 255, 0.18);
+  transition:
+    color var(--dur-1) var(--ease),
+    background var(--dur-1) var(--ease),
+    box-shadow var(--dur-2) var(--ease),
+    transform var(--dur-1) var(--ease);
+}
+.dim-card:hover .dim-card__icon {
+  color: var(--brand);
+  background: rgba(45, 212, 230, 0.13);
+  box-shadow: inset 0 0 0 1px rgba(45, 212, 230, 0.36);
+}
+.dim-card.is-active .dim-card__icon {
+  color: var(--brand);
+  background: linear-gradient(135deg, rgba(45, 212, 230, 0.24), rgba(124, 140, 255, 0.22));
+  box-shadow:
+    inset 0 0 0 1px rgba(45, 212, 230, 0.52),
+    0 0 16px rgba(45, 212, 230, 0.42);
+}
+
+.dim-card__title {
+  margin-top: 2px;
+  font-size: var(--fs-16);
+  font-weight: 700;
+  line-height: 22px;
+  letter-spacing: 0.01em;
+  color: var(--text-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dim-card.is-active .dim-card__title {
+  text-shadow: 0 0 18px rgba(45, 212, 230, 0.35);
+}
+
+.dim-card__desc {
+  font-size: var(--fs-12);
+  line-height: 17px;
+  color: var(--text-3);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dim-card.is-active .dim-card__desc {
+  color: var(--text-2);
+}
+
+.dim-card__beam {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, var(--brand) 25%, #a5f3fc 50%, var(--brand-2) 78%, transparent);
+  box-shadow: 0 0 12px var(--brand);
+  opacity: 0;
+  transform: scaleX(0.45);
+  transition:
+    opacity var(--dur-2) var(--ease),
+    transform var(--dur-2) var(--ease);
+  pointer-events: none;
+}
+.dim-card:hover .dim-card__beam {
+  opacity: 0.42;
+  transform: scaleX(0.75);
+}
+.dim-card.is-active .dim-card__beam {
+  opacity: 1;
+  transform: scaleX(1);
+}
+
 .tab-enter-active,
 .tab-leave-active {
   transition:

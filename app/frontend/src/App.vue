@@ -1,7 +1,9 @@
 <script setup lang="ts">
-/** 根组件：Naive UI 深色主题 + 令牌覆盖、中文语言包、消息/对话框提供者。 */
+/** 根组件：Naive UI 深色主题 + 令牌覆盖、中文语言包、消息/对话框提供者 + 全站 Ctrl+K 答辩领航面板。 */
 import { NConfigProvider, NDialogProvider, NMessageProvider, NNotificationProvider, dateZhCN, zhCN } from 'naive-ui';
+import CommandPalette from '@/components/layout/CommandPalette.vue';
 import { createNaiveOverrides, darkTheme } from '@/theme/naive';
+import { commandPaletteOpen } from '@/utils/commandPalette';
 
 const overrides = createNaiveOverrides();
 </script>
@@ -12,6 +14,7 @@ const overrides = createNaiveOverrides();
       <n-notification-provider placement="bottom-right">
         <n-dialog-provider>
           <RouterView />
+          <CommandPalette v-model:show="commandPaletteOpen" />
         </n-dialog-provider>
       </n-notification-provider>
     </n-message-provider>

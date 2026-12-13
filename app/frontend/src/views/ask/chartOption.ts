@@ -9,6 +9,7 @@ import { brandGradient, gradientOf } from '@/theme/echarts';
 import { alpha, readTokens } from '@/theme/cssVar';
 import { salaryStops } from '@/theme/skillColors';
 import { formatCompact, formatNumber, formatPercent } from '@/utils/format';
+import { escapeHtml } from '@/utils/escape';
 
 export const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
@@ -190,7 +191,7 @@ function heatmapOption(ctx: Ctx): EChartsOption {
     tooltip: {
       formatter: (p: unknown) => {
         const v = (p as { value: [number, number, number | null] }).value;
-        return `${ss[v[1]]} · ${xs[v[0]]}<br/><b>${formatCell(v[2], ratio)}</b>`;
+        return `${escapeHtml(ss[v[1]])} · ${escapeHtml(xs[v[0]])}<br/><b>${escapeHtml(formatCell(v[2], ratio))}</b>`;
       },
     },
     grid: { left: 8, right: 8, top: 12, bottom: 48, containLabel: true },

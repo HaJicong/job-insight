@@ -1,18 +1,18 @@
 <script setup lang="ts">
 /**
- * 顶栏：页面标题、全局技能搜索、演示数据角标、「我的技能档案」入口、用户菜单。
- * 事件：menu（窄屏打开导航抽屉）
+ * 领航顶栏：页面面包屑、五步求职领航快捷轨（答辩串讲一键跳步）、全局技能搜索、答辩导览指令舱（Ctrl+K）、数仓沙箱遥测徽标、「我的技能档案」入口、用户菜单。
+ * 事件：menu（窄屏打开导航抽屉）、openPalette（打开全局答辩领航面板）
  */
 import { computed, h } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { NButton, NDropdown, type DropdownOption } from 'naive-ui';
-import { IdCard, LogOut, Menu, UserRound } from 'lucide-vue-next';
+import { ChevronRight, Compass, IdCard, LogOut, Menu, UserRound } from 'lucide-vue-next';
 import DataModeBadge from '@/components/common/DataModeBadge.vue';
 import GlobalSkillSearch from './GlobalSkillSearch.vue';
 import { useAuthStore } from '@/stores/auth';
 import { navGroups } from '@/router/nav';
 
-defineEmits<{ menu: [] }>();
+defineEmits<{ menu: []; openPalette: [] }>();
 
 const route = useRoute();
 const router = useRouter();
@@ -22,6 +22,16 @@ const auth = useAuthStore();
 const groupTitle = computed(() => navGroups.find((g) => g.items.some((i) => route.path.startsWith(i.to)))?.title ?? '');
 const initial = computed(() => (auth.displayName || '访').slice(0, 1).toUpperCase());
 const roleText = computed(() => (auth.isAdmin ? '管理员' : '学生'));
+
+/** 五步求职领航快捷轨（方便答辩按 01→05 故事线丝滑串讲） */
+const voyageSteps = [
+  { no: '01', label: '看市场', to: '/app/insight' },
+  { no: '02', label: 'JD透镜', to: '/app/lens' },
+  { no: '03', label: '技能体检', to: '/app/check' },
+  { no: '04', label: '学习路线', to: '/app/roadmap' },
+  { no: '05', label: '岗位匹配', to: '/app/jobs' },
+];
+const activeVoyageIdx = computed(() => voyageSteps.findIndex((s) => route.path.startsWith(s.to)));
 
 const icon = (c: typeof IdCard) => () => h(c, { size: 16 });
 const menuOptions = computed<DropdownOption[]>(() => [
@@ -43,16 +53,45 @@ function onMenu(key: string) {
 <template>
   <header class="topbar">
     <button type="button" class="topbar__menu" aria-label="打开导航" @click="$emit('menu')"><Menu :size="20" /></button>
+
     <div class="topbar__crumb">
       <span v-if="groupTitle && groupTitle !== route.meta.title" class="topbar__group">{{ groupTitle }}<i>/</i></span>
       <h2 class="topbar__title">{{ route.meta.title }}</h2>
     </div>
+
+    <!-- 五步求职领航轨（宽屏展示） -->
+    <nav class="voyage-rail" aria-label="五步求职领航轨">
+      <template v-for="(s, i) in voyageSteps" :key="s.to">
+        <RouterLink
+          :to="s.to"
+          class="voyage-rail__step"
+          :class="{ 'is-active': activeVoyageIdx === i, 'is-passed': activeVoyageIdx > i }"
+        >
+          <b class="num-cond">{{ s.no }}</b>
+          <span>{{ s.label }}</span>
+        </RouterLink>
+        <ChevronRight v-if="i < voyageSteps.length - 1" :size="12" class="voyage-rail__sep" aria-hidden="true" />
+      </template>
+    </nav>
+
     <div class="topbar__search"><GlobalSkillSearch /></div>
+
     <div class="topbar__right">
-      <DataModeBadge />
+      <button
+        type="button"
+        class="topbar__cmd"
+        title="呼出答辩领航指令面板 (Ctrl + K)"
+        aria-label="呼出答辩领航指令面板"
+        @click="$emit('openPalette')"
+      >
+        <Compass :size="14" class="topbar__cmd-icon" />
+        <span class="topbar__cmd-label">导览</span>
+        <kbd class="topbar__cmd-kbd">Ctrl K</kbd>
+      </button>
+      <DataModeBadge size="sm" />
       <n-button secondary size="small" class="topbar__profile" @click="router.push('/app/check')">
         <template #icon><IdCard :size="15" /></template>
-        <span class="topbar__profile-text">我的技能档案</span>
+        <span class="topbar__profile-text">技能档案</span>
       </n-button>
       <n-dropdown trigger="click" placement="bottom-end" :options="menuOptions" @select="onMenu">
         <button type="button" class="topbar__user" aria-label="用户菜单">
@@ -72,11 +111,12 @@ function onMenu(key: string) {
   z-index: 20;
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
   height: var(--topbar-h);
   padding: 0 24px;
   border-bottom: 1px solid var(--line);
-  background: rgba(11, 18, 34, 0.72);
+  background: rgba(11, 19, 37, 0.8);
+  box-shadow: 0 8px 28px -14px rgba(0, 0, 0, 0.5);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
 }
@@ -109,18 +149,109 @@ function onMenu(key: string) {
 .topbar__title {
   margin: 0;
   font-size: var(--fs-14);
-  font-weight: 600;
+  font-weight: 700;
   color: var(--text-1);
 }
+
+/* 五步领航胶囊轨 */
+.voyage-rail {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(6, 10, 20, 0.5);
+}
+.voyage-rail__step {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  color: var(--text-3);
+  font-size: 12px;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: all var(--dur-1) var(--ease);
+}
+.voyage-rail__step b {
+  font-size: 11px;
+  color: var(--text-3);
+}
+.voyage-rail__step:hover {
+  color: var(--text-1);
+  background: rgba(130, 175, 255, 0.08);
+}
+.voyage-rail__step.is-passed {
+  color: var(--text-2);
+}
+.voyage-rail__step.is-passed b {
+  color: var(--ok);
+}
+.voyage-rail__step.is-active {
+  color: var(--text-1);
+  font-weight: 600;
+  background: linear-gradient(90deg, rgba(45, 212, 230, 0.22), rgba(124, 140, 255, 0.16));
+  box-shadow: inset 0 0 0 1px rgba(45, 212, 230, 0.45), 0 0 14px rgba(45, 212, 230, 0.28);
+}
+.voyage-rail__step.is-active b {
+  color: var(--brand);
+}
+.voyage-rail__sep {
+  color: var(--text-3);
+  opacity: 0.45;
+  flex-shrink: 0;
+}
+
 .topbar__search {
   flex: 1;
-  max-width: 420px;
+  min-width: 200px;
+  max-width: 340px;
   margin-left: auto;
 }
 .topbar__right {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+}
+.topbar__cmd {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(45, 212, 230, 0.36);
+  background: linear-gradient(135deg, rgba(45, 212, 230, 0.13), rgba(124, 140, 255, 0.13));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  color: var(--text-1);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all var(--dur-1) var(--ease);
+}
+.topbar__cmd:hover {
+  border-color: rgba(45, 212, 230, 0.68);
+  background: linear-gradient(135deg, rgba(45, 212, 230, 0.22), rgba(124, 140, 255, 0.2));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 0 16px rgba(45, 212, 230, 0.28);
+}
+.topbar__cmd-icon {
+  color: var(--brand);
+  flex-shrink: 0;
+}
+.topbar__cmd-kbd {
+  padding: 1px 5px;
+  border: 1px solid rgba(130, 175, 255, 0.3);
+  border-radius: 5px;
+  background: rgba(6, 10, 20, 0.62);
+  font-family: var(--font-num);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--brand);
 }
 .topbar__user {
   display: flex;
@@ -129,7 +260,7 @@ function onMenu(key: string) {
   padding: 3px 10px 3px 3px;
   border: 1px solid var(--line);
   border-radius: 999px;
-  background: rgba(17, 26, 46, 0.6);
+  background: rgba(16, 26, 48, 0.68);
   color: var(--text-1);
   cursor: pointer;
 }
@@ -146,22 +277,38 @@ function onMenu(key: string) {
   font-size: var(--fs-12);
 }
 .topbar__name {
-  max-width: 120px;
+  max-width: 110px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--fs-14);
 }
+@media (min-width: 1461px) and (max-width: 1600px) {
+  .voyage-rail__step { padding: 3px 7px; }
+  .topbar__cmd-kbd { display: none; }
+  .topbar__cmd { padding: 0 10px; }
+}
+@media (max-width: 1460px) {
+  .voyage-rail { display: none; }
+  .topbar__search { max-width: 380px; }
+}
+@media (max-width: 1120px) {
+  .topbar__cmd-kbd { display: none; }
+  .topbar__cmd { padding: 0 10px; }
+}
 @media (max-width: 1024px) {
   .topbar { padding: 0 16px; gap: 10px; }
   .topbar__menu { display: grid; }
+  .topbar__search { min-width: 140px; }
   .topbar__profile-text,
   .topbar__name { display: none; }
   .topbar__user { padding: 3px; }
 }
 @media (max-width: 640px) {
   .topbar__crumb { display: none; }
-  .topbar__search { margin-left: 0; }
+  .topbar__search { margin-left: 0; min-width: 0; }
+  .topbar__cmd-label { display: none; }
+  .topbar__cmd { width: 30px; height: 30px; padding: 0; justify-content: center; }
   .topbar__right :deep(.demo-badge) { display: none; }
   .topbar__profile { display: none; }
 }

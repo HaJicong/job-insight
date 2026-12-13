@@ -6,6 +6,7 @@
  * - active      是否响应指针（默认 true）
  * - spotlight   是否在卡面内显示跟随光斑（默认 true）
  * - glowRadius  外发光半径 px（默认 16）
+ * - resting     未悬停时也保持高辨识度静息流光描边（默认 false，适合主舞台/登录主卡）
  */
 import { computed, ref } from 'vue';
 
@@ -15,8 +16,9 @@ const props = withDefaults(
     active?: boolean;
     spotlight?: boolean;
     glowRadius?: number;
+    resting?: boolean;
   }>(),
-  { tone: 'brand', active: true, spotlight: true, glowRadius: 16 },
+  { tone: 'brand', active: true, spotlight: true, glowRadius: 16, resting: false },
 );
 
 const card = ref<HTMLElement | null>(null);
@@ -27,7 +29,7 @@ const pointer = ref({ x: 50, y: 50 });
 const palette = computed(() => {
   if (props.tone === 'gap') return ['var(--gap)', 'var(--risk)', 'var(--brand-2)'];
   if (props.tone === 'violet') return ['var(--brand-2)', 'var(--l1-ai_ml)', 'var(--brand)'];
-  return ['var(--brand)', 'var(--brand-2)', 'var(--l1-llm)'];
+  return ['var(--brand)', 'var(--brand-2)', 'var(--l1-ai_ml)'];
 });
 
 function onMove(e: PointerEvent) {
@@ -46,6 +48,7 @@ function onMove(e: PointerEvent) {
     ref="card"
     class="glow-card"
     :data-on="active && hovering"
+    :data-resting="resting"
     :data-spotlight="spotlight"
     :style="{
       '--glow-angle': `${angle}deg`,
@@ -112,6 +115,12 @@ function onMove(e: PointerEvent) {
   height: 100%;
   min-width: 0;
   flex-direction: column;
+}
+.glow-card[data-resting='true'] .glow-card__edge {
+  opacity: 0.65;
+}
+.glow-card[data-resting='true'] .glow-card__outer {
+  opacity: 0.36;
 }
 .glow-card[data-on='true'] .glow-card__edge {
   opacity: 1;

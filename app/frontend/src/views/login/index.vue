@@ -1,14 +1,28 @@
 <script setup lang="ts">
 /**
- * 登录 / 注册：深空背景 + 玻璃登录卡，支持游客体验。成功后按 ?redirect= 跳回（缺省驾驶舱）。
+ * 登录 / 注册（全息求职领航舱门户）：
+ * 深空星系 + 双极光氛围层 + 五航站微卡悬停联动大罗盘 + GlowBorderCard 锥形追光玻璃登录卡，支持游客一键体验。
+ * 成功后按 ?redirect= 跳回（缺省驾驶舱）。
  */
-import { computed, reactive, ref } from 'vue';
+import { computed, reactive, ref, type Component } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { NButton, NForm, NFormItem, NInput, NTabPane, NTabs, useMessage, type FormInst, type FormRules } from 'naive-ui';
-import { ArrowLeft, KeyRound, ScanSearch, Sparkles, Stethoscope, Route as RouteIcon, UserRound, IdCard } from 'lucide-vue-next';
+import {
+  ArrowLeft,
+  IdCard,
+  KeyRound,
+  Radar,
+  Route as RouteIcon,
+  ScanSearch,
+  Sparkles,
+  Stethoscope,
+  Target,
+  UserRound,
+} from 'lucide-vue-next';
 import GalaxyBackground from '@/components/effects/GalaxyBackground.vue';
 import StarfieldGrid from '@/components/effects/StarfieldGrid.vue';
 import ClickSpark from '@/components/effects/ClickSpark.vue';
+import GlowBorderCard from '@/components/effects/GlowBorderCard.vue';
 import BrandMark from '@/components/common/BrandMark.vue';
 import CompassDial from '@/components/effects/CompassDial.vue';
 import { useAuthStore } from '@/stores/auth';
@@ -23,6 +37,7 @@ const system = useSystemStore();
 
 const tab = ref<'login' | 'register'>(route.query.tab === 'register' ? 'register' : 'login');
 const busy = ref<'' | 'login' | 'register' | 'demo'>('');
+const focusIdx = ref<number | null>(null);
 const loginForm = ref<FormInst | null>(null);
 const registerForm = ref<FormInst | null>(null);
 
@@ -105,18 +120,37 @@ async function tryDemo() {
   }
 }
 
-const features = [
-  { icon: ScanSearch, title: 'JD 透镜', text: '粘贴岗位描述，技能与原文证据一目了然' },
-  { icon: Stethoscope, title: '技能体检', text: '算出匹配度，以及每项缺口能解锁多少岗位' },
-  { icon: RouteIcon, title: '学习路线', text: '按收益排好学习顺序，可投岗位逐阶段上升' },
+interface IntroStation {
+  station: number;
+  code: string;
+  icon: Component;
+  title: string;
+  text: string;
+  wide?: boolean;
+}
+
+const features: IntroStation[] = [
+  { station: 1, code: '01', icon: Radar, title: '六维市场洞察', text: '职位、薪资与技能星图全维穿透' },
+  { station: 2, code: '02', icon: ScanSearch, title: 'JD 证据透镜', text: '粘贴岗位描述，技能证据原文定位' },
+  { station: 3, code: '03', icon: Stethoscope, title: '技能缺口体检', text: '对照市场雷达，量化缺口解锁岗位' },
+  { station: 4, code: '04', icon: RouteIcon, title: '地铁学习路线', text: '按边际收益排期，分阶解锁可投岗' },
+  { station: 5, code: '05', icon: Target, title: '逐岗精准匹配 × AI 问数', text: '五环证据链筛选可投好岗，自然语言对话直查数仓视图', wide: true },
+];
+
+const telemetryItems = [
+  '20,000+ 招聘样本',
+  'Hive 5 层 97 表数仓',
+  '原文 Span 证据锚定',
+  '5 层 AST 护栏',
 ];
 </script>
 
 <template>
   <div class="login">
     <ClickSpark />
-    <div class="login__bg">
-      <GalaxyBackground :density="0.8" :brightness="0.85" :focal="[0.3, 0.45]" />
+    <div class="login__bg" aria-hidden="true">
+      <GalaxyBackground :density="0.82" :brightness="0.88" :focal="[0.28, 0.45]" />
+      <div class="login__aurora" />
       <StarfieldGrid :stars="0" :grid="false" floor />
     </div>
 
@@ -124,88 +158,134 @@ const features = [
 
     <div class="login__inner">
       <aside class="login__intro">
-        <BrandMark :size="44" />
+        <div class="login__brand-row">
+          <BrandMark :size="42" />
+        </div>
+
+        <div class="login__eyebrow-wrap">
+          <span class="login__eyebrow-pill">
+            <i class="login__eyebrow-dot" />
+            <span class="eyebrow">JOBCOMPASS · 全息求职领航舱</span>
+          </span>
+        </div>
+
         <h1 class="login__headline">继续你的<span class="text-gradient">求职航线</span></h1>
-        <p class="login__lead">登录后，技能档案、体检结果与学习路线会跟着你走。</p>
-        <ul class="login__features">
-          <li v-for="f in features" :key="f.title">
-            <span class="login__feature-icon"><component :is="f.icon" :size="18" :stroke-width="1.8" /></span>
-            <div>
-              <b>{{ f.title }}</b>
+        <p class="login__lead">登录后，个人技能档案、双层缺口体检与个性化学习路线将全程随航同步。</p>
+
+        <ul class="login__features" aria-label="五步求职领航能力矩阵">
+          <li
+            v-for="f in features"
+            :key="f.station"
+            class="login__feature-card"
+            :class="{ 'is-wide': f.wide, 'is-focus': focusIdx === f.station }"
+            tabindex="0"
+            @mouseenter="focusIdx = f.station"
+            @mouseleave="focusIdx = null"
+            @focus="focusIdx = f.station"
+            @blur="focusIdx = null"
+          >
+            <span class="login__feature-icon">
+              <component :is="f.icon" :size="17" :stroke-width="1.85" />
+            </span>
+            <div class="login__feature-copy">
+              <div class="login__feature-head">
+                <b>{{ f.title }}</b>
+                <em class="login__feature-code num-cond">{{ f.code }}</em>
+              </div>
               <p>{{ f.text }}</p>
             </div>
           </li>
         </ul>
-        <div class="login__dial"><CompassDial :lit="5" /></div>
+
+        <div class="login__telemetry" aria-label="底层工程指标背书">
+          <template v-for="(item, idx) in telemetryItems" :key="item">
+            <span class="login__telemetry-item">
+              <i v-if="idx === 0" class="login__telemetry-dot" />
+              {{ item }}
+            </span>
+            <span v-if="idx < telemetryItems.length - 1" class="login__telemetry-sep" aria-hidden="true">·</span>
+          </template>
+        </div>
+
+        <div class="login__dial">
+          <CompassDial :lit="5" :focus="focusIdx" />
+        </div>
       </aside>
 
-      <section class="card grad-border" aria-label="登录与注册">
-        <div class="card__mobile-brand"><BrandMark :size="36" /></div>
-        <n-tabs v-model:value="tab" type="line" justify-content="space-evenly" size="large" animated>
-          <n-tab-pane name="login" tab="登录">
-            <form class="card__form" @submit.prevent="submitLogin">
-              <n-form ref="loginForm" :model="login" :rules="loginRules" :show-require-mark="false" size="large">
-                <n-form-item path="username" label="用户名">
-                  <n-input v-model:value="login.username" placeholder="请输入用户名" autocomplete="username" :input-props="{ name: 'username' }">
-                    <template #prefix><UserRound :size="16" /></template>
-                  </n-input>
-                </n-form-item>
-                <n-form-item path="password" label="密码">
-                  <n-input
-                    v-model:value="login.password"
-                    type="password"
-                    show-password-on="click"
-                    placeholder="请输入密码"
-                    autocomplete="current-password"
-                    :input-props="{ name: 'password' }"
-                  >
-                    <template #prefix><KeyRound :size="16" /></template>
-                  </n-input>
-                </n-form-item>
-              </n-form>
-              <n-button attr-type="submit" type="primary" size="large" block :loading="busy === 'login'" :disabled="!!busy && busy !== 'login'">登录</n-button>
-            </form>
-          </n-tab-pane>
-          <n-tab-pane name="register" tab="注册">
-            <form class="card__form" @submit.prevent="submitRegister">
-              <n-form ref="registerForm" :model="reg" :rules="registerRules" :show-require-mark="false" size="large">
-                <n-form-item path="username" label="用户名">
-                  <n-input v-model:value="reg.username" placeholder="3–32 位字母、数字或下划线" autocomplete="username" maxlength="32">
-                    <template #prefix><UserRound :size="16" /></template>
-                  </n-input>
-                </n-form-item>
-                <n-form-item path="displayName" label="昵称">
-                  <n-input v-model:value="reg.displayName" placeholder="页面上显示的名字" maxlength="32">
-                    <template #prefix><IdCard :size="16" /></template>
-                  </n-input>
-                </n-form-item>
-                <n-form-item path="password" label="密码">
-                  <n-input v-model:value="reg.password" type="password" show-password-on="click" placeholder="至少 8 位" autocomplete="new-password">
-                    <template #prefix><KeyRound :size="16" /></template>
-                  </n-input>
-                </n-form-item>
-                <n-form-item path="confirm" label="确认密码">
-                  <n-input v-model:value="reg.confirm" type="password" show-password-on="click" placeholder="再次输入密码" autocomplete="new-password">
-                    <template #prefix><KeyRound :size="16" /></template>
-                  </n-input>
-                </n-form-item>
-              </n-form>
-              <n-button attr-type="submit" type="primary" size="large" block :loading="busy === 'register'" :disabled="!!busy && busy !== 'register'">
-                注册并登录
-              </n-button>
-            </form>
-          </n-tab-pane>
-        </n-tabs>
+      <GlowBorderCard class="login__card-shell" resting :glow-radius="22">
+        <section class="card" aria-label="登录与注册">
+          <span class="card__specular" aria-hidden="true" />
+          <div class="card__mobile-brand"><BrandMark :size="36" /></div>
 
-        <template v-if="system.demoLoginEnabled">
-          <div class="card__divider"><span>或</span></div>
-          <n-button size="large" block secondary :loading="busy === 'demo'" :disabled="!!busy && busy !== 'demo'" @click="tryDemo">
-            <template #icon><Sparkles :size="16" /></template>
-            游客体验（共享演示账号）
-          </n-button>
-        </template>
-        <p class="card__note">注册账号角色为学生；治理中心仅管理员可见。</p>
-      </section>
+          <n-tabs v-model:value="tab" type="line" justify-content="space-evenly" size="large" animated>
+            <n-tab-pane name="login" tab="登录">
+              <form class="card__form" @submit.prevent="submitLogin">
+                <n-form ref="loginForm" :model="login" :rules="loginRules" :show-require-mark="false" size="large">
+                  <n-form-item path="username" label="用户名">
+                    <n-input v-model:value="login.username" placeholder="请输入用户名" autocomplete="username" :input-props="{ name: 'username' }">
+                      <template #prefix><UserRound :size="16" /></template>
+                    </n-input>
+                  </n-form-item>
+                  <n-form-item path="password" label="密码">
+                    <n-input
+                      v-model:value="login.password"
+                      type="password"
+                      show-password-on="click"
+                      placeholder="请输入密码"
+                      autocomplete="current-password"
+                      :input-props="{ name: 'password' }"
+                    >
+                      <template #prefix><KeyRound :size="16" /></template>
+                    </n-input>
+                  </n-form-item>
+                </n-form>
+                <n-button attr-type="submit" type="primary" size="large" block :loading="busy === 'login'" :disabled="!!busy && busy !== 'login'">
+                  登录
+                </n-button>
+              </form>
+            </n-tab-pane>
+
+            <n-tab-pane name="register" tab="注册">
+              <form class="card__form" @submit.prevent="submitRegister">
+                <n-form ref="registerForm" :model="reg" :rules="registerRules" :show-require-mark="false" size="large">
+                  <n-form-item path="username" label="用户名">
+                    <n-input v-model:value="reg.username" placeholder="3–32 位字母、数字或下划线" autocomplete="username" maxlength="32">
+                      <template #prefix><UserRound :size="16" /></template>
+                    </n-input>
+                  </n-form-item>
+                  <n-form-item path="displayName" label="昵称">
+                    <n-input v-model:value="reg.displayName" placeholder="页面上显示的名字" maxlength="32">
+                      <template #prefix><IdCard :size="16" /></template>
+                    </n-input>
+                  </n-form-item>
+                  <n-form-item path="password" label="密码">
+                    <n-input v-model:value="reg.password" type="password" show-password-on="click" placeholder="至少 8 位" autocomplete="new-password">
+                      <template #prefix><KeyRound :size="16" /></template>
+                    </n-input>
+                  </n-form-item>
+                  <n-form-item path="confirm" label="确认密码">
+                    <n-input v-model:value="reg.confirm" type="password" show-password-on="click" placeholder="再次输入密码" autocomplete="new-password">
+                      <template #prefix><KeyRound :size="16" /></template>
+                    </n-input>
+                  </n-form-item>
+                </n-form>
+                <n-button attr-type="submit" type="primary" size="large" block :loading="busy === 'register'" :disabled="!!busy && busy !== 'register'">
+                  注册并登录
+                </n-button>
+              </form>
+            </n-tab-pane>
+          </n-tabs>
+
+          <template v-if="system.demoLoginEnabled">
+            <div class="card__divider"><span>或</span></div>
+            <n-button size="large" block secondary :loading="busy === 'demo'" :disabled="!!busy && busy !== 'demo'" @click="tryDemo">
+              <template #icon><Sparkles :size="16" /></template>
+              游客体验（共享演示账号）
+            </n-button>
+          </template>
+          <p class="card__note">注册账号角色为学生；治理中心仅管理员可见。</p>
+        </section>
+      </GlowBorderCard>
     </div>
   </div>
 </template>
@@ -223,28 +303,51 @@ const features = [
 .login__bg {
   position: absolute;
   inset: 0;
+  pointer-events: none;
+}
+/* 双极光径向辉光层（呼应 AppLayout 全息极夜领航舱） */
+.login__aurora {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(52% 46% at 22% 16%, rgba(45, 212, 230, 0.14), transparent 72%),
+    radial-gradient(46% 52% at 86% 22%, rgba(124, 140, 255, 0.16), transparent 72%),
+    radial-gradient(48% 44% at 64% 90%, rgba(192, 132, 252, 0.08), transparent 74%);
 }
 .login__back {
   position: absolute;
   top: 24px;
   left: clamp(16px, 5vw, 72px);
-  z-index: 2;
+  z-index: 3;
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  padding: 5px 12px;
+  border: 1px solid rgba(130, 175, 255, 0.18);
+  border-radius: 999px;
+  background: rgba(11, 19, 37, 0.56);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
   color: var(--text-2);
   font-size: var(--fs-14);
   text-decoration: none;
+  transition: all var(--dur-1) var(--ease);
 }
-.login__back:hover { color: var(--brand); }
+.login__back:hover {
+  color: var(--brand);
+  border-color: rgba(45, 212, 230, 0.45);
+  box-shadow: 0 0 16px rgba(45, 212, 230, 0.22);
+}
+
 .login__inner {
   position: relative;
+  z-index: 1;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 440px;
   align-items: center;
-  gap: clamp(32px, 6vw, 96px);
+  gap: clamp(32px, 5.5vw, 88px);
   width: 100%;
-  max-width: 1200px;
+  max-width: 1220px;
   margin: auto;
 }
 .login__intro {
@@ -252,77 +355,241 @@ const features = [
   isolation: isolate;
   min-width: 0;
 }
+.login__brand-row {
+  display: flex;
+  align-items: center;
+}
+.login__eyebrow-wrap {
+  margin-top: 20px;
+}
+.login__eyebrow-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(45, 212, 230, 0.36);
+  background: linear-gradient(135deg, rgba(45, 212, 230, 0.12), rgba(124, 140, 255, 0.1));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 22px -6px rgba(45, 212, 230, 0.35);
+}
+.login__eyebrow-pill .eyebrow {
+  letter-spacing: 0.18em;
+}
+.login__eyebrow-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--brand);
+  box-shadow: 0 0 10px var(--brand);
+  animation: login-pulse 2.4s ease-in-out infinite;
+}
 .login__headline {
-  margin: 28px 0 10px;
-  font-size: clamp(32px, 3.6vw, 52px);
+  margin: 14px 0 10px;
+  font-size: clamp(32px, 3.5vw, 50px);
   font-weight: 800;
-  line-height: 1.2;
+  line-height: 1.18;
   letter-spacing: 0.04em;
   color: var(--text-1);
 }
 .login__lead {
   margin: 0;
+  max-width: 540px;
   font-size: var(--fs-16);
   color: var(--text-2);
 }
+
+/* 五步航站玻璃微卡（悬停实时点亮并脉冲右侧罗盘对应航站） */
 .login__features {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  margin: 32px 0 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px;
+  max-width: 560px;
+  margin: 24px 0 0;
   padding: 0;
   list-style: none;
 }
-.login__features li {
+.login__feature-card {
+  position: relative;
   display: flex;
-  gap: 14px;
+  gap: 11px;
   align-items: flex-start;
-  max-width: 420px;
+  padding: 11px 13px;
+  border: 1px solid rgba(130, 175, 255, 0.18);
+  border-radius: 13px;
+  background:
+    radial-gradient(120% 100% at 0% 0%, rgba(45, 212, 230, 0.07), transparent 65%),
+    rgba(13, 22, 42, 0.64);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  cursor: default;
+  transition:
+    transform var(--dur-2) var(--ease),
+    border-color var(--dur-2) var(--ease),
+    background-color var(--dur-2) var(--ease),
+    box-shadow var(--dur-2) var(--ease);
 }
-.login__features b {
-  font-size: var(--fs-14);
-  color: var(--text-1);
+.login__feature-card.is-wide {
+  grid-column: 1 / -1;
 }
-.login__features p {
-  margin: 2px 0 0;
-  font-size: var(--fs-12);
-  color: var(--text-3);
+.login__feature-card:hover,
+.login__feature-card.is-focus {
+  transform: translateY(-2px);
+  border-color: rgba(45, 212, 230, 0.52);
+  background:
+    radial-gradient(130% 110% at 0% 0%, rgba(45, 212, 230, 0.16), rgba(124, 140, 255, 0.08) 58%, transparent),
+    rgba(17, 29, 54, 0.82);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.15),
+    0 12px 28px -12px rgba(0, 0, 0, 0.55),
+    0 0 22px -6px rgba(45, 212, 230, 0.34);
 }
 .login__feature-icon {
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   border-radius: 10px;
   color: var(--brand);
-  background: rgba(45, 212, 230, 0.1);
-  box-shadow: inset 0 0 0 1px rgba(45, 212, 230, 0.28);
+  background: rgba(45, 212, 230, 0.11);
+  box-shadow: inset 0 0 0 1px rgba(45, 212, 230, 0.3);
+  transition: all var(--dur-2) var(--ease);
 }
-/* 罗盘压在介绍区与卡片之间，一部分藏到玻璃卡后面被模糊，不挡标题 */
+.login__feature-card:hover .login__feature-icon,
+.login__feature-card.is-focus .login__feature-icon {
+  color: #fff;
+  background: linear-gradient(135deg, rgba(45, 212, 230, 0.38), rgba(124, 140, 255, 0.34));
+  box-shadow: inset 0 0 0 1px rgba(45, 212, 230, 0.65), 0 0 14px rgba(45, 212, 230, 0.42);
+}
+.login__feature-copy {
+  min-width: 0;
+  flex: 1;
+}
+.login__feature-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.login__feature-copy b {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-1);
+  line-height: 1.3;
+}
+.login__feature-code {
+  flex-shrink: 0;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(130, 175, 255, 0.28);
+  background: rgba(6, 10, 20, 0.48);
+  font-style: normal;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--text-2);
+  transition: all var(--dur-1) var(--ease);
+}
+.login__feature-card:hover .login__feature-code,
+.login__feature-card.is-focus .login__feature-code {
+  color: var(--brand);
+  border-color: rgba(45, 212, 230, 0.5);
+}
+.login__feature-copy p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+/* 底部硬核工程遥测徽标条 */
+.login__telemetry {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 9px;
+  margin-top: 20px;
+  padding: 7px 14px;
+  border: 1px solid rgba(130, 175, 255, 0.18);
+  border-radius: 999px;
+  background: rgba(8, 14, 28, 0.66);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  font-family: var(--font-num-cond);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  color: var(--text-2);
+}
+.login__telemetry-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.login__telemetry-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 8px var(--ok);
+}
+.login__telemetry-sep {
+  color: var(--brand);
+  opacity: 0.7;
+}
+
+/* 罗盘压在介绍区与玻璃登录卡之间，961–1280px 保留为柔和全息底纹 */
 .login__dial {
   position: absolute;
   top: 50%;
-  right: -260px;
+  right: -250px;
   z-index: -1;
   width: 440px;
   transform: translateY(-50%);
-  opacity: 0.45;
+  opacity: 0.46;
   pointer-events: none;
+  transition:
+    opacity var(--dur-3) var(--ease),
+    width var(--dur-3) var(--ease),
+    right var(--dur-3) var(--ease);
 }
 @media (max-width: 1280px) {
-  .login__dial { display: none; }
+  .login__dial {
+    right: -120px;
+    width: 360px;
+    opacity: 0.24;
+  }
 }
 
+/* 右侧锥形追光玻璃登录卡外壳 */
+.login__card-shell {
+  border-radius: 20px;
+  box-shadow: var(--shadow-pop), 0 0 60px -20px rgba(45, 212, 230, 0.42);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
 .card {
   position: relative;
   padding: 28px 32px 24px;
-  border-radius: 20px;
-  background: rgba(17, 26, 46, 0.72);
-  box-shadow: var(--shadow-pop), 0 0 60px -20px rgba(45, 212, 230, 0.45);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
-  --grad-border: linear-gradient(140deg, rgba(45, 212, 230, 0.7), rgba(124, 140, 255, 0.12) 40%, rgba(124, 140, 255, 0.55));
+  border-radius: inherit;
+  background:
+    radial-gradient(120% 80% at 50% 0%, rgba(45, 212, 230, 0.07), transparent 62%),
+    rgba(14, 22, 42, 0.34);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 0 0 1px rgba(130, 175, 255, 0.14);
+}
+.card__specular {
+  position: absolute;
+  top: 0;
+  left: 14%;
+  right: 14%;
+  height: 1px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, rgba(45, 212, 230, 0.72), rgba(124, 140, 255, 0.6), transparent);
+  opacity: 0.85;
+  pointer-events: none;
 }
 .card__mobile-brand { display: none; }
 .card__form {
@@ -345,9 +612,30 @@ const features = [
 }
 .card__note {
   margin: 14px 0 0;
-  font-size: var(--fs-12);
+  font-size: 12.5px;
+  line-height: 1.5;
   text-align: center;
-  color: var(--text-3);
+  color: var(--text-2);
+}
+
+@keyframes login-pulse {
+  50% { opacity: 0.38; }
+}
+
+@media (min-width: 1680px) {
+  .login__inner {
+    max-width: 1320px;
+    grid-template-columns: minmax(0, 1fr) 460px;
+  }
+  .login__features {
+    max-width: 600px;
+  }
+}
+
+@media (max-width: 1080px) {
+  .login__telemetry {
+    border-radius: 14px;
+  }
 }
 
 @media (max-width: 960px) {

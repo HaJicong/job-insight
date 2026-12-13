@@ -7,14 +7,14 @@
  */
 import { computed, ref, watch } from 'vue';
 import { NTooltip } from 'naive-ui';
-import { Bot, CornerDownRight, ShieldAlert, Sparkles, Timer, Waypoints } from 'lucide-vue-next';
+import { Bot, CornerDownRight, ShieldAlert, ShieldCheck, Sparkles, Timer, Waypoints } from 'lucide-vue-next';
 import SqlBlock from './SqlBlock.vue';
 import ResultView from './ResultView.vue';
 import TypewriterText from './TypewriterText.vue';
 import { formatElapsed, routeMeta, type ChatItem } from '../chat';
 
 const props = withDefaults(defineProps<{ item: ChatItem; busy?: boolean }>(), { busy: false });
-const emit = defineEmits<{ ask: [question: string]; ready: [] }>();
+const emit = defineEmits<{ ask: [question: string]; ready: []; 'open-lab': [] }>();
 
 const rejected = computed(() => props.item.route === 'reject');
 const meta = computed(() => (props.item.route ? routeMeta[props.item.route] : null));
@@ -45,6 +45,16 @@ const reason = computed(() => (props.item.rejectReason || props.item.content || 
           </template>
           {{ meta.hint }}
         </n-tooltip>
+        <button
+          v-if="!rejected && item.sql"
+          type="button"
+          class="guard-pill"
+          title="点击打开 SQL 安全实验室检视五层防线"
+          @click="emit('open-lab')"
+        >
+          <ShieldCheck :size="12" />
+          <span>AST 五层护栏通过 · 只读视图</span>
+        </button>
         <span v-if="item.elapsedMs != null" class="answer__time num"><Timer :size="12" />{{ formatElapsed(item.elapsedMs) }}</span>
       </header>
 
@@ -166,6 +176,25 @@ const reason = computed(() => (props.item.rejectReason || props.item.content || 
 }
 .route[data-tone='violet'] { --c: var(--brand-2); }
 .route[data-tone='risk'] { --c: var(--risk); }
+.guard-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(61, 220, 151, 0.45);
+  background: rgba(61, 220, 151, 0.11);
+  color: var(--ok);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.18s;
+}
+.guard-pill:hover {
+  border-color: var(--ok);
+  box-shadow: 0 0 14px rgba(61, 220, 151, 0.35);
+}
 .answer__time {
   display: inline-flex;
   align-items: center;

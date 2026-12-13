@@ -1,15 +1,16 @@
 <script setup lang="ts">
 /**
  * 顶栏全局技能搜索：调用 /api/skills/suggest，选中后跳 /app/insight?skill=<skillId>。
- * 快捷键 Ctrl/⌘ + K 聚焦。
+ * 快捷键 / 聚焦（Ctrl/⌘ + K 已升级为全站答辩领航面板）。
  */
-import { h, ref } from 'vue';
+import { computed, h, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { NSelect, type SelectOption } from 'naive-ui';
-import { onKeyStroke, useDebounceFn } from '@vueuse/core';
+import { onKeyStroke, useDebounceFn, useMediaQuery } from '@vueuse/core';
 import { Search } from 'lucide-vue-next';
 import { suggestSkills } from '@/api/jobs';
 import { colorOfL1 } from '@/theme/skillColors';
+import { commandPaletteOpen } from '@/utils/commandPalette';
 
 const router = useRouter();
 const select = ref<InstanceType<typeof NSelect> | null>(null);
@@ -18,8 +19,16 @@ const loading = ref(false);
 const focused = ref(false);
 let seq = 0;
 
-// 给左侧放大镜留位置
-const selectTheme = { peers: { InternalSelection: { paddingSingle: '0 12px 0 34px' } } };
+const showKbd = useMediaQuery('(min-width: 1601px)');
+
+// 给左侧放大镜留位置；宽屏展示 / 快捷键徽标时同步预留右侧间距
+const selectTheme = computed(() => ({
+  peers: {
+    InternalSelection: {
+      paddingSingle: showKbd.value ? '0 34px 0 34px' : '0 12px 0 34px',
+    },
+  },
+}));
 
 const search = useDebounceFn(async (q: string) => {
   const query = q.trim();
@@ -54,15 +63,19 @@ function onPick(skillId: string | null) {
   void router.push({ path: '/app/insight', query: { skill: skillId } });
 }
 
-onKeyStroke('k', (e) => {
-  if (!(e.ctrlKey || e.metaKey)) return;
+onKeyStroke('/', (e) => {
+  if (commandPaletteOpen.value) return;
+  if (document.querySelector('.n-modal-mask, .n-drawer-mask')) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const el = e.target as HTMLElement | null;
+  if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
   e.preventDefault();
   select.value?.focusInput();
 });
 </script>
 
 <template>
-  <div class="global-search">
+  <div class="global-search" title="搜索技能，如 Spark、大模型（按 / 快速聚焦）">
     <Search :size="15" class="global-search__icon" />
     <n-select
       ref="select"
@@ -74,7 +87,8 @@ onKeyStroke('k', (e) => {
       filterable
       remote
       clearable
-      placeholder="搜索技能，如 Spark、大模型"
+      placeholder="搜索技能"
+      :input-props="{ 'aria-label': '搜索技能，如 Spark、大模型' }"
       :consistent-menu-width="false"
       :theme-overrides="selectTheme"
       @search="search"
@@ -82,7 +96,7 @@ onKeyStroke('k', (e) => {
       @focus="focused = true"
       @blur="focused = false"
     />
-    <kbd v-if="!focused" class="global-search__kbd">Ctrl K</kbd>
+    <kbd v-if="!focused && showKbd" class="global-search__kbd">/</kbd>
   </div>
 </template>
 
@@ -112,7 +126,7 @@ onKeyStroke('k', (e) => {
   color: var(--text-3);
   pointer-events: none;
 }
-@media (max-width: 1024px) {
+@media (max-width: 1600px) {
   .global-search__kbd { display: none; }
 }
 </style>
