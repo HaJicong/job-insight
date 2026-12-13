@@ -25,4 +25,9 @@ public class JdController {
     public ApiResponse<Map<String, Object>> parse(@RequestBody ParseReq req) {
         return ApiResponse.ok(jd.parse(AuthUser.current(), req.text(), req.title()));
     }
+
+    @PostMapping("/api/jd/advice")
+    public ApiResponse<Map<String, Object>> advice(@RequestBody JdService.AdviceReq req) {
+        return ApiResponse.ok(jd.advice(AuthUser.current(), req));
+    }
 }

@@ -13,7 +13,7 @@
 
     <groupId>com.jobcompass</groupId>
     <artifactId>jobcompass-backend</artifactId>
-    <version>0.3.0</version>
+    <version>0.4.0</version>
     <name>jobcompass-backend</name>
     <description>智岗罗盘 JobCompass 后端（Spec-3）</description>
 

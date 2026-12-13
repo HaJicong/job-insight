@@ -11,15 +11,19 @@ import com.jobcompass.index.SkillDict;
 import com.jobcompass.index.Snapshot;
 import com.jobcompass.llm.LlmGateway;
 import com.jobcompass.security.AuthUser;
+import com.jobcompass.security.RateLimiter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -28,37 +32,64 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * S1 JD 透镜：规范化 → 截断 1,500 字 → 缓存（sha256(promptVersion + model + text)）→ 配额 → 大模型抽取（失败降级规则抽取）
- * → 证据定位 → 别名归一 → 市场画像与相似岗位。原文不落库：jd_parse_record 只存哈希与抽取结果。
+ * S1 JD 透镜：规范化 → 截断 1,500 字 → 缓存（sha256(promptVersion|model|batchKey|title|text)）→ 配额 → 大模型抽取（失败降级规则抽取）
+ * → 证据定位 → 别名归一 → 市场画像、人岗即时匹配（不写入共享缓存）与相似岗位；另提供按需投递/面试建议（原文不落库）。
  */
 @Service
 public class JdService {
     static final String PROMPT = "skill_extract.v1";
+    static final String ADVICE_PROMPT = "jd_advice.v1";
     static final String RULE_VERSION = "rule.v1";
     private static final int MAX_CHARS = 1500;
+    private static final int HOURS_PER_COST = 15;
     private static final Pattern WS = Pattern.compile("[ \\t\\u3000]+");
     private static final Pattern NL = Pattern.compile("\\n{2,}");
     private static final Set<String> TYPES = Set.of("language", "framework", "tool", "method", "knowledge", "cert");
 
+    public record AdviceSkill(String skillId, String name, String level, String evidence) {
+    }
+
+    public record AdviceReq(String title, String category, List<AdviceSkill> skills) {
+    }
+
     private static final int QUOTA_LOCK_STRIPES = 64;
+    private static final int ADVICE_CACHE_MAX = 200;
     private final IndexService index;
     private final LlmGateway llm;
     private final JdbcTemplate jdbc;
     private final NamedParameterJdbcTemplate named;
     private final AppProps props;
+    private final RateLimiter rateLimiter;
     private final Object[] userQuotaLocks = new Object[QUOTA_LOCK_STRIPES];
     private final ConcurrentHashMap<Long, AtomicInteger> inFlightQuota = new ConcurrentHashMap<>();
     private final Object candidateLock = new Object();
+    private final Map<String, Map<String, Object>> adviceCache = Collections.synchronizedMap(
+            new LinkedHashMap<>(64, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Map<String, Object>> e) {
+                    return size() > ADVICE_CACHE_MAX;
+                }
+            });
 
-    public JdService(IndexService index, LlmGateway llm, JdbcTemplate jdbc, NamedParameterJdbcTemplate named, AppProps props) {
+    public JdService(IndexService index, LlmGateway llm, JdbcTemplate jdbc, NamedParameterJdbcTemplate named,
+                     AppProps props, RateLimiter rateLimiter) {
         this.index = index;
         this.llm = llm;
         this.jdbc = jdbc;
         this.named = named;
         this.props = props;
+        this.rateLimiter = rateLimiter;
         for (int i = 0; i < QUOTA_LOCK_STRIPES; i++) {
             this.userQuotaLocks[i] = new Object();
         }
+        if (index != null) {
+            index.onReload(s -> adviceCache.clear());
+        }
+    }
+
+    static String cacheHash(String pv, String modelOrRule, String batchKey, String title, String text) {
+        return Rows.sha256(pv + "|" + modelOrRule + "|" + (batchKey == null ? "" : batchKey) + "|"
+                + (title == null ? "" : title) + "|" + (text == null ? "" : text));
     }
 
     /** textprep._clean：压空白、压空行、去首尾。 */
@@ -99,7 +130,7 @@ public class JdService {
                 method = "llm";
                 model = llm.model();
                 pv = PROMPT;
-                hash = Rows.sha256(pv + model + text);
+                hash = cacheHash(pv, model, snap.batchKey(), title, text);
                 extraction = cacheGet(hash);
                 cached = extraction != null;
                 if (!cached) {
@@ -121,7 +152,7 @@ public class JdService {
                 method = "rule";
                 model = null;
                 pv = RULE_VERSION;
-                hash = Rows.sha256(pv + "rule" + text);
+                hash = cacheHash(pv, "rule", snap.batchKey(), title, text);
                 extraction = cacheGet(hash);
                 cached = extraction != null;
                 if (!cached) {
@@ -163,6 +194,8 @@ public class JdService {
                     addCandidate(snap, (String) s.get("name"), (String) s.get("type"), (String) s.get("evidence")));
         }
 
+        Map<String, String> userLevels = loadUserLevels(user.id());
+
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("hash", hash);
         out.put("cached", cached);
@@ -172,12 +205,143 @@ public class JdService {
         out.put("text", text);
         out.put("category", category);
         out.put("categoryCn", category == null ? null : snap.categoryCn.get(category));
-        out.put("skills", lens(snap, skills));
+        out.put("skills", lens(snap, skills, userLevels));
+        out.put("fit", computeFit(snap, skills, userLevels));
         out.put("similarJobs", similar(snap, skills));
         out.put("quota", Map.of("used", used(user.id()), "limit", props.jdDailyQuota()));
         out.put("elapsedMs", (int) (System.currentTimeMillis() - t0));
         out.put("degradedReason", degraded);
         return out;
+    }
+
+    /** 按需生成简历优化、高频面试题与补齐行动计划（原文与证据仅在内存中处理，绝不落库或写日志）。 */
+    public Map<String, Object> advice(AuthUser user, AdviceReq req) {
+        if (req == null || req.skills() == null || req.skills().isEmpty() || req.skills().size() > 60) {
+            throw ApiException.bad("技能列表不能为空且不超过 60 项");
+        }
+        Snapshot snap = index.get();
+        List<Map<String, Object>> normalizedSkills = new ArrayList<>();
+        Map<String, String> evidenceBySkillId = new LinkedHashMap<>();
+        for (AdviceSkill s : req.skills()) {
+            if (s == null) {
+                continue;
+            }
+            String rawSid = s.skillId() == null ? null : s.skillId().strip();
+            if (rawSid != null && rawSid.length() > 32) {
+                rawSid = rawSid.substring(0, 32);
+            }
+            String sid = (rawSid == null || rawSid.isEmpty()) ? null : rawSid;
+            if (sid != null) {
+                SkillDict.Skill sk = snap.dict.skill(sid);
+                if (sk == null || !sk.active()) {
+                    sid = null;
+                }
+            }
+            String name = sanitizeInline(s.name(), 64);
+            if (sid == null && !name.isEmpty()) {
+                SkillDict.Hit h = snap.dict.lookup(NormKey.of(name));
+                if (h.matched()) {
+                    SkillDict.Skill sk = snap.dict.skill(h.skillId());
+                    if (sk != null && sk.active()) {
+                        sid = sk.id();
+                    }
+                }
+            }
+            if (sid == null && name.isEmpty()) {
+                continue;
+            }
+            String lv = "preferred".equals(s.level()) ? "preferred" : "required";
+            String ev = sanitizeInline(s.evidence(), 160);
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("skillId", sid);
+            m.put("name", name);
+            m.put("level", lv);
+            m.put("evidence", ev);
+            normalizedSkills.add(m);
+            if (sid != null && !ev.isEmpty()) {
+                evidenceBySkillId.putIfAbsent(sid, ev);
+            }
+        }
+        if (normalizedSkills.isEmpty()) {
+            throw ApiException.bad("技能列表缺少有效技能项");
+        }
+        if (!rateLimiter.tryAcquire("jd_advice:min:" + user.id(), 15, 60_000L)) {
+            throw ApiException.tooMany("投递建议请求过于频繁，请稍后再试");
+        }
+
+        Map<String, String> userLevels = loadUserLevels(user.id());
+        Map<String, Object> fit = computeFit(snap, normalizedSkills, userLevels);
+
+        String title = sanitizeInline(req.title(), 80);
+        String jobTitle = title.isEmpty() ? "目标岗位" : title;
+        String catCode = req.category() == null ? "" : req.category().strip();
+        String mappedCat = catCode.isEmpty() ? null : snap.categoryCn.get(catCode);
+        String categoryCn = (mappedCat == null || mappedCat.isBlank()) ? "通用岗位" : mappedCat;
+
+        String rawBatchKey = snap == null ? null : snap.batchKey();
+        String batchKey = rawBatchKey == null ? "" : rawBatchKey;
+        boolean cacheable = snap != null && snap.ok && !batchKey.isEmpty();
+
+        if (llm.enabled()) {
+            Map<String, Object> payload = buildAdvicePayload(fit, evidenceBySkillId);
+            String payloadJson = Rows.toJson(payload);
+            String model = llm.model();
+            String cacheKey = cacheable ? Rows.sha256(Rows.toJson(List.of(
+                    batchKey,
+                    model == null ? "" : model,
+                    ADVICE_PROMPT,
+                    jobTitle,
+                    categoryCn,
+                    payloadJson
+            ))) : null;
+            Map<String, Object> hit = cacheKey == null ? null : adviceCache.get(cacheKey);
+            if (hit != null) {
+                Map<String, Object> copy = new LinkedHashMap<>(hit);
+                copy.put("fit", fit);
+                return copy;
+            }
+            if (!rateLimiter.tryAcquire("jd_advice:day:" + user.id(), 60, 24L * 60 * 60_000L)) {
+                throw ApiException.tooMany("投递建议请求过于频繁，请稍后再试");
+            }
+            try {
+                JsonNode obj = llm.callJson("jd_advice", ADVICE_PROMPT, Map.of(
+                        "job_title", jobTitle,
+                        "category_cn", categoryCn,
+                        "advice_json", payloadJson
+                ), user.id());
+                Map<String, Object> parsed = parseLlmAdvice(obj, fit);
+                if (parsed != null) {
+                    if (cacheable && cacheKey != null && (index == null || index.get() == snap)) {
+                        Map<String, Object> toCache = new LinkedHashMap<>(parsed);
+                        toCache.remove("fit");
+                        adviceCache.put(cacheKey, Collections.unmodifiableMap(toCache));
+                    }
+                    return parsed;
+                }
+            } catch (LlmGateway.Unavailable ignored) {
+                // 降级到模板建议
+            }
+        } else if (!rateLimiter.tryAcquire("jd_advice:day:" + user.id(), 60, 24L * 60 * 60_000L)) {
+            throw ApiException.tooMany("投递建议请求过于频繁，请稍后再试");
+        }
+        return templateAdvice(jobTitle, categoryCn, fit, evidenceBySkillId);
+    }
+
+    private static String sanitizeInline(String s, int maxLen) {
+        String cleaned = WS.matcher(clean(s).replace('\n', ' ')).replaceAll(" ").strip();
+        return cleaned.length() > maxLen ? cleaned.substring(0, maxLen) : cleaned;
+    }
+
+    private Map<String, String> loadUserLevels(long userId) {
+        Map<String, String> levels = new LinkedHashMap<>();
+        for (Map<String, Object> r : jdbc.queryForList(
+                "SELECT skill_id, level FROM student_skill_profile WHERE user_id = ?", userId)) {
+            String sid = Rows.str(r.get("skill_id"));
+            if (sid != null && !sid.isBlank()) {
+                levels.put(sid, "familiar".equals(Rows.str(r.get("level"))) ? "familiar" : "proficient");
+            }
+        }
+        return levels;
     }
 
     private Map<String, Object> cacheGet(String hash) {
@@ -341,14 +505,16 @@ public class JdService {
         return m;
     }
 
-    /** 补市场画像：全市场渗透率、必备占比、薪资溢价、含该技能的薪资中位数、岗位数、最常共现的 3 个技能。 */
-    private static List<Map<String, Object>> lens(Snapshot snap, List<Map<String, Object>> skills) {
+    /** 补市场画像 + 当前用户的掌握程度（仅用于响应，绝不写回共享缓存）。 */
+    static List<Map<String, Object>> lens(Snapshot snap, List<Map<String, Object>> skills, Map<String, String> userLevels) {
         List<Map<String, Object>> out = new ArrayList<>();
         for (Map<String, Object> s : skills) {
             Map<String, Object> m = new LinkedHashMap<>(s);
-            SkillDict.Skill k = snap.dict.skill((String) s.get("skillId"));
+            String sid = (String) s.get("skillId");
+            SkillDict.Skill k = snap.dict.skill(sid);
             m.put("categoryL1", k == null ? null : k.l1());
             m.put("categoryL1Cn", k == null ? null : k.l1Cn());
+            m.put("userLevel", sid != null && userLevels != null ? userLevels.get(sid) : null);
             Snapshot.Market mk = k == null ? null : snap.market.get(k.id());
             if (mk != null) {
                 Map<String, Object> mm = new LinkedHashMap<>();
@@ -376,6 +542,415 @@ public class JdService {
             out.add(m);
         }
         return out;
+    }
+
+    /** 基于用户技能档案与 JD 抽取技能计算即时人岗匹配度（必备=1.0、加分=0.5；proficient=1.0、familiar=0.7、缺失=0）。 */
+    static Map<String, Object> computeFit(Snapshot snap, List<Map<String, Object>> skills, Map<String, String> userLevels) {
+        boolean hasProfile = userLevels != null && !userLevels.isEmpty();
+        Map<String, Map<String, Object>> dedup = new LinkedHashMap<>();
+        if (skills != null) {
+            for (Map<String, Object> s : skills) {
+                String sid = Rows.str(s.get("skillId"));
+                if (sid == null || sid.isBlank()) {
+                    continue;
+                }
+                String jdLv = "preferred".equals(Rows.str(s.get("level"))) ? "preferred" : "required";
+                Map<String, Object> prev = dedup.get(sid);
+                if (prev == null || ("required".equals(jdLv) && "preferred".equals(prev.get("level")))) {
+                    Map<String, Object> copy = new LinkedHashMap<>();
+                    copy.put("skillId", sid);
+                    copy.put("name", Rows.str(s.get("name")));
+                    copy.put("level", jdLv);
+                    dedup.put(sid, copy);
+                }
+            }
+        }
+
+        double totalW = 0.0;
+        double gotW = 0.0;
+        int requiredTotal = 0;
+        int requiredHave = 0;
+        int preferredTotal = 0;
+        int preferredHave = 0;
+        List<Map<String, Object>> haveSkills = new ArrayList<>();
+        List<Map<String, Object>> missingRequired = new ArrayList<>();
+        List<Map<String, Object>> missingPreferred = new ArrayList<>();
+
+        for (Map.Entry<String, Map<String, Object>> e : dedup.entrySet()) {
+            String sid = e.getKey();
+            Map<String, Object> item = e.getValue();
+            String jdLv = (String) item.get("level");
+            boolean isReq = !"preferred".equals(jdLv);
+            double jdW = isReq ? 1.0 : 0.5;
+            totalW += jdW;
+
+            SkillDict.Skill k = snap.dict.skill(sid);
+            String skillName = k != null ? k.name()
+                    : (item.get("name") != null && !String.valueOf(item.get("name")).isBlank() ? String.valueOf(item.get("name")) : sid);
+            String l1 = k == null ? null : k.l1();
+            String uLv = hasProfile ? userLevels.get(sid) : null;
+            double cov = "proficient".equals(uLv) ? 1.0 : "familiar".equals(uLv) ? 0.7 : 0.0;
+            gotW += jdW * cov;
+
+            if (isReq) {
+                requiredTotal++;
+                if (uLv != null) {
+                    requiredHave++;
+                }
+            } else {
+                preferredTotal++;
+                if (uLv != null) {
+                    preferredHave++;
+                }
+            }
+
+            if (uLv != null) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("skillId", sid);
+                m.put("skillName", skillName);
+                m.put("categoryL1", l1);
+                m.put("jdLevel", jdLv);
+                m.put("userLevel", uLv);
+                haveSkills.add(m);
+            } else {
+                Snapshot.Market mk = snap.market.get(sid);
+                int cost = k == null ? 3 : Math.max(1, Math.min(5, k.learnCost()));
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("skillId", sid);
+                m.put("skillName", skillName);
+                m.put("categoryL1", l1);
+                m.put("learnCost", cost);
+                m.put("pen", mk == null ? null : Rows.round(mk.pen(), 4));
+                m.put("prem", mk == null || mk.prem() == null ? null : Rows.round(mk.prem(), 4));
+                if (isReq) {
+                    missingRequired.add(m);
+                } else {
+                    missingPreferred.add(m);
+                }
+            }
+        }
+
+        haveSkills.sort(Comparator
+                .comparing((Map<String, Object> m) -> !"required".equals(m.get("jdLevel")))
+                .thenComparing(m -> !"proficient".equals(m.get("userLevel"))));
+        Comparator<Map<String, Object>> missOrder = Comparator
+                .comparingDouble((Map<String, Object> m) -> m.get("pen") instanceof Number n ? -n.doubleValue() : 1.0)
+                .thenComparingInt(m -> ((Number) m.get("learnCost")).intValue())
+                .thenComparing(m -> String.valueOf(m.get("skillId")));
+        missingRequired.sort(missOrder);
+        missingPreferred.sort(missOrder);
+
+        Double matchScore = (!hasProfile || totalW <= 0) ? null : Rows.round(gotW / totalW, 4);
+        String verdict;
+        String verdictLabel;
+        if (totalW <= 0) {
+            verdict = hasProfile ? "gap" : "no_profile";
+            verdictLabel = "暂未识别到词典标准技能，建议补充核心技术栈关键词后重新解析";
+        } else if (!hasProfile) {
+            verdict = "no_profile";
+            verdictLabel = "尚未建立技能档案，载入画像后可评估投递把握";
+        } else if (matchScore >= 0.75) {
+            verdict = "strong";
+            verdictLabel = "高度匹配，建议直接投递";
+        } else if (matchScore >= 0.45) {
+            verdict = "reach";
+            verdictLabel = missingRequired.isEmpty()
+                    ? "冲刺可投（补齐加分技能可进一步提升把握）"
+                    : "冲刺可投（补齐 " + missingRequired.size() + " 项必备即可稳投）";
+        } else {
+            verdict = "gap";
+            verdictLabel = "缺口较大（建议先补齐核心必备技能）";
+        }
+
+        Map<String, Object> fit = new LinkedHashMap<>();
+        fit.put("hasProfile", hasProfile);
+        fit.put("matchScore", matchScore);
+        fit.put("requiredTotal", requiredTotal);
+        fit.put("requiredHave", requiredHave);
+        fit.put("preferredTotal", preferredTotal);
+        fit.put("preferredHave", preferredHave);
+        fit.put("verdict", verdict);
+        fit.put("verdictLabel", verdictLabel);
+        fit.put("haveSkills", haveSkills);
+        fit.put("missingRequired", missingRequired);
+        fit.put("missingPreferred", missingPreferred);
+        return fit;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> buildAdvicePayload(Map<String, Object> fit, Map<String, String> evidenceBySkillId) {
+        Map<String, Object> p = new LinkedHashMap<>();
+        p.put("hasProfile", fit.get("hasProfile"));
+        p.put("matchScore", fit.get("matchScore"));
+        p.put("verdict", fit.get("verdict"));
+        p.put("requiredTotal", fit.get("requiredTotal"));
+        p.put("requiredHave", fit.get("requiredHave"));
+        p.put("preferredTotal", fit.get("preferredTotal"));
+        p.put("preferredHave", fit.get("preferredHave"));
+        p.put("haveSkills", attachEvidence((List<Map<String, Object>>) fit.get("haveSkills"), evidenceBySkillId));
+        p.put("missingRequired", attachEvidence((List<Map<String, Object>>) fit.get("missingRequired"), evidenceBySkillId));
+        p.put("missingPreferred", attachEvidence((List<Map<String, Object>>) fit.get("missingPreferred"), evidenceBySkillId));
+        return p;
+    }
+
+    private static List<Map<String, Object>> attachEvidence(List<Map<String, Object>> list, Map<String, String> evMap) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        if (list == null) {
+            return out;
+        }
+        for (Map<String, Object> item : list) {
+            Map<String, Object> m = new LinkedHashMap<>(item);
+            String sid = Rows.str(item.get("skillId"));
+            String ev = sid == null ? null : evMap.get(sid);
+            if (ev != null && !ev.isEmpty()) {
+                m.put("evidence", ev);
+            }
+            out.add(m);
+        }
+        return out;
+    }
+
+    private static Map<String, Object> parseLlmAdvice(JsonNode obj, Map<String, Object> fit) {
+        if (obj == null || !obj.isObject()) {
+            return null;
+        }
+        String summary = obj.path("summary").asText("").strip();
+        String actionPlan = obj.path("actionPlan").asText("").strip();
+        if (summary.isEmpty() || actionPlan.isEmpty()) {
+            return null;
+        }
+        List<Map<String, String>> resumeTips = new ArrayList<>();
+        JsonNode tips = obj.path("resumeTips");
+        if (tips.isArray()) {
+            for (JsonNode it : tips) {
+                String skill = it.path("skill").asText("").strip();
+                String tip = it.path("tip").asText("").strip();
+                if (!skill.isEmpty() && !tip.isEmpty() && resumeTips.size() < 5) {
+                    Map<String, String> m = new LinkedHashMap<>();
+                    m.put("skill", skill);
+                    m.put("tip", tip);
+                    resumeTips.add(Collections.unmodifiableMap(m));
+                }
+            }
+        }
+        List<Map<String, String>> interviewQuestions = new ArrayList<>();
+        JsonNode qs = obj.path("interviewQuestions");
+        if (qs.isArray()) {
+            for (JsonNode it : qs) {
+                String skill = it.path("skill").asText("").strip();
+                String question = it.path("question").asText("").strip();
+                String focus = it.path("focus").asText("").strip();
+                if (!skill.isEmpty() && !question.isEmpty() && interviewQuestions.size() < 5) {
+                    Map<String, String> m = new LinkedHashMap<>();
+                    m.put("skill", skill);
+                    m.put("question", question);
+                    m.put("focus", focus);
+                    interviewQuestions.add(Collections.unmodifiableMap(m));
+                }
+            }
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("method", "llm");
+        out.put("summary", summary);
+        out.put("resumeTips", List.copyOf(resumeTips));
+        out.put("interviewQuestions", List.copyOf(interviewQuestions));
+        out.put("actionPlan", actionPlan);
+        out.put("fit", fit);
+        return out;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> templateAdvice(String jobTitle, String categoryCn, Map<String, Object> fit,
+                                                      Map<String, String> evMap) {
+        boolean hasProfile = Boolean.TRUE.equals(fit.get("hasProfile"));
+        Double matchScore = fit.get("matchScore") instanceof Number n ? n.doubleValue() : null;
+        int reqTotal = ((Number) fit.get("requiredTotal")).intValue();
+        int reqHave = ((Number) fit.get("requiredHave")).intValue();
+        int prefTotal = ((Number) fit.get("preferredTotal")).intValue();
+        int prefHave = ((Number) fit.get("preferredHave")).intValue();
+        String verdictLabel = Rows.str(fit.get("verdictLabel"));
+        List<Map<String, Object>> haveSkills = (List<Map<String, Object>>) fit.get("haveSkills");
+        List<Map<String, Object>> missingRequired = (List<Map<String, Object>>) fit.get("missingRequired");
+        List<Map<String, Object>> missingPreferred = (List<Map<String, Object>>) fit.get("missingPreferred");
+
+        String summary;
+        if (reqTotal == 0 && prefTotal == 0) {
+            summary = "「" + jobTitle + "」（" + categoryCn + "）暂未识别到技能词典内的标准技能，暂无法量化人岗匹配度，建议补充核心技术栈关键词后重新解析。";
+        } else if (!hasProfile) {
+            summary = "当前尚未建立个人技能档案。「" + jobTitle + "」（" + categoryCn + "）共识别出 "
+                    + reqTotal + " 项必备技能与 " + prefTotal + " 项加分技能，建议先在技能体检页完善个人档案以获取精准投递把握度。";
+        } else {
+            summary = "对照「" + jobTitle + "」（" + categoryCn + "）的岗位要求，你的技能匹配度为 "
+                    + pct(matchScore == null ? 0.0 : matchScore) + "（必备命中 " + reqHave + "/" + reqTotal
+                    + "，加分命中 " + prefHave + "/" + prefTotal + "），综合评估：" + verdictLabel + "。";
+        }
+
+        List<Map<String, String>> resumeTips = new ArrayList<>();
+        for (Map<String, Object> s : haveSkills) {
+            if (resumeTips.size() >= 3) {
+                break;
+            }
+            String sid = Rows.str(s.get("skillId"));
+            String name = Rows.str(s.get("skillName"));
+            String uLv = Rows.str(s.get("userLevel"));
+            String ev = clipEvidence(evMap.get(sid));
+            String tip;
+            if (!ev.isEmpty()) {
+                tip = "proficient".equals(uLv)
+                        ? "JD 明确要求「" + ev + "」，建议在简历核心项目首位量化呈现你使用 " + name + " 落地的模块规模、性能指标或架构设计。"
+                        : "JD 提到「" + ev + "」，你已具备 " + name + " 基础，建议补充 1 个可演示的实战项目细节并突出问题排查与个人产出。";
+            } else {
+                tip = "你在 " + name + " 上已具备" + ("proficient".equals(uLv) ? "熟练" : "熟悉")
+                        + "水平，建议在简历中围绕业务场景、技术选型与量化成果重点展开。";
+            }
+            Map<String, String> item = new LinkedHashMap<>();
+            item.put("skill", name);
+            item.put("tip", tip);
+            resumeTips.add(item);
+        }
+        if (resumeTips.isEmpty()) {
+            for (Map<String, Object> s : missingRequired) {
+                if (resumeTips.size() >= 2) {
+                    break;
+                }
+                String name = Rows.str(s.get("skillName"));
+                String ev = clipEvidence(evMap.get(Rows.str(s.get("skillId"))));
+                Map<String, String> item = new LinkedHashMap<>();
+                item.put("skill", name);
+                item.put("tip", ev.isEmpty()
+                        ? "若已有相关课程或实践经历，建议在简历中补充与 " + name + " 相关的项目成果，并同步更新个人技能档案。"
+                        : "JD 重点关注「" + ev + "」，若你有 " + name + " 相关实践或课程项目，建议显式写入简历并同步到个人档案。");
+                resumeTips.add(item);
+            }
+        }
+        if (resumeTips.isEmpty()) {
+            for (Map<String, Object> s : missingPreferred) {
+                if (resumeTips.size() >= 2) {
+                    break;
+                }
+                String name = Rows.str(s.get("skillName"));
+                String ev = clipEvidence(evMap.get(Rows.str(s.get("skillId"))));
+                Map<String, String> item = new LinkedHashMap<>();
+                item.put("skill", name);
+                item.put("tip", ev.isEmpty()
+                        ? "岗位将 " + name + " 列为加分项，若你有相关课程或实践经历，建议在简历中突出呈现并同步更新个人技能档案。"
+                        : "JD 提到加分项「" + ev + "」，若你有 " + name + " 相关实践或项目经验，建议显式写入简历并同步到个人档案。");
+                resumeTips.add(item);
+            }
+        }
+
+        List<Map<String, String>> interviewQuestions = new ArrayList<>();
+        int missLimit = Math.min(2, missingRequired.size());
+        for (int i = 0; i < missLimit; i++) {
+            Map<String, Object> s = missingRequired.get(i);
+            String sid = Rows.str(s.get("skillId"));
+            String name = Rows.str(s.get("skillName"));
+            String ev = clipEvidence(evMap.get(sid));
+            Double pen = s.get("pen") instanceof Number n ? n.doubleValue() : null;
+            Map<String, String> q = new LinkedHashMap<>();
+            q.put("skill", name);
+            q.put("question", "针对岗位关注的 " + name + (ev.isEmpty() ? "" : "（" + ev + "）")
+                    + "，请说明其核心工作原理、常见线上问题以及你会在项目中如何选型与落地？");
+            q.put("focus", "必备缺口技能" + (pen != null ? "（全市场渗透率 " + pct(pen) + "）" : "")
+                    + "，重点考察底层机制理解与快速上手潜力，建议提前搭建最小可运行 Demo 准备答辩要点。");
+            interviewQuestions.add(q);
+        }
+        for (Map<String, Object> s : haveSkills) {
+            if (interviewQuestions.size() >= 3) {
+                break;
+            }
+            String name = Rows.str(s.get("skillName"));
+            String uLv = Rows.str(s.get("userLevel"));
+            Map<String, String> q = new LinkedHashMap<>();
+            q.put("skill", name);
+            q.put("question", "结合你简历中最复杂的一次 " + name + " 实战经历，讲清当时的性能瓶颈、方案权衡和最终量化收益。");
+            q.put("focus", "已掌握核心项（" + ("proficient".equals(uLv) ? "熟练" : "熟悉")
+                    + "），面试官通常会顺着项目细节追问底层原理与边界场景，避免仅停留在 API 使用层面。");
+            interviewQuestions.add(q);
+        }
+        for (Map<String, Object> s : missingPreferred) {
+            if (interviewQuestions.size() >= 3) {
+                break;
+            }
+            String name = Rows.str(s.get("skillName"));
+            Map<String, String> q = new LinkedHashMap<>();
+            q.put("skill", name);
+            q.put("question", "你在过往项目中是否接触过 " + name + "？如果要在当前业务中引入它，你会如何评估收益与成本？");
+            q.put("focus", "属于加分项技能，重点考察技术视野与场景判断力，讲清适用边界即可形成区分度。");
+            interviewQuestions.add(q);
+        }
+
+        String actionPlan = buildActionPlan(hasProfile, matchScore, reqTotal, prefTotal, haveSkills, missingRequired, missingPreferred);
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("method", "template");
+        out.put("summary", summary);
+        out.put("resumeTips", resumeTips);
+        out.put("interviewQuestions", interviewQuestions);
+        out.put("actionPlan", actionPlan);
+        out.put("fit", fit);
+        return out;
+    }
+
+    private static String buildActionPlan(boolean hasProfile, Double matchScore, int reqTotal, int prefTotal,
+                                          List<Map<String, Object>> haveSkills, List<Map<String, Object>> missingRequired,
+                                          List<Map<String, Object>> missingPreferred) {
+        if (reqTotal == 0 && prefTotal == 0) {
+            return "当前未识别到技能词典内的标准技能，建议补充岗位核心技术关键词后重新解析，并结合个人技能档案评估投递把握。";
+        }
+        if (!missingRequired.isEmpty()) {
+            List<Map<String, Object>> topMiss = missingRequired.subList(0, Math.min(3, missingRequired.size()));
+            int totalHours = topMiss.stream().mapToInt(m -> ((Number) m.get("learnCost")).intValue() * HOURS_PER_COST).sum();
+            int weeks = Math.max(1, (int) Math.ceil(totalHours / 12.0));
+            String names = String.join("、", topMiss.stream().map(m -> Rows.str(m.get("skillName"))).toList());
+            if (!hasProfile) {
+                return "建议先完善个人技能档案，并围绕 " + names + " 等核心必备技能制定约 " + totalHours
+                        + " 学时（约 " + weeks + " 周）的专项复习与小项目演练计划。";
+            }
+            double totalW = reqTotal * 1.0 + prefTotal * 0.5;
+            double curGot = (matchScore == null ? 0.0 : matchScore) * totalW;
+            double projected = totalW > 0 ? Math.min(1.0, (curGot + topMiss.size() * 0.7) / totalW) : 0.0;
+            return "建议优先补齐 " + names + "（共 " + topMiss.size() + " 项核心必备，预计投入约 " + totalHours
+                    + " 学时、约 " + weeks + " 周）；达到熟悉水平后匹配度预计由 " + pct(matchScore == null ? 0.0 : matchScore)
+                    + " 提升至 " + pct(projected) + "，同时可先打磨已有优势项目分批投递。";
+        }
+        if (!missingPreferred.isEmpty()) {
+            List<Map<String, Object>> topPref = missingPreferred.subList(0, Math.min(2, missingPreferred.size()));
+            int totalHours = topPref.stream().mapToInt(m -> ((Number) m.get("learnCost")).intValue() * HOURS_PER_COST).sum();
+            String names = String.join("、", topPref.stream().map(m -> Rows.str(m.get("skillName"))).toList());
+            if (reqTotal == 0 || !hasProfile || haveSkills.isEmpty()) {
+                if (!hasProfile) {
+                    return "当前仅识别到加分项技能且尚未建立个人技能档案，建议先完善个人档案，并结合目标岗位补充 " + names
+                            + "（约 " + totalHours + " 学时）以提升竞争力。";
+                }
+                if (haveSkills.isEmpty()) {
+                    return "当前仅识别到加分项技能且尚未命中已掌握技能，建议先围绕 " + names
+                            + "（约 " + totalHours + " 学时）补充实战项目，并完善岗位核心必备技能后重新评估投递把握。";
+                }
+                return "当前仅识别到加分项技能（尚未识别到必备技能），建议在巩固已有技能的同时针对性补充 " + names
+                        + "（约 " + totalHours + " 学时），并结合岗位核心要求评估投递时机。";
+            }
+            return "必备技能已全面覆盖，建议直接投递并复盘已有核心技能的深挖题；余力可补充加分项 " + names
+                    + "（约 " + totalHours + " 学时），进一步拉开面试竞争力。";
+        }
+        long famCount = haveSkills.stream().filter(m -> "familiar".equals(m.get("userLevel"))).count();
+        if (hasProfile && famCount > 0) {
+            return "当前已覆盖本岗位识别出的全部字典技能，建议直接投递，同时重点将其中 " + famCount
+                    + " 项「熟悉」级技能结合项目案例沉淀为可深入追问的「熟练」级表达。";
+        }
+        return "当前已全面覆盖本岗位识别出的字典技能，建议直接投递，重点打磨简历量化成果并准备高频系统设计与场景追问。";
+    }
+
+    private static String clipEvidence(String ev) {
+        if (ev == null || ev.isBlank()) {
+            return "";
+        }
+        String t = ev.strip();
+        return t.length() > 40 ? t.substring(0, 40) + "…" : t;
+    }
+
+    private static String pct(double v) {
+        return String.format(Locale.ROOT, "%.1f%%", v * 100.0);
     }
 
     /** 技能集合 Jaccard 最相似的 5 个库内岗位。 */

@@ -61,4 +61,19 @@ public class CareerController {
     public ApiResponse<Map<String, Object>> toggle(@PathVariable long itemId) {
         return ApiResponse.ok(career.toggle(AuthUser.current().id(), itemId));
     }
+
+    @PostMapping("/compare-tracks")
+    public ApiResponse<Map<String, Object>> compareTracks(@RequestBody(required = false) CareerService.CompareTracksReq req) {
+        return ApiResponse.ok(career.compareTracks(AuthUser.current().id(), req));
+    }
+
+    @PostMapping("/simulate")
+    public ApiResponse<Map<String, Object>> simulate(@RequestBody(required = false) CareerService.SimulateReq req) {
+        return ApiResponse.ok(career.simulate(AuthUser.current().id(), req));
+    }
+
+    @PostMapping("/golden-stacks")
+    public ApiResponse<Map<String, Object>> goldenStacks(@RequestBody(required = false) CareerService.GoldenStacksReq req) {
+        return ApiResponse.ok(career.goldenStacks(AuthUser.current().id(), req));
+    }
 }

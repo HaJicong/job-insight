@@ -19,10 +19,12 @@ import org.springframework.transaction.annotation.Transactional;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -62,6 +64,9 @@ public class CareerService {
         this.jdbc = jdbc;
         this.llm = llm;
         this.rateLimiter = rateLimiter;
+        if (index != null) {
+            index.onReload(s -> summaryCache.clear());
+        }
     }
 
     // ---------------------------------------------------------------- 档案
@@ -223,7 +228,8 @@ public class CareerService {
         int eligible(Set<String> have) {
             int n = 0;
             for (Snapshot.Job j : eduOkJobs) {
-                if (JobService.score(j, have) >= theta - 1e-9) {
+                double sc = JobService.score(j, have);
+                if (sc > 0 && sc >= theta - 1e-9) {
                     n++;
                 }
             }
@@ -236,10 +242,7 @@ public class CareerService {
         Ctx c = new Ctx();
         c.snap = snap;
         c.target = validTarget(snap, req.category(), req.regionScope(), req.educationLevel());
-        c.theta = req.theta() == null ? 0.6 : req.theta();
-        if (c.theta <= 0 || c.theta > 1) {
-            throw ApiException.bad("theta 须在 (0, 1]");
-        }
+        c.theta = validTheta(req.theta());
         if (req.skills() != null) {
             for (ProfileSkill s : req.skills()) {
                 if (s != null && snap.dict.skill(s.skillId()) != null) {
@@ -368,7 +371,7 @@ public class CareerService {
         facts.put("educationLevel", c.target.educationLevel());
         if (llm.enabled() && c.nGroup > 0) {
             String json = Rows.toJson(facts);
-            String key = Rows.sha256(llm.model() + json);
+            String key = Rows.sha256(llm.model() + "|" + c.snap.batchKey() + "|" + json);
             String cached = summaryCache.get(key);
             if (cached != null) {
                 return Map.of("text", cached, "method", "llm");
@@ -430,12 +433,22 @@ public class CareerService {
     }
 
     private static int unlock(Ctx c, double[] scores, String skillId) {
+        return unlock(c.eduOkJobs, scores, c.theta, skillId);
+    }
+
+    private static int unlock(List<Snapshot.Job> eduOkJobs, double[] scores, double theta, String skillId) {
         int n = 0;
         for (int i = 0; i < scores.length; i++) {
-            Snapshot.Job j = c.eduOkJobs.get(i);
+            if (scores[i] > 0 && scores[i] >= theta - 1e-9) {
+                continue;
+            }
+            Snapshot.Job j = eduOkJobs.get(i);
             Double lv = j.lv().get(skillId);
-            if (lv != null && scores[i] < c.theta - 1e-9 && scores[i] + lv / j.lvTotal() >= c.theta - 1e-9) {
-                n++;
+            if (lv != null) {
+                double after = scores[i] + lv / j.lvTotal();
+                if (after > 0 && after >= theta - 1e-9) {
+                    n++;
+                }
             }
         }
         return n;
@@ -666,5 +679,970 @@ public class CareerService {
                     userId, r.get(0).get("skill_id"));
         }
         return currentPlan(userId);
+    }
+
+    // ---------------------------------------------------------------- 全赛道罗盘横评（Feature 3A）
+
+    public record CompareTracksReq(String regionScope, String educationLevel, Double theta, List<ProfileSkill> skills) {
+    }
+
+    public Map<String, Object> compareTracks(long userId, CompareTracksReq rawReq) {
+        CompareTracksReq req = rawReq == null ? new CompareTracksReq(null, null, null, null) : rawReq;
+        Snapshot snap = index.get();
+        Target saved = target(userId);
+        String regionScope = resolveScope(req.regionScope(), saved.regionScope());
+        String educationLevel = resolveEdu(snap, req.educationLevel(), saved.educationLevel());
+        double theta = validTheta(req.theta());
+        Map<String, Double> mine = loadMine(userId, snap, req.skills());
+        Set<String> have = mine.keySet();
+        int myRank = snap.eduRank.getOrDefault(educationLevel, 2);
+
+        List<String> cats = new ArrayList<>();
+        for (String cat : snap.categoryCn.keySet()) {
+            if (!"other".equals(cat)) {
+                cats.add(cat);
+            }
+        }
+        if (cats.isEmpty() && snap.categoryCn.containsKey("other")) {
+            cats.add("other");
+        }
+
+        Map<String, List<Snapshot.Job>> jobsByCat = new HashMap<>();
+        for (Snapshot.Job j : snap.jobs) {
+            if (j.category() != null && j.lvTotal() > 0) {
+                jobsByCat.computeIfAbsent(j.category(), k -> new ArrayList<>()).add(j);
+            }
+        }
+
+        record GapCand(Snapshot.GroupSkill skill, int unlock, int cost, int hours, double priority) {
+        }
+        record TrackRow(double composite, int eligible, int totalInGroup, String category, Map<String, Object> data) {
+        }
+
+        List<TrackRow> rows = new ArrayList<>(cats.size());
+        for (String cat : cats) {
+            String scopeUsed = regionScope;
+            boolean fallback = false;
+            List<Snapshot.GroupSkill> g = snap.group(cat, scopeUsed);
+            if (!"ALL".equals(scopeUsed) && (g.isEmpty() || g.get(0).nGroup() < MIN_GROUP)) {
+                scopeUsed = "ALL";
+                fallback = true;
+                g = snap.group(cat, "ALL");
+            }
+            List<Snapshot.GroupSkill> topT = g.subList(0, Math.min(TOP_T, g.size()));
+            double sumW = 0;
+            double got = 0;
+            List<Map<String, Object>> topStrengths = new ArrayList<>(3);
+            for (Snapshot.GroupSkill s : topT) {
+                sumW += s.weight();
+                double lv = mine.getOrDefault(s.skillId(), 0.0);
+                got += s.weight() * lv;
+                if (mine.containsKey(s.skillId()) && topStrengths.size() < 3) {
+                    Map<String, Object> st = new LinkedHashMap<>();
+                    st.put("skillId", s.skillId());
+                    st.put("skillName", s.skillName());
+                    st.put("categoryL1", s.l1());
+                    topStrengths.add(st);
+                }
+            }
+            double match = sumW > 0 ? got / sumW : 0.0;
+
+            String sc = scopeUsed;
+            List<Snapshot.Job> catJobs = jobsByCat.getOrDefault(cat, List.of());
+            List<Snapshot.Job> groupJobs = "ALL".equals(sc)
+                    ? catJobs
+                    : catJobs.stream().filter(j -> sc.equals(j.tier())).toList();
+            List<Snapshot.Job> eduOkJobs = groupJobs.stream().filter(j -> j.eduRank() <= myRank).toList();
+
+            double[] jobScores = new double[eduOkJobs.size()];
+            int eligible = 0;
+            List<Long> eligSalaries = new ArrayList<>();
+            for (int i = 0; i < eduOkJobs.size(); i++) {
+                Snapshot.Job j = eduOkJobs.get(i);
+                double score = JobService.score(j, have);
+                jobScores[i] = score;
+                if (score > 0 && score >= theta - 1e-9) {
+                    eligible++;
+                    if (j.salaryAvg() != null && j.salaryAvg() > 0) {
+                        eligSalaries.add(j.salaryAvg());
+                    }
+                }
+            }
+            int totalInGroup = groupJobs.size();
+            double eligibleRatio = totalInGroup > 0 ? eligible / (double) totalInGroup : 0.0;
+            Long eligibleMedianSalary = percentile(sortedSalaries(eligSalaries), 0.5);
+            Long trackMedianSalary = medianSalaryOfJobs(groupJobs);
+
+            List<GapCand> gapCands = new ArrayList<>();
+            for (Snapshot.GroupSkill s : topT) {
+                if (mine.containsKey(s.skillId())) {
+                    continue;
+                }
+                int u = unlock(eduOkJobs, jobScores, theta, s.skillId());
+                int cost = learnCost(snap, s.skillId());
+                int hours = cost * HOURS_PER_COST;
+                double priority = u * s.weight() / cost;
+                gapCands.add(new GapCand(s, u, cost, hours, priority));
+            }
+            gapCands.sort(Comparator.comparingDouble((GapCand x) -> -x.priority())
+                    .thenComparingDouble(x -> -x.skill().weight())
+                    .thenComparingInt(x -> x.skill().rankNo())
+                    .thenComparing(x -> x.skill().skillId()));
+
+            List<Map<String, Object>> topGaps = new ArrayList<>(3);
+            Set<String> sprintHave = new HashSet<>(have);
+            int sprintHours = 0;
+            for (int i = 0; i < Math.min(3, gapCands.size()); i++) {
+                GapCand gc = gapCands.get(i);
+                Map<String, Object> gm = new LinkedHashMap<>();
+                gm.put("skillId", gc.skill().skillId());
+                gm.put("skillName", gc.skill().skillName());
+                gm.put("categoryL1", gc.skill().l1());
+                gm.put("unlock", gc.unlock());
+                gm.put("learnCost", gc.cost());
+                gm.put("hours", gc.hours());
+                topGaps.add(gm);
+                sprintHave.add(gc.skill().skillId());
+                sprintHours += gc.hours();
+            }
+            int eligibleAfterSprint = topGaps.isEmpty() ? eligible : countEligible(eduOkJobs, sprintHave, theta);
+
+            Map<String, Object> track = new LinkedHashMap<>();
+            track.put("category", cat);
+            track.put("categoryCn", snap.categoryCn.get(cat));
+            track.put("isTech", snap.isTechCategory(cat));
+            track.put("scopeUsed", scopeUsed);
+            track.put("fallback", fallback);
+            track.put("match", Rows.round(match, 4));
+            track.put("eligible", eligible);
+            track.put("totalInGroup", totalInGroup);
+            track.put("eligibleRatio", Rows.round(eligibleRatio, 4));
+            track.put("eligibleMedianSalary", eligibleMedianSalary);
+            track.put("trackMedianSalary", trackMedianSalary);
+            track.put("topStrengths", topStrengths);
+            track.put("topGaps", topGaps);
+            track.put("sprintHours", sprintHours);
+            track.put("eligibleAfterSprint", eligibleAfterSprint);
+            track.put("recommended", false);
+
+            double composite = match * 0.6 + eligibleRatio * 0.4;
+            rows.add(new TrackRow(composite, eligible, totalInGroup, cat, track));
+        }
+
+        rows.sort(Comparator.comparingDouble((TrackRow r) -> -r.composite())
+                .thenComparingInt(r -> -r.eligible())
+                .thenComparingInt(r -> -r.totalInGroup())
+                .thenComparing(TrackRow::category));
+
+        List<Map<String, Object>> tracks = new ArrayList<>(rows.size());
+        for (int i = 0; i < rows.size(); i++) {
+            Map<String, Object> m = rows.get(i).data();
+            if (i == 0 && (rows.get(0).composite() > 0 || rows.get(0).eligible() > 0)) {
+                m.put("recommended", true);
+            }
+            tracks.add(m);
+        }
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("regionScope", regionScope);
+        out.put("educationLevel", educationLevel);
+        out.put("theta", theta);
+        out.put("currentTargetCategory", saved.category());
+        out.put("tracks", tracks);
+        return out;
+    }
+
+    // ---------------------------------------------------------------- What-If 薪资与岗位反事实模拟器（Feature 3B）
+
+    public record SimulateReq(String category, String regionScope, String educationLevel, Double theta,
+                              List<ProfileSkill> baseSkills, List<ProfileSkill> addSkills, List<String> removeSkillIds,
+                              String overrideRegionScope, String overrideEducationLevel) {
+    }
+
+    public Map<String, Object> simulate(long userId, SimulateReq rawReq) {
+        SimulateReq req = rawReq == null
+                ? new SimulateReq(null, null, null, null, null, null, null, null, null)
+                : rawReq;
+        Snapshot snap = index.get();
+        Target saved = (notBlank(req.category()) && notBlank(req.regionScope()) && notBlank(req.educationLevel()))
+                ? null : target(userId);
+        String cat = resolveCategory(snap, req.category(), saved == null ? null : saved.category());
+        String baseScope = resolveScope(req.regionScope(), saved == null ? null : saved.regionScope());
+        String baseEdu = resolveEdu(snap, req.educationLevel(), saved == null ? null : saved.educationLevel());
+        double theta = validTheta(req.theta());
+
+        String afterScope = notBlank(req.overrideRegionScope()) ? resolveScope(req.overrideRegionScope(), baseScope) : baseScope;
+        String afterEdu = notBlank(req.overrideEducationLevel()) ? resolveEdu(snap, req.overrideEducationLevel(), baseEdu) : baseEdu;
+
+        Map<String, Double> baseMap = loadMine(userId, snap, req.baseSkills());
+        Set<String> removeSet = new LinkedHashSet<>();
+        if (req.removeSkillIds() != null) {
+            if (req.removeSkillIds().size() > 200) {
+                throw ApiException.bad("模拟移除技能不超过 200 项");
+            }
+            for (String rawId : req.removeSkillIds()) {
+                if (!notBlank(rawId)) {
+                    continue;
+                }
+                SkillDict.Skill k = snap.dict.skill(rawId.strip());
+                if (k == null || !k.active()) {
+                    continue;
+                }
+                removeSet.add(k.id());
+            }
+        }
+
+        Map<String, Double> normalizedAdds = new LinkedHashMap<>();
+        if (req.addSkills() != null) {
+            if (req.addSkills().size() > 20) {
+                throw ApiException.bad("模拟新增技能不超过 20 项");
+            }
+            for (ProfileSkill s : req.addSkills()) {
+                if (s == null || !notBlank(s.skillId())) {
+                    continue;
+                }
+                SkillDict.Skill k = snap.dict.skill(s.skillId().strip());
+                if (k == null || !k.active()) {
+                    continue;
+                }
+                double lv = "familiar".equals(level(s.level())) ? 0.5 : 1.0;
+                normalizedAdds.merge(k.id(), lv, Math::max);
+            }
+        }
+
+        for (String sid : normalizedAdds.keySet()) {
+            if (removeSet.contains(sid)) {
+                throw ApiException.bad("同一技能不能同时新增和移除");
+            }
+        }
+
+        Map<String, Double> afterMap = new LinkedHashMap<>(baseMap);
+        boolean removedOwned = false;
+        for (String id : removeSet) {
+            if (afterMap.remove(id) != null) {
+                removedOwned = true;
+            }
+        }
+
+        List<Map<String, Object>> addedSkills = new ArrayList<>();
+        int addedHours = 0;
+        int newSkillHours = 0;
+        for (Map.Entry<String, Double> e : normalizedAdds.entrySet()) {
+            String sid = e.getKey();
+            double addLv = e.getValue();
+            Double baseLv = baseMap.get(sid);
+            afterMap.merge(sid, addLv, Math::max);
+            SkillDict.Skill k = snap.dict.skill(sid);
+            int cost = learnCost(snap, sid);
+            if (baseLv == null && addLv >= 1.0) {
+                int hours = cost * HOURS_PER_COST;
+                addedHours += hours;
+                newSkillHours += hours;
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("skillId", sid);
+                item.put("skillName", k == null ? sid : k.name());
+                item.put("categoryL1", k == null ? null : k.l1());
+                item.put("learnCost", cost);
+                item.put("hours", hours);
+                item.put("action", "add");
+                item.put("targetLevel", "proficient");
+                addedSkills.add(item);
+            } else if (baseLv == null) {
+                int hours = Math.max(1, cost * HOURS_PER_COST / 2);
+                addedHours += hours;
+                newSkillHours += hours;
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("skillId", sid);
+                item.put("skillName", k == null ? sid : k.name());
+                item.put("categoryL1", k == null ? null : k.l1());
+                item.put("learnCost", cost);
+                item.put("hours", hours);
+                item.put("action", "add");
+                item.put("targetLevel", "familiar");
+                addedSkills.add(item);
+            } else if (baseLv < 1.0 && addLv >= 1.0) {
+                int hours = Math.max(1, cost * HOURS_PER_COST / 2);
+                addedHours += hours;
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("skillId", sid);
+                item.put("skillName", k == null ? sid : k.name());
+                item.put("categoryL1", k == null ? null : k.l1());
+                item.put("learnCost", cost);
+                item.put("hours", hours);
+                item.put("action", "upgrade");
+                item.put("targetLevel", "proficient");
+                addedSkills.add(item);
+            }
+        }
+
+        boolean sameTarget = afterScope.equals(baseScope) && afterEdu.equals(baseEdu);
+        Ctx beforeCtx = buildCtx(snap, new Target(cat, baseScope, baseEdu), theta, baseMap);
+        Ctx afterCtx;
+        if (sameTarget) {
+            afterCtx = new Ctx();
+            afterCtx.snap = beforeCtx.snap;
+            afterCtx.target = beforeCtx.target;
+            afterCtx.scopeUsed = beforeCtx.scopeUsed;
+            afterCtx.fallback = beforeCtx.fallback;
+            afterCtx.nGroup = beforeCtx.nGroup;
+            afterCtx.theta = beforeCtx.theta;
+            afterCtx.mine = new LinkedHashMap<>(afterMap);
+            afterCtx.t = beforeCtx.t;
+            afterCtx.sumW = beforeCtx.sumW;
+            afterCtx.groupJobs = beforeCtx.groupJobs;
+            afterCtx.eduOkJobs = beforeCtx.eduOkJobs;
+        } else {
+            afterCtx = buildCtx(snap, new Target(cat, afterScope, afterEdu), theta, afterMap);
+        }
+
+        SimState beforeState = evaluateSimState(beforeCtx);
+        SimState afterState = evaluateSimState(afterCtx);
+
+        int eligibleDelta = afterState.eligible() - beforeState.eligible();
+        Double eligibleDeltaPct = beforeState.eligible() > 0
+                ? Rows.round(eligibleDelta / (double) beforeState.eligible(), 4)
+                : null;
+        Long salaryMedianDelta = (beforeState.salaryMedian() != null && afterState.salaryMedian() != null)
+                ? afterState.salaryMedian() - beforeState.salaryMedian()
+                : null;
+        Double salaryMedianDeltaPct = (beforeState.salaryMedian() != null && beforeState.salaryMedian() > 0 && salaryMedianDelta != null)
+                ? Rows.round(salaryMedianDelta / (double) beforeState.salaryMedian(), 4)
+                : null;
+        Double unlockPer15h = (!removedOwned && sameTarget && newSkillHours > 0)
+                ? Rows.round(eligibleDelta * 15.0 / newSkillHours, 2)
+                : null;
+
+        Map<String, Object> delta = new LinkedHashMap<>();
+        delta.put("matchDelta", Rows.round(afterState.match() - beforeState.match(), 4));
+        delta.put("eligibleDelta", eligibleDelta);
+        delta.put("eligibleDeltaPct", eligibleDeltaPct);
+        delta.put("salaryMedianDelta", salaryMedianDelta);
+        delta.put("salaryMedianDeltaPct", salaryMedianDeltaPct);
+        delta.put("addedSkills", addedSkills);
+        delta.put("addedHours", addedHours);
+        delta.put("unlockPer15h", unlockPer15h);
+
+        record UnlockedSample(Snapshot.Job job, double beforeScore, double afterScore) {
+        }
+        Set<String> beforeHave = beforeCtx.mine.keySet();
+        double[] beforeScores = beforeState.scores();
+        double[] afterScores = afterState.scores();
+        List<UnlockedSample> unlocked = new ArrayList<>();
+        for (int i = 0; i < afterCtx.eduOkJobs.size(); i++) {
+            double afterScore = afterScores[i];
+            if (afterScore <= 0 || afterScore < theta - 1e-9) {
+                continue;
+            }
+            Snapshot.Job j = afterCtx.eduOkJobs.get(i);
+            if (sameTarget) {
+                double beforeScore = beforeScores[i];
+                if (beforeScore > 0 && beforeScore >= theta - 1e-9) {
+                    continue;
+                }
+                unlocked.add(new UnlockedSample(j, beforeScore, afterScore));
+            } else {
+                if (beforeState.eligibleJobIds().contains(j.jobId())) {
+                    continue;
+                }
+                double beforeScore = JobService.score(j, beforeHave);
+                unlocked.add(new UnlockedSample(j, beforeScore, afterScore));
+            }
+        }
+        unlocked.sort(Comparator.comparingInt((UnlockedSample s) -> hasPositiveSalary(s.job()) ? 0 : 1)
+                .thenComparingLong(s -> hasPositiveSalary(s.job()) ? -s.job().salaryAvg() : 0L)
+                .thenComparingDouble(s -> -s.afterScore())
+                .thenComparing(s -> s.job().jobId()));
+
+        List<Map<String, Object>> newlyUnlockedSamples = new ArrayList<>(5);
+        for (int i = 0; i < Math.min(5, unlocked.size()); i++) {
+            UnlockedSample s = unlocked.get(i);
+            Snapshot.Job j = s.job();
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("jobId", j.jobId());
+            item.put("jobTitle", j.title());
+            item.put("companyName", j.company());
+            item.put("city", j.city());
+            item.put("cityTier", j.tier());
+            item.put("salaryAvg", j.salaryAvg());
+            item.put("educationLevel", j.educationLevel());
+            item.put("beforeScore", Rows.round(s.beforeScore(), 4));
+            item.put("afterScore", Rows.round(s.afterScore(), 4));
+            newlyUnlockedSamples.add(item);
+        }
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("before", beforeState.toMap());
+        out.put("after", afterState.toMap());
+        out.put("delta", delta);
+        out.put("newlyUnlockedSamples", newlyUnlockedSamples);
+        return out;
+    }
+
+    private record SimState(double match, int eligible, int totalInGroup, String scopeUsed, boolean fallback,
+                            String educationLevel, int salarySampleN, Long salaryP25, Long salaryMedian, Long salaryP75,
+                            Set<String> eligibleJobIds, double[] scores) {
+        Map<String, Object> toMap() {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("match", Rows.round(match, 4));
+            m.put("eligible", eligible);
+            m.put("totalInGroup", totalInGroup);
+            m.put("scopeUsed", scopeUsed);
+            m.put("fallback", fallback);
+            m.put("educationLevel", educationLevel);
+            m.put("salarySampleN", salarySampleN);
+            m.put("salaryP25", salaryP25);
+            m.put("salaryMedian", salaryMedian);
+            m.put("salaryP75", salaryP75);
+            return m;
+        }
+    }
+
+    private static SimState evaluateSimState(Ctx c) {
+        double got = 0;
+        for (Snapshot.GroupSkill s : c.t) {
+            got += s.weight() * c.mine.getOrDefault(s.skillId(), 0.0);
+        }
+        double match = c.sumW > 0 ? got / c.sumW : 0.0;
+        Set<String> have = c.mine.keySet();
+        Set<String> eligIds = new HashSet<>();
+        List<Long> eligSalaries = new ArrayList<>();
+        double[] scores = new double[c.eduOkJobs.size()];
+        for (int i = 0; i < c.eduOkJobs.size(); i++) {
+            Snapshot.Job j = c.eduOkJobs.get(i);
+            double sc = JobService.score(j, have);
+            scores[i] = sc;
+            if (sc > 0 && sc >= c.theta - 1e-9) {
+                eligIds.add(j.jobId());
+                if (j.salaryAvg() != null && j.salaryAvg() > 0) {
+                    eligSalaries.add(j.salaryAvg());
+                }
+            }
+        }
+        long[] sorted = sortedSalaries(eligSalaries);
+        return new SimState(match, eligIds.size(), c.groupJobs.size(), c.scopeUsed, c.fallback,
+                c.target.educationLevel(), sorted.length, percentile(sorted, 0.25), percentile(sorted, 0.5),
+                percentile(sorted, 0.75), eligIds, scores);
+    }
+
+    // ---------------------------------------------------------------- 黄金技术栈推荐（Feature 4：Louvain 社区 × Lift 共现）
+
+    public record GoldenStacksReq(String category, String regionScope, String educationLevel, Double theta,
+                                  List<ProfileSkill> skills) {
+    }
+
+    public Map<String, Object> goldenStacks(long userId, GoldenStacksReq rawReq) {
+        GoldenStacksReq req = rawReq == null ? new GoldenStacksReq(null, null, null, null, null) : rawReq;
+        Snapshot snap = index.get();
+        Target saved = (notBlank(req.category()) && notBlank(req.regionScope()) && notBlank(req.educationLevel()))
+                ? null : target(userId);
+        String cat = resolveCategory(snap, req.category(), saved == null ? null : saved.category());
+        String regionScope = resolveScope(req.regionScope(), saved == null ? null : saved.regionScope());
+        String educationLevel = resolveEdu(snap, req.educationLevel(), saved == null ? null : saved.educationLevel());
+        double theta = validTheta(req.theta());
+        Target target = new Target(cat, regionScope, educationLevel);
+        Map<String, Double> mine = loadMine(userId, snap, req.skills());
+        Set<String> have = mine.keySet();
+
+        Ctx c = buildCtx(snap, target, theta, mine);
+        double[] baseScores = scores(c, have);
+
+        Map<String, Double> trackWeights = new HashMap<>();
+        List<Snapshot.GroupSkill> groupProfile = snap.group(cat, c.scopeUsed);
+        if (groupProfile.isEmpty() && !"ALL".equals(c.scopeUsed)) {
+            groupProfile = snap.group(cat, "ALL");
+        }
+        for (Snapshot.GroupSkill gs : groupProfile) {
+            trackWeights.put(gs.skillId(), gs.weight());
+        }
+
+        String scopeUsed = target.category();
+        boolean fallback = false;
+        GroupedCommunities grouped = groupActiveCommunities(snap, snap.communities(scopeUsed));
+        if (!"ALL".equals(scopeUsed) && (grouped.activeNodeCount() < 6 || grouped.byComm().isEmpty())) {
+            scopeUsed = "ALL";
+            fallback = true;
+            grouped = groupActiveCommunities(snap, snap.communities("ALL"));
+        }
+        Map<Integer, List<Snapshot.CommunityNode>> byComm = grouped.byComm();
+
+        Map<String, List<Snapshot.CooccurEdge>> cooccurAdj = snap.cooccurs(scopeUsed);
+        if (cooccurAdj.isEmpty() && !"ALL".equals(scopeUsed)) {
+            cooccurAdj = snap.cooccurs("ALL");
+        }
+
+        List<Snapshot.Job> evalJobs;
+        if (!"ALL".equals(scopeUsed)) {
+            evalJobs = !c.eduOkJobs.isEmpty() ? c.eduOkJobs : c.groupJobs;
+        } else {
+            int myRank = snap.eduRank.getOrDefault(target.educationLevel(), 2);
+            String regionUsed = c.scopeUsed;
+            List<Snapshot.Job> filtered = snap.jobs.stream()
+                    .filter(j -> j.lvTotal() > 0 && j.eduRank() <= myRank
+                            && ("ALL".equals(regionUsed) || regionUsed.equals(j.tier())))
+                    .toList();
+            evalJobs = filtered.isEmpty() ? snap.jobs : filtered;
+        }
+        Set<Snapshot.Job> evalSet = Collections.newSetFromMap(new IdentityHashMap<>(Math.max(16, evalJobs.size())));
+        evalSet.addAll(evalJobs);
+
+        record StackCand(int communityId, boolean hasFoundation, boolean hasMissing, int unlockJobs, double avgLift,
+                         int stackJobCnt, double trackWeightSum, Map<String, Object> data) {
+        }
+
+        List<StackCand> cands = new ArrayList<>();
+        for (Map.Entry<Integer, List<Snapshot.CommunityNode>> entry : byComm.entrySet()) {
+            int commId = entry.getKey();
+            List<Snapshot.CommunityNode> members = new ArrayList<>(entry.getValue());
+            if (members.size() < 2) {
+                continue;
+            }
+            members.sort(Comparator
+                    .comparingInt((Snapshot.CommunityNode n) -> trackWeights.getOrDefault(n.skillId(), 0.0) > 0 ? 0 : 1)
+                    .thenComparingDouble(n -> -trackWeights.getOrDefault(n.skillId(), 0.0))
+                    .thenComparingDouble(n -> -n.weightedDegree())
+                    .thenComparing(Snapshot.CommunityNode::skillId));
+
+            List<Snapshot.CommunityNode> coreNodes = members.size() > 6 ? members.subList(0, 6) : members;
+            Set<String> commSkillIds = new HashSet<>();
+            for (Snapshot.CommunityNode n : members) {
+                commSkillIds.add(n.skillId());
+            }
+
+            List<Map<String, Object>> ownedSkills = new ArrayList<>();
+            List<Map<String, Object>> missingSkills = new ArrayList<>();
+            Set<String> missingIds = new LinkedHashSet<>();
+            int missingHours = 0;
+            double trackWeightSum = 0;
+            Map<String, Double> anchorLiftByPair = new LinkedHashMap<>();
+
+            for (Snapshot.CommunityNode n : coreNodes) {
+                SkillDict.Skill sk = snap.dict.skill(n.skillId());
+                String skillName = notBlank(sk.name()) ? sk.name() : n.skillName();
+                trackWeightSum += trackWeights.getOrDefault(n.skillId(), 0.0);
+                if (mine.containsKey(n.skillId())) {
+                    Map<String, Object> om = new LinkedHashMap<>();
+                    om.put("skillId", n.skillId());
+                    om.put("skillName", skillName);
+                    om.put("categoryL1", sk.l1());
+                    om.put("userLevel", mine.get(n.skillId()) < 1.0 ? "familiar" : "proficient");
+                    ownedSkills.add(om);
+                } else {
+                    int cost = learnCost(snap, n.skillId());
+                    int hours = cost * HOURS_PER_COST;
+                    missingHours += hours;
+                    missingIds.add(n.skillId());
+
+                    List<Snapshot.CooccurEdge> edges = cooccurAdj.getOrDefault(n.skillId(), List.of());
+                    Snapshot.CooccurEdge bestEdge = null;
+                    if (!have.isEmpty()) {
+                        bestEdge = bestCooccurEdge(edges, have, n.skillId());
+                    }
+                    if (bestEdge == null) {
+                        bestEdge = bestCooccurEdge(edges, commSkillIds, n.skillId());
+                    }
+
+                    String topAnchor = null;
+                    Double lift = null;
+                    Double conf = null;
+                    Long pairCnt = null;
+                    if (bestEdge != null) {
+                        SkillDict.Skill peerSk = snap.dict.skill(bestEdge.peerId());
+                        topAnchor = notBlank(bestEdge.peerName()) ? bestEdge.peerName()
+                                : (peerSk != null ? peerSk.name() : bestEdge.peerId());
+                        lift = Rows.round(bestEdge.lift(), 4);
+                        conf = Rows.round(bestEdge.reverseConf(), 4);
+                        pairCnt = bestEdge.pairCnt();
+                        String a = n.skillId();
+                        String b = bestEdge.peerId();
+                        String pairKey = a.compareTo(b) < 0 ? a + "|" + b : b + "|" + a;
+                        anchorLiftByPair.putIfAbsent(pairKey, bestEdge.lift());
+                    }
+
+                    Map<String, Object> mm = new LinkedHashMap<>();
+                    mm.put("skillId", n.skillId());
+                    mm.put("skillName", skillName);
+                    mm.put("categoryL1", sk.l1());
+                    mm.put("learnCost", cost);
+                    mm.put("hours", hours);
+                    mm.put("topAnchor", topAnchor);
+                    mm.put("lift", lift);
+                    mm.put("conf", conf);
+                    mm.put("pairCnt", pairCnt);
+                    missingSkills.add(mm);
+                }
+            }
+
+            // 真实岗位统计：top 3–4 核心技能中命中 >= 2 个为组合栈岗位，严格命中 == 1 个为单技能对比基线
+            int coreLimit = Math.min(4, coreNodes.size());
+            List<String> coreIds = new ArrayList<>(coreLimit);
+            for (int i = 0; i < coreLimit; i++) {
+                coreIds.add(coreNodes.get(i).skillId());
+            }
+            int stackJobCnt = 0;
+            List<Long> stackSalaries = new ArrayList<>();
+            List<Long> singleSalaries = new ArrayList<>();
+            if (!evalJobs.isEmpty()) {
+                if (!snap.jobsBySkill.isEmpty()) {
+                    IdentityHashMap<Snapshot.Job, Integer> hitCounts = new IdentityHashMap<>();
+                    for (String sid : coreIds) {
+                        for (Snapshot.Job j : snap.jobsBySkill.getOrDefault(sid, List.of())) {
+                            if (evalSet.contains(j)) {
+                                hitCounts.merge(j, 1, Integer::sum);
+                            }
+                        }
+                    }
+                    for (Map.Entry<Snapshot.Job, Integer> he : hitCounts.entrySet()) {
+                        int hits = he.getValue();
+                        Snapshot.Job j = he.getKey();
+                        if (hits == 1) {
+                            if (j.salaryAvg() != null && j.salaryAvg() > 0) {
+                                singleSalaries.add(j.salaryAvg());
+                            }
+                        } else if (hits >= 2) {
+                            stackJobCnt++;
+                            if (j.salaryAvg() != null && j.salaryAvg() > 0) {
+                                stackSalaries.add(j.salaryAvg());
+                            }
+                        }
+                    }
+                } else {
+                    for (Snapshot.Job j : evalJobs) {
+                        int hits = 0;
+                        for (String sid : coreIds) {
+                            if (j.lv().containsKey(sid)) {
+                                hits++;
+                            }
+                        }
+                        if (hits == 1) {
+                            if (j.salaryAvg() != null && j.salaryAvg() > 0) {
+                                singleSalaries.add(j.salaryAvg());
+                            }
+                        } else if (hits >= 2) {
+                            stackJobCnt++;
+                            if (j.salaryAvg() != null && j.salaryAvg() > 0) {
+                                stackSalaries.add(j.salaryAvg());
+                            }
+                        }
+                    }
+                }
+            }
+            Long stackMedianSalary = percentile(sortedSalaries(stackSalaries), 0.5);
+            Long singleMedianSalary = percentile(sortedSalaries(singleSalaries), 0.5);
+            Double bundlePremium = (singleMedianSalary != null && singleMedianSalary > 0 && stackMedianSalary != null)
+                    ? Rows.round((stackMedianSalary - singleMedianSalary) / (double) singleMedianSalary, 4)
+                    : null;
+
+            int unlockJobs = 0;
+            if (!missingIds.isEmpty()) {
+                for (int i = 0; i < baseScores.length; i++) {
+                    if (baseScores[i] > 0 && baseScores[i] >= theta - 1e-9) {
+                        continue;
+                    }
+                    Snapshot.Job j = c.eduOkJobs.get(i);
+                    double addLv = 0;
+                    for (String sid : missingIds) {
+                        Double lv = j.lv().get(sid);
+                        if (lv != null) {
+                            addLv += lv;
+                        }
+                    }
+                    if (addLv > 0) {
+                        double afterScore = baseScores[i] + addLv / j.lvTotal();
+                        if (afterScore > 0 && afterScore >= theta - 1e-9) {
+                            unlockJobs++;
+                        }
+                    }
+                }
+            }
+
+            // 平均 Lift：优先聚合社区核心内部无向边；无内部边时才回退到锚点边
+            Map<String, Double> liftByPair = new LinkedHashMap<>();
+            Set<String> coreAllSet = new HashSet<>();
+            for (Snapshot.CommunityNode n : coreNodes) {
+                coreAllSet.add(n.skillId());
+            }
+            for (Snapshot.CommunityNode n : coreNodes) {
+                String u = n.skillId();
+                for (Snapshot.CooccurEdge edge : cooccurAdj.getOrDefault(u, List.of())) {
+                    String v = edge.peerId();
+                    if (coreAllSet.contains(v) && u.compareTo(v) < 0) {
+                        liftByPair.putIfAbsent(u + "|" + v, edge.lift());
+                    }
+                }
+            }
+            if (liftByPair.isEmpty()) {
+                anchorLiftByPair.forEach(liftByPair::putIfAbsent);
+            }
+            double liftSum = 0;
+            for (double l : liftByPair.values()) {
+                liftSum += l;
+            }
+            double avgLift = liftByPair.isEmpty() ? 0.0 : Rows.round(liftSum / liftByPair.size(), 4);
+            double completion = Rows.round(ownedSkills.size() / (double) coreNodes.size(), 4);
+
+            String label = null;
+            for (Snapshot.CommunityNode n : coreNodes) {
+                if (notBlank(n.communityLabel())) {
+                    label = n.communityLabel().strip();
+                    break;
+                }
+            }
+            if (label == null) {
+                List<String> topNames = new ArrayList<>();
+                for (int i = 0; i < Math.min(3, coreNodes.size()); i++) {
+                    SkillDict.Skill sk = snap.dict.skill(coreNodes.get(i).skillId());
+                    topNames.add(sk != null && notBlank(sk.name()) ? sk.name() : coreNodes.get(i).skillId());
+                }
+                label = String.join(" · ", topNames);
+            }
+
+            Map<String, Object> stack = new LinkedHashMap<>();
+            stack.put("communityId", commId);
+            stack.put("communityLabel", label);
+            stack.put("ownedSkills", ownedSkills);
+            stack.put("missingSkills", missingSkills);
+            stack.put("stackJobCnt", stackJobCnt);
+            stack.put("stackMedianSalary", stackMedianSalary);
+            stack.put("singleMedianSalary", singleMedianSalary);
+            stack.put("bundlePremium", bundlePremium);
+            stack.put("unlockJobs", unlockJobs);
+            stack.put("missingHours", missingHours);
+            stack.put("avgLift", avgLift);
+            stack.put("completion", completion);
+
+            boolean hasFoundation = !ownedSkills.isEmpty() && !missingSkills.isEmpty();
+            cands.add(new StackCand(commId, hasFoundation, !missingSkills.isEmpty(), unlockJobs, avgLift,
+                    stackJobCnt, trackWeightSum, stack));
+        }
+
+        int maxUnlock = cands.stream().mapToInt(StackCand::unlockJobs).max().orElse(0);
+        double maxLift = cands.stream().mapToDouble(sc -> Math.max(0.0, Math.min(sc.avgLift(), 5.0))).max().orElse(0.0);
+        int maxJobCnt = cands.stream().mapToInt(StackCand::stackJobCnt).max().orElse(0);
+        double maxTrack = cands.stream().mapToDouble(StackCand::trackWeightSum).max().orElse(0.0);
+
+        cands.sort(Comparator.comparingDouble((StackCand sc) -> {
+            double normUnlock = maxUnlock > 0 ? sc.unlockJobs() / (double) maxUnlock : 0.0;
+            double normLift = maxLift > 0 ? Math.max(0.0, Math.min(sc.avgLift(), 5.0)) / maxLift : 0.0;
+            double normJobCnt = maxJobCnt > 0 ? Math.log1p(sc.stackJobCnt()) / Math.log1p(maxJobCnt) : 0.0;
+            double normTrack = maxTrack > 0 ? sc.trackWeightSum() / maxTrack : 0.0;
+            double score = (sc.hasMissing() ? 1.0 : 0.0)
+                    + (sc.hasFoundation() ? 0.45 : 0.0)
+                    + normUnlock * 0.35
+                    + normJobCnt * 0.20
+                    + normLift * 0.15
+                    + normTrack * 0.10;
+            return -score;
+        }).thenComparingInt(sc -> -sc.unlockJobs())
+                .thenComparingInt(sc -> -sc.stackJobCnt())
+                .thenComparingDouble(sc -> -sc.avgLift())
+                .thenComparingInt(StackCand::communityId));
+
+        List<Map<String, Object>> stacks = new ArrayList<>(Math.min(4, cands.size()));
+        for (int i = 0; i < Math.min(4, cands.size()); i++) {
+            stacks.add(cands.get(i).data());
+        }
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("category", target.category());
+        out.put("categoryCn", snap.categoryCn.get(target.category()));
+        out.put("scopeUsed", scopeUsed);
+        out.put("fallback", fallback);
+        out.put("regionScopeUsed", c.scopeUsed);
+        out.put("regionFallback", c.fallback);
+        out.put("stacks", stacks);
+        return out;
+    }
+
+    // ---------------------------------------------------------------- 分析通用辅助方法
+
+    private record GroupedCommunities(int activeNodeCount, Map<Integer, List<Snapshot.CommunityNode>> byComm) {
+    }
+
+    private static GroupedCommunities groupActiveCommunities(Snapshot snap, List<Snapshot.CommunityNode> nodes) {
+        Map<Integer, List<Snapshot.CommunityNode>> raw = new LinkedHashMap<>();
+        Map<Integer, Set<String>> seenInComm = new HashMap<>();
+        int activeNodes = 0;
+        for (Snapshot.CommunityNode n : nodes) {
+            SkillDict.Skill sk = snap.dict.skill(n.skillId());
+            if (sk == null || !sk.active()) {
+                continue;
+            }
+            if (seenInComm.computeIfAbsent(n.communityId(), k -> new HashSet<>()).add(n.skillId())) {
+                raw.computeIfAbsent(n.communityId(), k -> new ArrayList<>()).add(n);
+                activeNodes++;
+            }
+        }
+        Map<Integer, List<Snapshot.CommunityNode>> valid = new LinkedHashMap<>();
+        for (Map.Entry<Integer, List<Snapshot.CommunityNode>> e : raw.entrySet()) {
+            if (e.getValue().size() >= 2) {
+                valid.put(e.getKey(), e.getValue());
+            }
+        }
+        return new GroupedCommunities(activeNodes, valid);
+    }
+
+    private static boolean hasPositiveSalary(Snapshot.Job j) {
+        return j.salaryAvg() != null && j.salaryAvg() > 0;
+    }
+
+    private Map<String, Double> loadMine(long userId, Snapshot snap, List<ProfileSkill> reqSkills) {
+        Map<String, Double> mine = new LinkedHashMap<>();
+        if (reqSkills != null) {
+            if (reqSkills.size() > 200) {
+                throw ApiException.bad("技能不超过 200 项");
+            }
+            for (ProfileSkill s : reqSkills) {
+                if (s == null || !notBlank(s.skillId())) {
+                    continue;
+                }
+                SkillDict.Skill k = snap.dict.skill(s.skillId().strip());
+                if (k == null || !k.active()) {
+                    continue;
+                }
+                mine.merge(k.id(), "familiar".equals(level(s.level())) ? 0.5 : 1.0, Math::max);
+            }
+        } else {
+            for (Map<String, Object> r : jdbc.queryForList(
+                    "SELECT skill_id, level FROM student_skill_profile WHERE user_id = ?", userId)) {
+                String rawId = (String) r.get("skill_id");
+                if (!notBlank(rawId)) {
+                    continue;
+                }
+                SkillDict.Skill k = snap.dict.skill(rawId.strip());
+                if (k == null || !k.active()) {
+                    continue;
+                }
+                mine.merge(k.id(), "familiar".equals(r.get("level")) ? 0.5 : 1.0, Math::max);
+            }
+        }
+        return mine;
+    }
+
+    private static Ctx buildCtx(Snapshot snap, Target target, double theta, Map<String, Double> mine) {
+        Ctx c = new Ctx();
+        c.snap = snap;
+        c.target = target;
+        c.theta = theta;
+        c.mine = new LinkedHashMap<>(mine);
+        String cat = target.category();
+        c.scopeUsed = target.regionScope();
+        List<Snapshot.GroupSkill> g = snap.group(cat, c.scopeUsed);
+        if (!"ALL".equals(c.scopeUsed) && (g.isEmpty() || g.get(0).nGroup() < MIN_GROUP)) {
+            c.scopeUsed = "ALL";
+            c.fallback = true;
+            g = snap.group(cat, "ALL");
+        }
+        c.nGroup = g.isEmpty() ? 0 : g.get(0).nGroup();
+        c.t = g.subList(0, Math.min(TOP_T, g.size()));
+        c.sumW = c.t.stream().mapToDouble(Snapshot.GroupSkill::weight).sum();
+        int myRank = snap.eduRank.getOrDefault(target.educationLevel(), 2);
+        String scope = c.scopeUsed;
+        c.groupJobs = snap.jobs.stream()
+                .filter(j -> cat.equals(j.category()) && ("ALL".equals(scope) || scope.equals(j.tier())) && j.lvTotal() > 0)
+                .toList();
+        c.eduOkJobs = c.groupJobs.stream().filter(j -> j.eduRank() <= myRank).toList();
+        return c;
+    }
+
+    private static Snapshot.CooccurEdge bestCooccurEdge(List<Snapshot.CooccurEdge> edges, Set<String> allowedPeers,
+                                                        String selfId) {
+        Snapshot.CooccurEdge best = null;
+        for (Snapshot.CooccurEdge e : edges) {
+            if (e == null || e.peerId() == null || e.peerId().equals(selfId) || !allowedPeers.contains(e.peerId())) {
+                continue;
+            }
+            if (best == null
+                    || e.lift() > best.lift() + 1e-12
+                    || (Math.abs(e.lift() - best.lift()) <= 1e-12 && e.pairCnt() > best.pairCnt())) {
+                best = e;
+            }
+        }
+        return best;
+    }
+
+    private static int countEligible(List<Snapshot.Job> eduOkJobs, Set<String> have, double theta) {
+        int n = 0;
+        for (Snapshot.Job j : eduOkJobs) {
+            double sc = JobService.score(j, have);
+            if (sc > 0 && sc >= theta - 1e-9) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    private static Long medianSalaryOfJobs(List<Snapshot.Job> jobs) {
+        List<Long> sal = new ArrayList<>();
+        for (Snapshot.Job j : jobs) {
+            if (j.salaryAvg() != null && j.salaryAvg() > 0) {
+                sal.add(j.salaryAvg());
+            }
+        }
+        return percentile(sortedSalaries(sal), 0.5);
+    }
+
+    private static long[] sortedSalaries(List<Long> values) {
+        if (values == null || values.isEmpty()) {
+            return new long[0];
+        }
+        long[] arr = new long[values.size()];
+        for (int i = 0; i < values.size(); i++) {
+            arr[i] = values.get(i);
+        }
+        Arrays.sort(arr);
+        return arr;
+    }
+
+    private static Long percentile(long[] sorted, double p) {
+        if (sorted == null || sorted.length == 0) {
+            return null;
+        }
+        if (sorted.length == 1) {
+            return sorted[0];
+        }
+        double pos = p * (sorted.length - 1);
+        int lo = (int) Math.floor(pos);
+        int hi = (int) Math.ceil(pos);
+        if (lo == hi) {
+            return sorted[lo];
+        }
+        double val = sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
+        return Math.round(val);
+    }
+
+    private static double validTheta(Double theta) {
+        double t = theta == null ? 0.6 : theta;
+        if (Double.isNaN(t) || Double.isInfinite(t) || t < 0.01 || t > 1.0) {
+            throw ApiException.bad("theta 须在 [0.01, 1]");
+        }
+        return t;
+    }
+
+    private static String resolveCategory(Snapshot snap, String requested, String saved) {
+        String cat = notBlank(requested) ? requested.strip() : (notBlank(saved) ? saved.strip() : "data_bigdata");
+        if (!snap.categoryCn.isEmpty() && !snap.categoryCn.containsKey(cat)) {
+            throw ApiException.bad("岗位类别无效：" + cat);
+        }
+        return cat;
+    }
+
+    private static String resolveScope(String requested, String saved) {
+        String sc = notBlank(requested) ? requested.strip() : (notBlank(saved) ? saved.strip() : "ALL");
+        if (!SCOPES.contains(sc)) {
+            throw ApiException.bad("regionScope 只能是 ALL / 一线 / 新一线 / 其他");
+        }
+        return sc;
+    }
+
+    private static String resolveEdu(Snapshot snap, String requested, String saved) {
+        String ed = notBlank(requested) ? requested.strip() : (notBlank(saved) ? saved.strip() : "本科");
+        if (!snap.eduRank.isEmpty() && !snap.eduRank.containsKey(ed)) {
+            throw ApiException.bad("学历无效：" + ed);
+        }
+        return ed;
+    }
+
+    private static boolean notBlank(String s) {
+        return s != null && !s.isBlank();
     }
 }

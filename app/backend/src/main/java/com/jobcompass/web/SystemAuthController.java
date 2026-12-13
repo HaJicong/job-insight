@@ -45,6 +45,7 @@ public class SystemAuthController {
         m.put("syncedAt", s.batch == null ? null : Rows.iso(s.batch.syncedAt()));
         m.put("llmEnabled", llm.enabled());
         m.put("llmModel", llm.model());
+        m.put("llmCircuit", llm.enabled() ? llm.circuitState() : null);
         m.put("demoLogin", auth.demoAvailable());
         m.put("version", props.version());
         m.put("indexJobs", s.jobs.size());

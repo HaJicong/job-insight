@@ -24,7 +24,7 @@ public class AgentController {
         this.agent = agent;
     }
 
-    public record AskReq(String question, Long sessionId) {
+    public record AskReq(String question, Long sessionId, Boolean resetContext) {
     }
 
     public record SqlReq(String sql) {
@@ -32,7 +32,7 @@ public class AgentController {
 
     @PostMapping("/ask")
     public ApiResponse<Map<String, Object>> ask(@RequestBody AskReq req) {
-        return ApiResponse.ok(agent.ask(AuthUser.current().id(), req.question(), req.sessionId()));
+        return ApiResponse.ok(agent.ask(AuthUser.current().id(), req.question(), req.sessionId(), req.resetContext()));
     }
 
     @PostMapping("/validate")

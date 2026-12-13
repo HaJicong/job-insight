@@ -57,7 +57,7 @@ public class DataConfig {
     private static HikariDataSource pool(AppProps p, String db, String user, String password, int max, String name) {
         HikariDataSource ds = new HikariDataSource();
         ds.setPoolName(name);
-        ds.setJdbcUrl("jdbc:mariadb://" + p.dbHost() + ":" + p.dbPort() + "/" + db + "?connectTimeout=5000");
+        ds.setJdbcUrl("jdbc:mariadb://" + p.dbHost() + ":" + p.dbPort() + "/" + db + "?connectTimeout=5000&socketTimeout=30000");
         ds.setUsername(user);
         ds.setPassword(password == null ? "" : password);
         ds.setMaximumPoolSize(max);
