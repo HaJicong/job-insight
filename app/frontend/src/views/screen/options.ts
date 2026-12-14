@@ -249,8 +249,8 @@ export function cloudOption(rows: SkillRank[], obsidian = false) {
         rotationRange: [0, 0],
         gridSize: obsidian ? 3 : 4,
         drawOutOfBound: false,
-        shrinkToFit: true,
-        layoutAnimation: true,
+        shrinkToFit: false,
+        layoutAnimation: false,
         textStyle: { fontFamily: cssVar('--font-sans'), fontWeight: 600 },
         emphasis: {
           focus: 'self',

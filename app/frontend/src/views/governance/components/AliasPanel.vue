@@ -2,7 +2,7 @@
 /**
  * 别名规则（S7 tab 3）：skill_alias_pending 的别名 / 黑名单列表（按状态筛选）+ 新增规则（createAlias，后端算 normKey，即时生效）。
  */
-import { computed, h, onMounted, ref, watch } from 'vue';
+import { computed, h, onMounted, ref, shallowRef } from 'vue';
 import { NButton, NDataTable, NInput, NRadioButton, NRadioGroup, NTag, useMessage, type DataTableColumns } from 'naive-ui';
 import { Ban, Link2, Plus } from 'lucide-vue-next';
 import GlassCard from '@/components/common/GlassCard.vue';
@@ -17,25 +17,37 @@ import { aliasActionText, aliasStatusText } from '../labels';
 const message = useMessage();
 const dims = useDimsStore();
 
-const rows = ref<AliasRow[]>([]);
+const allRows = shallowRef<AliasRow[] | null>(null);
 const loading = ref(true);
 const error = ref('');
 const status = ref<AliasStatus | 'all'>('all');
 const freshId = ref<number | null>(null);
+let loadSeq = 0;
 
-async function load() {
+const rows = computed<AliasRow[]>(() => {
+  const list = allRows.value ?? [];
+  return status.value === 'all' ? list : list.filter((r) => r.status === status.value);
+});
+
+async function load(force = false) {
+  if (!force && allRows.value !== null) return;
+  if (force) allRows.value = null;
+  const seq = ++loadSeq;
   loading.value = true;
   error.value = '';
   try {
-    rows.value = await listAliases(status.value === 'all' ? undefined : status.value);
+    const list = await listAliases();
+    if (seq === loadSeq) allRows.value = list;
   } catch (e) {
-    error.value = (e as Error).message;
-    rows.value = [];
+    if (seq === loadSeq) {
+      error.value = (e as Error).message;
+      allRows.value = null;
+    }
   } finally {
-    loading.value = false;
+    if (seq === loadSeq) loading.value = false;
   }
 }
-watch(status, load);
+
 onMounted(() => {
   void load();
   void dims.loadSkills().catch(() => undefined);
@@ -56,10 +68,11 @@ async function save() {
       skillId: form.value.action === 'alias' ? form.value.skillId! : undefined,
       reason: form.value.reason.trim() || undefined,
     });
-    if (status.value === 'all' || status.value === row.status) rows.value = [row, ...rows.value];
     freshId.value = row.id;
     message.success(row.action === 'alias' ? `已登记：${row.normKey} → ${row.skillName ?? row.skillId}` : `已拉黑：${row.normKey}`);
     form.value = { text: '', action: form.value.action, skillId: null, reason: '' };
+    allRows.value = null;
+    await load();
   } catch (e) {
     message.error((e as Error).message);
   } finally {
@@ -73,11 +86,10 @@ async function decide(row: AliasRow, action: 'approve' | 'reject') {
   deciding.value = row.id;
   try {
     const next = await decideAlias(row.id, action);
-    rows.value = status.value === 'all' || status.value === next.status
-      ? rows.value.map((r) => (r.id === next.id ? next : r))
-      : rows.value.filter((r) => r.id !== next.id);
     freshId.value = next.id;
     message.success(action === 'approve' ? `已批准：${next.normKey}` : `已驳回：${next.normKey}`);
+    allRows.value = null;
+    await load();
   } catch (e) {
     message.error((e as Error).message);
   } finally {

@@ -1,4 +1,5 @@
 /** §2.7 S7 标签治理中心（管理员） */
+import { cachedRequest } from './cache';
 import { download, get, post } from './http';
 import type {
   AliasRow,
@@ -51,7 +52,8 @@ export const decideAlias = (id: number, action: 'approve' | 'reject') =>
   post<AliasRow>(`/admin/skills/alias/${id}/decide`, { action });
 
 /** GET /api/admin/llm/eval：多模型评测结果 */
-export const getLlmEval = () => get<LlmEval[]>('/admin/llm/eval');
+export const getLlmEval = () =>
+  cachedRequest('admin:llmEval', () => get<LlmEval[]>('/admin/llm/eval'), { ttlMs: 5 * 60_000 });
 
 /** GET /api/admin/quality：DQ 断言与最新批次各表行数 */
 export const getQuality = () => get<QualityResult>('/admin/quality');

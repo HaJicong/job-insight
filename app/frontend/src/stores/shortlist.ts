@@ -1,6 +1,6 @@
 /** 学生意向岗位备选池与横向对比池（Pinia setup store；compareIds 持久化在 sessionStorage）。 */
 import { defineStore } from 'pinia';
-import { computed, ref, watch } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import { deleteBookmark, listBookmarks, saveBookmark, updateBookmark } from '@/api/career';
 import { ApiError } from '@/api/http';
 import type {
@@ -60,7 +60,7 @@ function writeCompareIds(ids: string[]): void {
 export const useShortlistStore = defineStore('shortlist', () => {
   const auth = useAuthStore();
 
-  const items = ref<BookmarkItem[]>([]);
+  const items = shallowRef<BookmarkItem[]>([]);
   const counts = ref<BookmarkCounts>(emptyCounts());
   const tableReady = ref(true);
   const loaded = ref(false);
@@ -70,6 +70,7 @@ export const useShortlistStore = defineStore('shortlist', () => {
 
   let fullSynced = false;
   let lastStatus: BookmarkStatus | undefined;
+  let lastLoadedAt = 0;
   let reloadSeq = 0;
 
   const bookmarkedMap = computed<Record<string, BookmarkItem>>(() => {
@@ -105,6 +106,9 @@ export const useShortlistStore = defineStore('shortlist', () => {
       counts.value = res.counts ?? emptyCounts();
       loaded.value = true;
       fullSynced = status === undefined || !ready;
+      if (fullSynced) {
+        lastLoadedAt = Date.now();
+      }
       if (!ready) {
         loadError.value = TABLE_UNREADY_MSG;
       }
@@ -116,6 +120,7 @@ export const useShortlistStore = defineStore('shortlist', () => {
         counts.value = emptyCounts();
         loaded.value = true;
         fullSynced = true;
+        lastLoadedAt = Date.now();
         loadError.value = TABLE_UNREADY_MSG;
         return;
       }
@@ -127,9 +132,10 @@ export const useShortlistStore = defineStore('shortlist', () => {
     }
   }
 
-  async function ensureLoaded(): Promise<void> {
+  async function ensureLoaded(maxAgeMs = 60_000): Promise<void> {
     if (!auth.isAuthenticated) return;
-    if ((loaded.value && fullSynced) || loading.value) return;
+    if (loading.value) return;
+    if (loaded.value && fullSynced && Date.now() - lastLoadedAt < maxAgeMs) return;
     await reload();
   }
 
@@ -140,11 +146,43 @@ export const useShortlistStore = defineStore('shortlist', () => {
     try {
       if (currentlyBookmarked) {
         await deleteBookmark(id);
-        await reload();
+        reloadSeq += 1;
+        loading.value = false;
+        const existing = items.value.find((it) => it.jobId === id);
+        if (existing) {
+          items.value = items.value.filter((it) => it.jobId !== id);
+          counts.value = {
+            ...counts.value,
+            all: Math.max(0, counts.value.all - 1),
+            [existing.status]: Math.max(0, counts.value[existing.status] - 1),
+          };
+        }
         return { ok: true, bookmarked: false, message: '已移出意向备选池' };
       }
-      await saveBookmark({ jobId: id });
-      await reload();
+      const saved = await saveBookmark({ jobId: id });
+      const status: BookmarkStatus = saved?.status ?? 'saved';
+      const nowIso = new Date().toISOString();
+      if (!items.value.some((it) => it.jobId === id)) {
+        const optimistic: BookmarkItem = {
+          jobId: id,
+          status,
+          note: saved?.note ?? null,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+          available: true,
+          matchScore: null,
+          salaryPct: null,
+          eduOk: null,
+        };
+        items.value = [optimistic, ...items.value];
+        counts.value = {
+          ...counts.value,
+          all: counts.value.all + 1,
+          [status]: counts.value[status] + 1,
+        };
+      }
+      lastLoadedAt = 0;
+      void reload();
       return { ok: true, bookmarked: true, message: '已加入意向备选池' };
     } catch (e: unknown) {
       if (e instanceof ApiError) {
@@ -207,6 +245,8 @@ export const useShortlistStore = defineStore('shortlist', () => {
     const res = await deleteBookmark(jobId);
     const existing = items.value.find((it) => it.jobId === jobId);
     if (existing) {
+      reloadSeq += 1;
+      loading.value = false;
       items.value = items.value.filter((it) => it.jobId !== jobId);
       counts.value = {
         ...counts.value,
@@ -246,20 +286,25 @@ export const useShortlistStore = defineStore('shortlist', () => {
     writeCompareIds(next);
   }
 
+  function reset(): void {
+    reloadSeq += 1;
+    items.value = [];
+    counts.value = emptyCounts();
+    loaded.value = false;
+    loading.value = false;
+    loadError.value = '';
+    tableReady.value = true;
+    fullSynced = false;
+    lastStatus = undefined;
+    lastLoadedAt = 0;
+    clearCompare();
+  }
+
   watch(
-    () => auth.isAuthenticated,
-    (authed) => {
-      if (!authed) {
-        reloadSeq += 1;
-        items.value = [];
-        counts.value = emptyCounts();
-        loaded.value = false;
-        loading.value = false;
-        loadError.value = '';
-        tableReady.value = true;
-        fullSynced = false;
-        lastStatus = undefined;
-        clearCompare();
+    () => [auth.isAuthenticated, auth.user?.id ?? null] as const,
+    ([authed, userId], prev) => {
+      if (!authed || (prev && prev[1] != null && prev[1] !== userId)) {
+        reset();
       }
     },
   );
@@ -284,5 +329,6 @@ export const useShortlistStore = defineStore('shortlist', () => {
     toggleCompare,
     clearCompare,
     setCompareIds,
+    reset,
   };
 });

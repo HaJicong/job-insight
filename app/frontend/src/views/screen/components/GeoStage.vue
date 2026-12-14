@@ -22,7 +22,10 @@ import { formatNumber, formatPercent, formatSalary } from '@/utils/format';
 import { asOption, extent, salaryColorIn, tierColor, tipRow, tipTitle } from '@/views/insight/shared';
 import { useDimsStore } from '@/stores/dims';
 
-const props = defineProps<{ cities: CityOpportunity[]; home: string; active: boolean }>();
+const props = withDefaults(
+  defineProps<{ cities: CityOpportunity[]; home: string; active: boolean; stageScale?: number }>(),
+  { stageScale: 1 },
+);
 const emit = defineEmits<{ 'update:home': [city: string] }>();
 
 const route = useRoute();
@@ -30,12 +33,20 @@ const dims = useDimsStore();
 const chart = ref<InstanceType<typeof BaseChart> | null>(null);
 const mode = ref<'pending' | '3d' | '2d'>('pending');
 
+const glDpr = computed(() =>
+  Math.max(1, Math.round(Math.min((typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1) * props.stageScale, 1.25) * 20) / 20),
+);
+const chartInitOptions = computed(() => ({ devicePixelRatio: glDpr.value }));
+
 const hubPresets = ['武汉', '北京', '上海', '深圳', '杭州', '成都'];
 
 function webglAvailable(): boolean {
   try {
     const c = document.createElement('canvas');
-    return Boolean(c.getContext('webgl2') || c.getContext('webgl'));
+    const gl = c.getContext('webgl2') || c.getContext('webgl');
+    if (!gl) return false;
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return true;
   } catch {
     return false;
   }
@@ -96,35 +107,45 @@ function cityTip(c: CityOpportunity) {
 
 // ---------------- 3D ----------------
 const brand = () => cssVar('--brand');
-function barData(focusName: string | null) {
+function barData(focusName: string | null = null) {
   const obsidian = isObsidian.value;
+  const dimTarget = obsidian ? '#161e2e' : cssVar('--bg-1');
+  const dimRatio = obsidian ? 0.06 : 0.08;
   return list.value.map((c) => {
-    const on = c.city === focusName;
+    const on = focusName != null && c.city === focusName;
     const isHub = c.city === homeCity.value?.city;
     const baseColor = barColorOf(c);
+    const emphasisColor = mix(baseColor, '#ffffff', obsidian ? 0.45 : 0.58);
+    const normalColor = isHub ? cssVar('--brand') : mix(baseColor, dimTarget, dimRatio);
+    const activeLabel = {
+      show: true,
+      distance: 1.6,
+      formatter: `${c.city}  ${formatNumber(c.jobCnt)}`,
+      color: cssVar('--text-1'),
+      fontSize: obsidian ? 15 : 18,
+      fontWeight: 700,
+      backgroundColor: obsidian ? 'rgba(9, 13, 21, 0.92)' : alpha(cssVar('--bg-1'), 0.88),
+      borderColor: obsidian ? 'rgba(45, 212, 230, 0.52)' : brand(),
+      borderWidth: obsidian ? 1 : 1.2,
+      padding: obsidian ? [5, 10] : [6, 11],
+      borderRadius: obsidian ? 4 : 5,
+    };
     return {
       name: c.city,
       value: [c.lng, c.lat, c.jobCnt],
       c,
       itemStyle: {
-        color: on ? mix(baseColor, '#ffffff', obsidian ? 0.45 : 0.58) : isHub ? cssVar('--brand') : baseColor,
-        opacity: on || isHub ? 1 : obsidian ? 0.94 : 0.92,
+        color: on ? emphasisColor : normalColor,
+        opacity: 1,
       },
-      label: on
-        ? {
-            show: true,
-            distance: 1.6,
-            formatter: `${c.city}  ${formatNumber(c.jobCnt)}`,
-            color: cssVar('--text-1'),
-            fontSize: obsidian ? 15 : 18,
-            fontWeight: 700,
-            backgroundColor: obsidian ? 'rgba(9, 13, 21, 0.92)' : alpha(cssVar('--bg-1'), 0.88),
-            borderColor: obsidian ? 'rgba(45, 212, 230, 0.52)' : brand(),
-            borderWidth: obsidian ? 1 : 1.2,
-            padding: obsidian ? [5, 10] : [6, 11],
-            borderRadius: obsidian ? 4 : 5,
-          }
-        : { show: false },
+      label: on ? activeLabel : { show: false },
+      emphasis: {
+        itemStyle: {
+          color: emphasisColor,
+          opacity: 1,
+        },
+        label: activeLabel,
+      },
     };
   });
 }
@@ -145,6 +166,7 @@ const option3D = computed(() => {
   const obsidian = isObsidian.value;
   const home = homeCity.value;
   const land = obsidian ? '#161e2e' : mix(cssVar('--bg-2'), cssVar('--brand-2'), 0.22);
+  const initialFocus = focusCity ?? carousel.value[0] ?? null;
   return asOption({
     tooltip: { formatter: (p: { data?: { c?: CityOpportunity } }) => (p.data?.c ? cityTip(p.data.c) : '') },
     geo3D: {
@@ -162,18 +184,18 @@ const option3D = computed(() => {
         ambient: obsidian ? { color: '#8fa8cc', intensity: 0.42 } : { color: cssVar('--brand-2'), intensity: 0.6 },
       },
       itemStyle: obsidian
-        ? { color: land, opacity: 0.98, borderWidth: 1.05, borderColor: 'rgba(148, 196, 232, 0.44)' }
-        : { color: land, opacity: 0.96, borderWidth: 1.2, borderColor: alpha(brand(), 0.85) },
+        ? { color: land, opacity: 1, borderWidth: 1.05, borderColor: 'rgba(148, 196, 232, 0.44)' }
+        : { color: land, opacity: 1, borderWidth: 1.2, borderColor: alpha(brand(), 0.85) },
       emphasis: { label: { show: false }, itemStyle: { color: obsidian ? '#22314a' : mix(land, cssVar('--brand'), 0.3) } },
       label: { show: false },
       groundPlane: { show: false },
       postEffect: { enable: true, bloom: { enable: true, bloomIntensity: obsidian ? 0.09 : 0.26 } },
-      temporalSuperSampling: { enable: true },
+      temporalSuperSampling: { enable: false },
       viewControl: {
         projection: 'perspective',
         distance: obsidian ? 102 : 106,
         alpha: obsidian ? 46 : 48,
-        beta: betaFor(focusCity),
+        beta: betaFor(initialFocus),
         center: obsidian ? [0, 0, -5] : [0, 0, -6],
         minAlpha: 25,
         maxAlpha: 75,
@@ -193,9 +215,9 @@ const option3D = computed(() => {
         barSize: obsidian ? 0.88 : 0.95,
         minHeight: obsidian ? 0.55 : 0.45,
         bevelSize: obsidian ? 0.25 : 0.35,
-        bevelSmoothness: 2,
+        bevelSmoothness: 1,
         animationDurationUpdate: 900,
-        data: barData(focusCity?.city ?? null),
+        data: barData(),
       },
       {
         id: 'fly',
@@ -312,16 +334,107 @@ const option2D = computed(() => {
 const option = computed(() => (mode.value === '3d' ? option3D.value : option2D.value));
 
 // ---------------- 轮播与手控交互 ----------------
+interface InternalBarMesh {
+  dataIndex?: number;
+  on?: (event: string, handler: () => void) => void;
+  off?: (event: string, handler: () => void) => void;
+}
+interface InternalBar3DView {
+  _labelsBuilder?: { updateLabels?: (indices?: number[]) => void };
+  _barMesh?: InternalBarMesh;
+}
+interface InternalGeo3DView {
+  _control?: {
+    getBeta?: () => number;
+    stopAllAnimation?: () => void;
+    animateTo?: (opts: { beta: number; duration: number; easing: string }) => void;
+  };
+}
+interface InternalEChartsInstance {
+  getModel?: () => {
+    getSeriesByType?: (type: string) => unknown[];
+    getComponent?: (mainType: string, idx?: number) => unknown;
+  } | null;
+  getViewOfSeriesModel?: (model: unknown) => InternalBar3DView | null;
+  getViewOfComponentModel?: (model: unknown) => InternalGeo3DView | null;
+}
+
+function get3DViews(inst: unknown): { barView: InternalBar3DView | null; geoView: InternalGeo3DView | null } {
+  const internal = inst as InternalEChartsInstance;
+  const ecModel = internal.getModel?.();
+  const barModel = ecModel?.getSeriesByType?.('bar3D')?.[0];
+  const barView = barModel ? (internal.getViewOfSeriesModel?.(barModel) ?? null) : null;
+  const geoModel = ecModel?.getComponent?.('geo3D', 0);
+  const geoView = geoModel ? (internal.getViewOfComponentModel?.(geoModel) ?? null) : null;
+  return { barView, geoView };
+}
+
 let timer: ReturnType<typeof setInterval> | null = null;
 let lastFocus: string | null = null;
+let boundBarMesh: InternalBarMesh | null = null;
 
-function applyFocus() {
+function restoreFocus3D() {
+  if (mode.value !== '3d' || !focusCity) return;
+  const inst = chart.value?.getInstance();
+  if (!inst) return;
+  const { barView } = get3DViews(inst);
+  if (barView?._barMesh?.dataIndex != null && barView._barMesh.dataIndex >= 0) return;
+  const idx = list.value.findIndex((x) => x.city === focusCity!.city);
+  if (idx < 0) return;
+  inst.dispatchAction({ type: 'highlight', seriesId: 'bars', name: focusCity.city });
+  barView?._labelsBuilder?.updateLabels?.([idx]);
+}
+
+function unbindBarMesh() {
+  boundBarMesh?.off?.('mouseout', restoreFocus3D);
+  boundBarMesh = null;
+}
+
+function applyFocus(retriesLeft = 3) {
   const inst = chart.value?.getInstance();
   const c = focus.value;
-  if (!inst || !c) return;
+  if (!c) return;
   focusCity = c;
+  if (!inst) {
+    if (retriesLeft > 0) void nextTick(() => applyFocus(retriesLeft - 1));
+    return;
+  }
   if (mode.value === '3d') {
-    inst.setOption({ geo3D: { viewControl: { beta: betaFor(c) } }, series: [{ id: 'bars', data: barData(c.city) }] } as never);
+    const { barView, geoView } = get3DViews(inst);
+    const hasLabelApi = typeof barView?._labelsBuilder?.updateLabels === 'function';
+    const hasControlApi = typeof geoView?._control?.animateTo === 'function';
+    if (!hasLabelApi && !hasControlApi) {
+      if (retriesLeft > 0) {
+        void nextTick(() => applyFocus(retriesLeft - 1));
+        return;
+      }
+      inst.setOption({ geo3D: { viewControl: { beta: betaFor(c) } }, series: [{ id: 'bars', data: barData(c.city) }] } as never);
+    } else {
+      if (lastFocus && lastFocus !== c.city) {
+        inst.dispatchAction({ type: 'downplay', seriesId: 'bars', name: lastFocus });
+      }
+      inst.dispatchAction({ type: 'highlight', seriesId: 'bars', name: c.city });
+      const idx = list.value.findIndex((x) => x.city === c.city);
+      if (hasLabelApi && idx >= 0) {
+        barView!._labelsBuilder!.updateLabels!([idx]);
+      }
+      if (barView?._barMesh) {
+        if (boundBarMesh && boundBarMesh !== barView._barMesh) {
+          boundBarMesh.off?.('mouseout', restoreFocus3D);
+        }
+        barView._barMesh.off?.('mouseout', restoreFocus3D);
+        barView._barMesh.on?.('mouseout', restoreFocus3D);
+        boundBarMesh = barView._barMesh;
+      }
+      if (hasControlApi) {
+        const targetBeta = betaFor(c);
+        const curBeta = geoView!._control!.getBeta?.();
+        geoView!._control!.stopAllAnimation?.();
+        if (curBeta == null || Math.abs(curBeta - targetBeta) >= 0.05) {
+          geoView!._control!.animateTo!({ beta: targetBeta, duration: 2400, easing: 'cubicInOut' });
+        }
+      }
+    }
   } else {
     if (lastFocus) inst.dispatchAction({ type: 'downplay', seriesId: 'top', name: lastFocus });
     inst.dispatchAction({ type: 'highlight', seriesId: 'top', name: c.city });
@@ -335,6 +448,7 @@ function start() {
   applyFocus();
   if (paused.value) return;
   timer = setInterval(() => {
+    if (document.hidden) return;
     customFocus.value = null;
     focusIdx.value = (focusIdx.value + 1) % Math.max(carousel.value.length, 1);
     applyFocus();
@@ -393,17 +507,15 @@ watch(
     else stop();
   },
 );
-watch(homeCity, () => {
+watch([homeCity, themeMode, glDpr], () => {
   if (props.active && mode.value !== 'pending') {
-    void nextTick(() => applyFocus());
+    void nextTick(() => applyFocus(3));
   }
 });
-watch(themeMode, () => {
-  if (props.active && mode.value !== 'pending') {
-    void nextTick(() => applyFocus());
-  }
+onBeforeUnmount(() => {
+  stop();
+  unbindBarMesh();
 });
-onBeforeUnmount(stop);
 
 // ---------------- 卡片 ----------------
 const topSkills = computed(() => (Array.isArray(focus.value?.topSkills) ? focus.value!.topSkills!.slice(0, 2) : []));
@@ -428,11 +540,15 @@ const availablePresets = computed(() => hubPresets.filter((name) => list.value.s
           </defs>
           <circle cx="300" cy="300" r="286" fill="url(#ped-glow)" />
           <circle cx="300" cy="300" r="278" class="ped__ring ped__ring--outer" />
-          <circle cx="300" cy="300" r="236" class="ped__ring ped__ring--dash ped__spin" />
-          <circle cx="300" cy="300" r="188" class="ped__ring ped__ring--inner ped__spin-rev" />
           <circle cx="300" cy="300" r="132" class="ped__ring ped__ring--dot" />
           <line x1="20" y1="300" x2="580" y2="300" class="ped__cross" />
           <line x1="300" y1="20" x2="300" y2="580" class="ped__cross" />
+        </svg>
+        <svg viewBox="0 0 600 600" class="pedestal__svg ped__spin">
+          <circle cx="300" cy="300" r="236" class="ped__ring ped__ring--dash" />
+        </svg>
+        <svg viewBox="0 0 600 600" class="pedestal__svg ped__spin-rev">
+          <circle cx="300" cy="300" r="188" class="ped__ring ped__ring--inner" />
         </svg>
         <div class="pedestal__sweep" />
       </div>
@@ -443,10 +559,13 @@ const availablePresets = computed(() => hubPresets.filter((name) => list.value.s
       ref="chart"
       class="geo__chart"
       :option="option"
+      :init-options="chartInitOptions"
       height="100%"
       :empty="!list.length"
       empty-text="暂无城市数据"
       @click="onMapClick"
+      @mouseout="restoreFocus3D"
+      @globalout="restoreFocus3D"
     />
 
     <!-- 图例与飞线枢纽快捷控制台：左下 -->
@@ -580,6 +699,7 @@ const availablePresets = computed(() => hubPresets.filter((name) => list.value.s
   transform: translate(-50%, -50%) perspective(950px) rotateX(66deg);
   pointer-events: none;
   z-index: 0;
+  contain: layout style paint;
 }
 .pedestal__disc {
   position: relative;
@@ -587,6 +707,8 @@ const availablePresets = computed(() => hubPresets.filter((name) => list.value.s
   height: 100%;
 }
 .pedestal__svg {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   overflow: visible;
@@ -620,11 +742,13 @@ const availablePresets = computed(() => hubPresets.filter((name) => list.value.s
   stroke-dasharray: 4 8;
 }
 .ped__spin {
-  transform-origin: 300px 300px;
+  transform-origin: 50% 50%;
+  will-change: transform;
   animation: ped-rot 42s linear infinite;
 }
 .ped__spin-rev {
-  transform-origin: 300px 300px;
+  transform-origin: 50% 50%;
+  will-change: transform;
   animation: ped-rot 28s linear infinite reverse;
 }
 .pedestal__sweep {
@@ -634,6 +758,7 @@ const availablePresets = computed(() => hubPresets.filter((name) => list.value.s
   background: conic-gradient(from 0deg, transparent 0deg, rgba(45, 212, 230, 0) 290deg, rgba(45, 212, 230, 0.22) 355deg, rgba(45, 212, 230, 0.45) 360deg);
   -webkit-mask-image: radial-gradient(circle, transparent 15%, #000 22%, #000 72%, transparent 74%);
   mask-image: radial-gradient(circle, transparent 15%, #000 22%, #000 72%, transparent 74%);
+  will-change: transform;
   animation: ped-rot 8s linear infinite;
 }
 @keyframes ped-rot {
@@ -1002,9 +1127,7 @@ html[data-theme='obsidian'] .card-slot {
 html[data-theme='obsidian'] .card {
   padding: 11px 14px 10px;
   border: 1px solid rgba(255, 255, 255, 0.11);
-  background: rgba(10, 14, 22, 0.86);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
+  background: rgba(10, 14, 22, 0.91);
   box-shadow:
     0 12px 32px rgba(0, 0, 0, 0.55),
     inset 0 1px 0 rgba(255, 255, 255, 0.06);
@@ -1052,9 +1175,7 @@ html[data-theme='obsidian'] .legend {
   padding: 9px 12px;
   gap: 3px;
   border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(10, 14, 22, 0.84);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
+  background: rgba(10, 14, 22, 0.89);
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.48);
   font-size: 11.5px;
 }

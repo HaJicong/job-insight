@@ -38,6 +38,7 @@ import SkeletonBlock from '@/components/common/SkeletonBlock.vue';
 import CompareDockBar from '@/components/job/CompareDockBar.vue';
 import JobDetailDrawer from '@/components/job/JobDetailDrawer.vue';
 import SalaryPercentileBar from '@/components/job/SalaryPercentileBar.vue';
+import { useCareerStore } from '@/stores/career';
 import { useDimsStore } from '@/stores/dims';
 import { useShortlistStore } from '@/stores/shortlist';
 import { colorOfL1 } from '@/theme/skillColors';
@@ -52,6 +53,7 @@ const route = useRoute();
 const router = useRouter();
 const message = useMessage();
 const dims = useDimsStore();
+const career = useCareerStore();
 const shortlist = useShortlistStore();
 
 // ---------------- 分段导航 (?tab=pool|compare) ----------------
@@ -238,6 +240,7 @@ const compareLoading = ref(false);
 const compareError = ref('');
 const matrixFilter = ref<MatrixFilter>('all');
 let compareSeq = 0;
+let lastCompareKey = '';
 
 function shortJobId(id: string): string {
   const seg = id.includes(':') ? id.split(':').pop() || id : id;
@@ -262,13 +265,22 @@ const compareChips = computed(() =>
   }),
 );
 
-async function fetchCompare() {
+async function fetchCompare(force = false) {
   const ids = [...shortlist.compareIds];
   if (ids.length < 2) {
     compareSeq++;
     compareData.value = null;
     compareError.value = '';
     compareLoading.value = false;
+    lastCompareKey = '';
+    return;
+  }
+  const key = `${ids.join(',')}|${theta.value}|${career.profileVersion}`;
+  if (!force && key === lastCompareKey && compareData.value) {
+    if (compareLoading.value) {
+      compareSeq++;
+      compareLoading.value = false;
+    }
     return;
   }
   const my = ++compareSeq;
@@ -278,6 +290,7 @@ async function fetchCompare() {
     const res = await compareJobs(ids, theta.value);
     if (my !== compareSeq) return;
     compareData.value = res;
+    lastCompareKey = key;
   } catch (e: unknown) {
     if (my !== compareSeq) return;
     if (e instanceof ApiError && e.status === 404) {
@@ -305,6 +318,7 @@ watch(
       compareData.value = null;
       compareError.value = '';
       compareLoading.value = false;
+      lastCompareKey = '';
       return;
     }
     void fetchCompare();
@@ -365,7 +379,7 @@ function openJob(id: string) {
 
 onMounted(() => {
   void dims.loadDims().catch(() => undefined);
-  void shortlist.reload();
+  void shortlist.ensureLoaded();
 });
 </script>
 
@@ -679,7 +693,7 @@ onMounted(() => {
         title="多岗位对比加载失败"
         :description="compareError"
       >
-        <n-button size="small" @click="fetchCompare">
+        <n-button size="small" @click="fetchCompare(true)">
           <template #icon><RefreshCw :size="14" /></template>
           重试
         </n-button>
@@ -698,7 +712,7 @@ onMounted(() => {
         <div v-if="compareError" class="sl-banner is-warn" role="status">
           <AlertTriangle :size="15" class="sl-banner__icon" />
           <p class="sl-banner__text">{{ compareError }}</p>
-          <n-button size="tiny" secondary @click="fetchCompare">重试</n-button>
+          <n-button size="tiny" secondary @click="fetchCompare(true)">重试</n-button>
         </div>
 
         <div v-if="compareData.jobs.length < shortlist.compareCount" class="sl-banner is-warn" role="status">
@@ -1275,6 +1289,8 @@ onMounted(() => {
   border: 1px solid var(--line);
   background: var(--surface-1, var(--surface));
   box-shadow: var(--shadow-card);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 192px;
   transition:
     border-color var(--dur-1) var(--ease),
     background var(--dur-1) var(--ease);

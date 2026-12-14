@@ -4,16 +4,32 @@
  * G1 校验工作台 · G2 候选技能 · G3 别名规则 · G4 模型竞技场 · G5 调度与质量。
  * 当前工位写入 URL（?tab=），刷新与分享都能回到同一页；visited 集合保持首次打开才挂载（lazy keep-alive 语义）。
  */
-import { computed, nextTick, reactive, watch } from 'vue';
+import { computed, defineAsyncComponent, nextTick, reactive, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ClipboardCheck, GitBranch, Sparkles, Swords, Workflow } from 'lucide-vue-next';
 import PageHeader from '@/components/common/PageHeader.vue';
 import DataModeBadge from '@/components/common/DataModeBadge.vue';
 import ReviewBench from './components/ReviewBench.vue';
-import CandidatePanel from './components/CandidatePanel.vue';
-import AliasPanel from './components/AliasPanel.vue';
-import ModelArena from './components/ModelArena.vue';
-import PipelinePanel from './components/PipelinePanel.vue';
+
+function memoLoader<T>(loader: () => Promise<T>): () => Promise<T> {
+  let cached: Promise<T> | null = null;
+  return () =>
+    (cached ??= loader().catch((err) => {
+      cached = null;
+      throw err;
+    }));
+}
+
+// 非默认治理工位按需分包，首屏只加载默认 G1 校验工作台；hover/focus 提前预热目标分包
+const loadCandidatePanel = memoLoader(() => import('./components/CandidatePanel.vue'));
+const loadAliasPanel = memoLoader(() => import('./components/AliasPanel.vue'));
+const loadModelArena = memoLoader(() => import('./components/ModelArena.vue'));
+const loadPipelinePanel = memoLoader(() => import('./components/PipelinePanel.vue'));
+
+const CandidatePanel = defineAsyncComponent(loadCandidatePanel);
+const AliasPanel = defineAsyncComponent(loadAliasPanel);
+const ModelArena = defineAsyncComponent(loadModelArena);
+const PipelinePanel = defineAsyncComponent(loadPipelinePanel);
 
 const tabs = [
   { key: 'review', code: 'G1', label: '校验工作台', desc: '抽样核验与 Wilson 精度估计', icon: ClipboardCheck },
@@ -50,6 +66,18 @@ function focusTab(idx: number) {
   });
 }
 
+const panelPrefetchers: Partial<Record<TabKey, () => Promise<unknown>>> = {
+  candidates: loadCandidatePanel,
+  alias: loadAliasPanel,
+  arena: loadModelArena,
+  pipeline: loadPipelinePanel,
+};
+
+function prefetchPanel(key: TabKey) {
+  const load = panelPrefetchers[key];
+  if (load) void load().catch(() => undefined);
+}
+
 function stepTab(i: number, delta: number) {
   focusTab(i + delta);
 }
@@ -84,6 +112,8 @@ function stepTab(i: number, delta: number) {
           :tabindex="tab === t.key ? 0 : -1"
           :title="`${t.code} ${t.label}：${t.desc}`"
           @click="tab = t.key"
+          @pointerenter="prefetchPanel(t.key)"
+          @focus="prefetchPanel(t.key)"
           @keydown.left.prevent="stepTab(i, -1)"
           @keydown.right.prevent="stepTab(i, 1)"
           @keydown.home.prevent="focusTab(0)"

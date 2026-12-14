@@ -1,4 +1,5 @@
 /** §2.6 S5 问数助手（登录） */
+import { cachedRequest } from './cache';
 import { del, get, llmTimeout, post } from './http';
 import type { AgentExample, AgentMessage, AgentSession, AskReq, AskResult, SqlValidateResult } from './types';
 
@@ -9,7 +10,8 @@ export const askAgent = (body: AskReq) => post<AskResult>('/agent/ask', body, { 
 export const validateSql = (sql: string) => post<SqlValidateResult>('/agent/validate', { sql });
 
 /** GET /api/agent/examples：示例问题 */
-export const listExamples = () => get<AgentExample[]>('/agent/examples');
+export const listExamples = () =>
+  cachedRequest('agent:examples', () => get<AgentExample[]>('/agent/examples'), { ttlMs: 30 * 60_000 });
 
 /** GET /api/agent/sessions：我的会话列表 */
 export const listSessions = () => get<AgentSession[]>('/agent/sessions');

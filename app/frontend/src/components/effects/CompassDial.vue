@@ -6,7 +6,7 @@
  * - lit   已点亮的航站数（0–5）
  * - focus 当前悬停聚焦的航站序号（1–5，可选），聚焦时放大光环并触发脉冲
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { prefersReducedMotion } from '@/utils/motion';
 
 const props = withDefaults(defineProps<{ lit?: number; focus?: number | null }>(), { lit: 0, focus: null });
@@ -71,32 +71,71 @@ function point(deg: number, len: number, w: number) {
 }
 const rose = [...[0, 90, 180, 270].map((d) => ({ ...point(d, 114, 16), major: true })), ...[45, 135, 225, 315].map((d) => ({ ...point(d, 72, 11), major: false }))];
 
-// 视差倾斜
-const tilt = ref({ x: 0, y: 0 });
+// 视差倾斜：直接写 DOM style.transform（零响应式 diff）并在离屏时卸载 mousemove
+const rootRef = ref<HTMLElement | null>(null);
+const dialRef = ref<HTMLElement | null>(null);
+let curX = 0;
+let curY = 0;
+let targetX = 0;
+let targetY = 0;
 let raf = 0;
-let target = { x: 0, y: 0 };
+let listening = false;
+let observer: IntersectionObserver | null = null;
+
 function onMove(e: MouseEvent) {
-  target = { x: (e.clientY / window.innerHeight - 0.5) * -10, y: (e.clientX / window.innerWidth - 0.5) * 12 };
+  targetX = (e.clientY / window.innerHeight - 0.5) * -10;
+  targetY = (e.clientX / window.innerWidth - 0.5) * 12;
   if (!raf) raf = requestAnimationFrame(tick);
 }
+
 function tick() {
-  tilt.value = { x: tilt.value.x + (target.x - tilt.value.x) * 0.08, y: tilt.value.y + (target.y - tilt.value.y) * 0.08 };
-  raf = Math.abs(target.x - tilt.value.x) + Math.abs(target.y - tilt.value.y) > 0.05 ? requestAnimationFrame(tick) : 0;
+  curX += (targetX - curX) * 0.08;
+  curY += (targetY - curY) * 0.08;
+  if (dialRef.value) {
+    dialRef.value.style.transform = `perspective(1200px) rotateX(${curX}deg) rotateY(${curY}deg)`;
+  }
+  raf = Math.abs(targetX - curX) + Math.abs(targetY - curY) > 0.05 ? requestAnimationFrame(tick) : 0;
 }
+
+function setListening(active: boolean) {
+  if (active === listening) return;
+  listening = active;
+  if (active) {
+    window.addEventListener('mousemove', onMove, { passive: true });
+  } else {
+    window.removeEventListener('mousemove', onMove);
+    if (raf) {
+      cancelAnimationFrame(raf);
+      raf = 0;
+    }
+  }
+}
+
 onMounted(() => {
-  if (!prefersReducedMotion()) window.addEventListener('mousemove', onMove, { passive: true });
-});
-onBeforeUnmount(() => {
-  window.removeEventListener('mousemove', onMove);
-  cancelAnimationFrame(raf);
+  if (prefersReducedMotion()) return;
+  if (typeof IntersectionObserver !== 'undefined' && rootRef.value) {
+    observer = new IntersectionObserver(
+      (entries) => {
+        setListening(Boolean(entries[0]?.isIntersecting));
+      },
+      { threshold: 0 },
+    );
+    observer.observe(rootRef.value);
+  } else {
+    setListening(true);
+  }
 });
 
-const tiltStyle = computed(() => ({ transform: `perspective(1200px) rotateX(${tilt.value.x}deg) rotateY(${tilt.value.y}deg)` }));
+onBeforeUnmount(() => {
+  observer?.disconnect();
+  observer = null;
+  setListening(false);
+});
 </script>
 
 <template>
-  <div class="dial" aria-hidden="true">
-    <div class="dial__tilt" :style="tiltStyle">
+  <div ref="rootRef" class="dial" aria-hidden="true">
+    <div ref="dialRef" class="dial__tilt">
       <div class="dial__halo" />
       <div class="dial__sweep" />
       <svg viewBox="0 0 600 600" class="dial__svg">

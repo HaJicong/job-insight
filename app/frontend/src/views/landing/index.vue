@@ -39,6 +39,7 @@ import { getOverview } from '@/api/market';
 import type { Overview } from '@/api/types';
 import { useAuthStore } from '@/stores/auth';
 import { useSystemStore } from '@/stores/system';
+import { prefetchCoreRoutesOnIdle, prefetchRoute } from '@/router';
 import { formatDateTime } from '@/utils/format';
 import { prefersReducedMotion } from '@/utils/motion';
 
@@ -71,6 +72,11 @@ onMounted(async () => {
       );
     }
   }
+  bootTimers.push(
+    window.setTimeout(() => {
+      prefetchCoreRoutesOnIdle();
+    }, 1200),
+  );
   try {
     overview.value = await getOverview();
   } catch {
@@ -139,7 +145,14 @@ function scrollToSection(id: string) {
       <nav class="nav__links">
         <button type="button" class="nav__link" @click="scrollToSection('arch')">数仓架构沙盘</button>
         <button type="button" class="nav__link" @click="scrollToSection('voyage')">五步求职领航</button>
-        <a href="/screen" target="_blank" rel="noopener" class="nav__link nav__link--screen">
+        <a
+          href="/screen"
+          target="_blank"
+          rel="noopener"
+          class="nav__link nav__link--screen"
+          @pointerenter="prefetchRoute('/screen')"
+          @focus="prefetchRoute('/screen')"
+        >
           <MonitorPlay :size="14" />3D 数据大屏
         </a>
       </nav>
@@ -150,10 +163,24 @@ function scrollToSection(id: string) {
           <kbd class="num">Ctrl K</kbd>
         </button>
         <DataModeBadge size="sm" />
-        <n-button v-if="auth.isAuthenticated" size="small" type="primary" @click="router.push('/app/cockpit')">
+        <n-button
+          v-if="auth.isAuthenticated"
+          size="small"
+          type="primary"
+          @pointerenter="prefetchRoute('/app/cockpit')"
+          @focus="prefetchRoute('/app/cockpit')"
+          @click="router.push('/app/cockpit')"
+        >
           进入驾驶舱<template #icon><ArrowRight :size="14" /></template>
         </n-button>
-        <n-button v-else size="small" secondary @click="router.push('/login')">登录系统</n-button>
+        <n-button
+          v-else
+          size="small"
+          secondary
+          @pointerenter="prefetchRoute('/login')"
+          @focus="prefetchRoute('/login')"
+          @click="router.push('/login')"
+        >登录系统</n-button>
       </div>
     </header>
 
@@ -193,21 +220,46 @@ function scrollToSection(id: string) {
               size="large"
               :loading="demoLoading"
               class="cta-main"
+              @pointerenter="prefetchRoute('/app/cockpit')"
+              @focus="prefetchRoute('/app/cockpit')"
               @click="tryDemo"
             >
               <template #icon><Sparkles :size="18" /></template>
               一键游客体验
             </n-button>
-            <n-button v-if="auth.isAuthenticated" type="primary" size="large" class="cta-main" @click="router.push('/app/cockpit')">
+            <n-button
+              v-if="auth.isAuthenticated"
+              type="primary"
+              size="large"
+              class="cta-main"
+              @pointerenter="prefetchRoute('/app/cockpit')"
+              @focus="prefetchRoute('/app/cockpit')"
+              @click="router.push('/app/cockpit')"
+            >
               <template #icon><ArrowRight :size="18" /></template>
               进入求职驾驶舱
             </n-button>
-            <n-button v-else size="large" :type="system.demoLoginEnabled ? 'default' : 'primary'" class="cta-main" @click="router.push('/login')">
+            <n-button
+              v-else
+              size="large"
+              :type="system.demoLoginEnabled ? 'default' : 'primary'"
+              class="cta-main"
+              @pointerenter="prefetchRoute('/login'); prefetchRoute('/app/cockpit')"
+              @focus="prefetchRoute('/login'); prefetchRoute('/app/cockpit')"
+              @click="router.push('/login')"
+            >
               <template #icon><LogIn :size="18" /></template>
               进入业务系统
             </n-button>
 
-            <a href="/screen" target="_blank" rel="noopener" class="cta-screen">
+            <a
+              href="/screen"
+              target="_blank"
+              rel="noopener"
+              class="cta-screen"
+              @pointerenter="prefetchRoute('/screen')"
+              @focus="prefetchRoute('/screen')"
+            >
               <MonitorPlay :size="18" />
               <span>启动 3D 数据大屏</span>
               <em class="num-cond">LIVE</em>
@@ -239,6 +291,8 @@ function scrollToSection(id: string) {
               :class="{ 'is-lit': idx < dialLit, 'is-focus': focusStep === idx + 1 }"
               @mouseenter="focusStep = idx + 1"
               @mouseleave="focusStep = null"
+              @pointerenter="prefetchRoute(s.to)"
+              @focus="prefetchRoute(s.to)"
             >
               <b class="num-cond">{{ s.no }}</b>
               <span>{{ s.title }}</span>

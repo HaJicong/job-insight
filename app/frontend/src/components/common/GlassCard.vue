@@ -11,7 +11,7 @@
  * - as        根标签，默认 section
  * 插槽：#title、#extra（右上角）、默认、#footer
  */
-import { computed, ref, useSlots } from 'vue';
+import { computed, onBeforeUnmount, ref, useSlots } from 'vue';
 import { prefersReducedMotion } from '@/utils/motion';
 import { isObsidian } from '@/theme/mode';
 
@@ -33,25 +33,63 @@ const slots = useSlots();
 const hasHeader = computed(() => Boolean(props.title || props.subtitle || slots.title || slots.extra));
 
 const spotOn = ref(false);
-const spot = ref({ x: 50, y: 0 });
+let cachedRect: DOMRect | null = null;
+let pendingEl: HTMLElement | null = null;
+let pendingX = 0;
+let pendingY = 0;
+let raf = 0;
 
-function onPointerMove(e: PointerEvent) {
-  if (isObsidian.value && !props.glow && props.tone === 'default') return;
-  if (!props.spotlight || prefersReducedMotion()) return;
+function isSpotlightActive(): boolean {
+  if (isObsidian.value && !props.glow && props.tone === 'default') return false;
+  return props.spotlight && !prefersReducedMotion();
+}
+
+function onPointerEnter(e: PointerEvent) {
+  if (!isSpotlightActive()) return;
   const el = e.currentTarget as HTMLElement | null;
   if (!el) return;
-  const r = el.getBoundingClientRect();
-  if (!r.width || !r.height) return;
-  spot.value = {
-    x: Math.round(((e.clientX - r.left) / r.width) * 1000) / 10,
-    y: Math.round(((e.clientY - r.top) / r.height) * 1000) / 10,
-  };
-  spotOn.value = true;
+  cachedRect = el.getBoundingClientRect();
+}
+
+function flushSpot() {
+  raf = 0;
+  const el = pendingEl;
+  const r = cachedRect;
+  if (!el || !r || !r.width || !r.height) return;
+  const x = Math.round(((pendingX - r.left) / r.width) * 1000) / 10;
+  const y = Math.round(((pendingY - r.top) / r.height) * 1000) / 10;
+  el.style.setProperty('--spot-x', `${x}%`);
+  el.style.setProperty('--spot-y', `${y}%`);
+  if (!spotOn.value) spotOn.value = true;
+}
+
+function onPointerMove(e: PointerEvent) {
+  if (!isSpotlightActive()) return;
+  const el = e.currentTarget as HTMLElement | null;
+  if (!el) return;
+  if (!cachedRect) cachedRect = el.getBoundingClientRect();
+  pendingEl = el;
+  pendingX = e.clientX;
+  pendingY = e.clientY;
+  if (!raf) raf = requestAnimationFrame(flushSpot);
 }
 
 function onPointerLeave() {
-  spotOn.value = false;
+  cachedRect = null;
+  pendingEl = null;
+  if (raf) {
+    cancelAnimationFrame(raf);
+    raf = 0;
+  }
+  if (spotOn.value) spotOn.value = false;
 }
+
+onBeforeUnmount(() => {
+  if (raf) cancelAnimationFrame(raf);
+  raf = 0;
+  cachedRect = null;
+  pendingEl = null;
+});
 </script>
 
 <template>
@@ -62,7 +100,7 @@ function onPointerLeave() {
     :data-pad="padding"
     :data-spot="spotOn"
     :class="{ 'is-glow': glow, 'is-hoverable': hoverable }"
-    :style="{ '--spot-x': `${spot.x}%`, '--spot-y': `${spot.y}%` }"
+    @pointerenter="onPointerEnter"
     @pointermove="onPointerMove"
     @pointerleave="onPointerLeave"
   >

@@ -22,43 +22,80 @@ interface Spark {
 const canvas = ref<HTMLCanvasElement | null>(null);
 let sparks: Spark[] = [];
 let raf = 0;
+let active = false;
+let ctx: CanvasRenderingContext2D | null = null;
 
-function resize() {
+function sizeCanvas() {
   const c = canvas.value;
-  if (!c) return;
+  if (!c) return null;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   c.width = Math.floor(window.innerWidth * dpr);
   c.height = Math.floor(window.innerHeight * dpr);
-  c.getContext('2d')?.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const context = c.getContext('2d');
+  context?.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return context;
+}
+
+function activate() {
+  const c = canvas.value;
+  if (!c || active) return;
+  active = true;
+  c.style.display = 'block';
+  ctx = sizeCanvas();
+}
+
+function deactivate() {
+  const c = canvas.value;
+  active = false;
+  ctx = null;
+  if (!c) return;
+  c.width = 0;
+  c.height = 0;
+  c.style.display = 'none';
+}
+
+function onResize() {
+  if (!active) return;
+  ctx = sizeCanvas();
 }
 
 function draw(now: number) {
-  const ctx = canvas.value?.getContext('2d');
-  if (!ctx) return;
-  ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+  const context = ctx ?? canvas.value?.getContext('2d') ?? null;
+  if (!context) {
+    raf = 0;
+    deactivate();
+    return;
+  }
+  context.clearRect(0, 0, window.innerWidth, window.innerHeight);
   sparks = sparks.filter((s) => now - s.t0 < props.duration);
+  if (!sparks.length) {
+    raf = 0;
+    deactivate();
+    return;
+  }
   const color = props.color || cssVar('--brand');
+  context.strokeStyle = color;
+  context.shadowColor = color;
+  context.shadowBlur = 10;
+  context.lineWidth = 2;
+  context.lineCap = 'round';
   for (const s of sparks) {
     const p = (now - s.t0) / props.duration;
     const eased = p * (2 - p);
     const d = eased * props.radius;
     const len = props.size * (1 - p);
-    ctx.globalAlpha = 1 - p;
-    ctx.strokeStyle = color;
-    ctx.shadowColor = color;
-    ctx.shadowBlur = 10;
-    ctx.lineWidth = 2;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(s.x + Math.cos(s.angle) * d, s.y + Math.sin(s.angle) * d);
-    ctx.lineTo(s.x + Math.cos(s.angle) * (d + len), s.y + Math.sin(s.angle) * (d + len));
-    ctx.stroke();
+    context.globalAlpha = 1 - p;
+    context.beginPath();
+    context.moveTo(s.x + Math.cos(s.angle) * d, s.y + Math.sin(s.angle) * d);
+    context.lineTo(s.x + Math.cos(s.angle) * (d + len), s.y + Math.sin(s.angle) * (d + len));
+    context.stroke();
   }
-  raf = sparks.length ? requestAnimationFrame(draw) : 0;
+  raf = requestAnimationFrame(draw);
 }
 
 function onPointer(e: PointerEvent) {
   if (e.button !== 0 || prefersReducedMotion()) return;
+  activate();
   const t0 = performance.now();
   const step = (Math.PI * 2) / props.count;
   for (let i = 0; i < props.count; i++) sparks.push({ x: e.clientX, y: e.clientY, angle: i * step, t0 });
@@ -66,19 +103,21 @@ function onPointer(e: PointerEvent) {
 }
 
 onMounted(() => {
-  resize();
-  window.addEventListener('resize', resize);
+  window.addEventListener('resize', onResize);
   window.addEventListener('pointerdown', onPointer, { passive: true });
 });
 onBeforeUnmount(() => {
   cancelAnimationFrame(raf);
-  window.removeEventListener('resize', resize);
+  raf = 0;
+  sparks = [];
+  window.removeEventListener('resize', onResize);
   window.removeEventListener('pointerdown', onPointer);
+  deactivate();
 });
 </script>
 
 <template>
-  <canvas ref="canvas" class="click-spark" aria-hidden="true" />
+  <canvas ref="canvas" class="click-spark" width="0" height="0" aria-hidden="true" />
 </template>
 
 <style scoped>
@@ -86,6 +125,7 @@ onBeforeUnmount(() => {
   position: fixed;
   inset: 0;
   z-index: 9999;
+  display: none;
   width: 100vw;
   height: 100vh;
   pointer-events: none;

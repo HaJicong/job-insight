@@ -20,6 +20,8 @@ withDefaults(defineProps<{ text: string; as?: string }>(), { as: 'span' });
   -webkit-background-clip: text;
   background-clip: text;
   animation: shiny-shift 6s ease-in-out infinite;
+  contain: layout style paint;
+  transform: translateZ(0);
 }
 .shiny::after {
   content: attr(data-text);

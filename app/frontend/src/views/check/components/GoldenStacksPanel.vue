@@ -8,13 +8,13 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { NButton } from 'naive-ui';
 import { useDebounceFn } from '@vueuse/core';
 import { AlertTriangle, Check, Layers, Play, Plus, Sparkles } from 'lucide-vue-next';
-import { fetchGoldenStacks } from '@/api/career';
 import { ApiError } from '@/api/http';
 import type { GoldenStackItem, GoldenStackMissingSkill, GoldenStacksRes, ProfileSkill, RegionScope } from '@/api/types';
 import EmptyState from '@/components/common/EmptyState.vue';
 import SkeletonBlock from '@/components/common/SkeletonBlock.vue';
 import SkillChip from '@/components/common/SkillChip.vue';
 import { regionLabel } from '@/components/job/labels';
+import { useCareerStore } from '@/stores/career';
 import { formatNumber, formatPercent, formatSalary, formatSignedPercent } from '@/utils/format';
 
 const props = withDefaults(
@@ -33,6 +33,8 @@ const props = withDefaults(
 const emit = defineEmits<{
   simulateStack: [skillIds: string[]];
 }>();
+
+const career = useCareerStore();
 
 const loading = ref(false);
 const errorMsg = ref('');
@@ -86,13 +88,16 @@ async function load(force = false) {
   v04Unavailable.value = false;
 
   try {
-    const res = await fetchGoldenStacks({
-      category: props.category,
-      regionScope: props.regionScope,
-      educationLevel: props.educationLevel,
-      theta: props.theta,
-      skills: props.skills,
-    });
+    const res = await career.fetchGoldenStacksCached(
+      {
+        category: props.category,
+        regionScope: props.regionScope,
+        educationLevel: props.educationLevel,
+        theta: props.theta,
+        skills: props.skills,
+      },
+      force,
+    );
     if (my !== seq) return;
     data.value = res;
     lastKey = key;
@@ -122,7 +127,7 @@ watch([() => props.ready, requestKey], ([isReady]) => {
 });
 
 onMounted(() => {
-  if (props.ready) void load(true);
+  if (props.ready) void load();
 });
 
 const stacks = computed<GoldenStackItem[]>(() => (data.value?.stacks ?? []).slice(0, 4));

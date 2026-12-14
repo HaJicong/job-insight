@@ -39,16 +39,17 @@ import { prefersReducedMotion } from '@/utils/motion';
 import { isObsidian } from '@/theme/mode';
 import { categoryColor } from '@/views/insight/shared';
 import GeoStage from './components/GeoStage.vue';
+import ScreenClock from './components/ScreenClock.vue';
 import { cloudOption, crossOption, industryOption, miniGraphOption, roseOption, trendOption } from './options';
 
 const route = useRoute();
-const galaxyDpr = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 1.35) : 1;
 
 // ---------------- 等比缩放 ----------------
 const designW = 1920;
 const designH = 1080;
 const { width: vw, height: vh } = useWindowSize();
 const scale = computed(() => Math.min(vw.value / designW, vh.value / designH) || 1);
+const galaxyDpr = computed(() => Math.min((typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1) * scale.value, 0.85));
 const stageStyle = computed(() => ({ width: `${designW}px`, height: `${designH}px`, transform: `translate(-50%, -50%) scale(${scale.value})` }));
 
 // ---------------- 联动状态 ----------------
@@ -74,10 +75,20 @@ function slot<T>(fetcher: () => Promise<T>) {
     try {
       const next = await fetcher();
       if (my !== seq) return;
-      const nextSig = JSON.stringify(next);
       error.value = false;
-      if (!force && nextSig === sig) return;
-      sig = nextSig;
+      if (data.value == null) {
+        sig = '';
+        data.value = next;
+        return;
+      }
+      if (!force) {
+        if (!sig) sig = JSON.stringify(data.value);
+        const nextSig = JSON.stringify(next);
+        if (nextSig === sig) return;
+        sig = nextSig;
+      } else {
+        sig = '';
+      }
       data.value = next;
     } catch {
       if (my !== seq) return;
@@ -96,8 +107,25 @@ const rank = slot<SkillRank[]>(() => getSkillRank({ scope: activeScope.value, li
 const trend = slot<EmergingTrend[]>(getEmergingTrend);
 const cooccur = slot<CooccurGraph>(() => getSkillCooccur(activeScope.value));
 const ticker = slot<Ticker>(getTicker);
-const slots = [overview, category, cross, industry, cities, rank, trend, cooccur, ticker];
+const batchSlots = [category, cross, industry, cities, rank, trend, cooccur];
+const slots = [overview, ...batchSlots, ticker];
 const loadAll = () => Promise.all(slots.map((s) => s.load()));
+
+function batchKey() {
+  const b = overview.data.value?.batch;
+  return b ? `${b.batchId ?? ''}|${b.syncedAt ?? ''}` : '';
+}
+
+async function refresh() {
+  const prevKey = batchKey();
+  await Promise.all([overview.load(), ticker.load()]);
+  if (batchKey() !== prevKey) {
+    await Promise.all(batchSlots.map((s) => s.load()));
+  } else {
+    const failed = batchSlots.filter((s) => s.error.value);
+    if (failed.length) await Promise.all(failed.map((s) => s.load()));
+  }
+}
 
 function toggleCategory(row: CategoryDist) {
   if (activeCategory.value?.code === row.jobCategory) {
@@ -147,14 +175,6 @@ const lastRun = computed(() => {
 });
 
 const whLayers = ['ODS', 'DIM', 'DWD', 'DWS', 'ADS'];
-
-const now = ref(new Date());
-const clock = computed(() => now.value.toLocaleTimeString('zh-CN', { hour12: false }));
-const today = computed(() => {
-  const d = now.value;
-  const w = '日一二三四五六'[d.getDay()];
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} 星期${w}`;
-});
 
 // ---------------- 滚动条 ----------------
 const kindMeta: Record<TickerKind, { label: string; tone: StreamItem['tone'] }> = {
@@ -214,7 +234,6 @@ const entered = ref(false);
 const reduced = prefersReducedMotion();
 let tl: gsap.core.Timeline | null = null;
 let refreshTimer: ReturnType<typeof setInterval> | null = null;
-let clockTimer: ReturnType<typeof setInterval> | null = null;
 
 function enter() {
   const root = stage.value;
@@ -237,17 +256,15 @@ function enter() {
 
 onMounted(() => {
   document.addEventListener('fullscreenchange', syncFull);
-  clockTimer = setInterval(() => (now.value = new Date()), 1000);
   void loadAll();
   enter();
   refreshTimer = setInterval(() => {
-    if (!document.hidden) void loadAll();
+    if (!document.hidden) void refresh();
   }, 60_000);
 });
 
 onBeforeUnmount(() => {
   document.removeEventListener('fullscreenchange', syncFull);
-  if (clockTimer) clearInterval(clockTimer);
   if (refreshTimer) clearInterval(refreshTimer);
   tl?.kill();
   tl = null;
@@ -266,6 +283,7 @@ onBeforeUnmount(() => {
           :rotation-speed="0.015"
           :star-speed="0.22"
           :dpr="galaxyDpr"
+          :max-fps="30"
         />
         <StarfieldGrid :stars="95" :grid-opacity="0.038" />
       </div>
@@ -327,10 +345,7 @@ onBeforeUnmount(() => {
             <span class="hd__filter-text">联动：<b>{{ activeCategory.cn }}</b></span>
             <FilterX :size="13" />
           </button>
-          <div class="hd__clock">
-            <b class="num">{{ clock }}</b>
-            <span>{{ today }}</span>
-          </div>
+          <ScreenClock />
           <button type="button" class="hd__btn" :title="isFull ? '退出全屏' : '全屏'" :aria-label="isFull ? '退出全屏' : '全屏'" @click="toggleFull">
             <Minimize2 v-if="isFull" :size="18" />
             <Maximize2 v-else :size="18" />
@@ -424,7 +439,7 @@ onBeforeUnmount(() => {
             </div>
           </div>
           <div class="map" data-enter="map">
-            <GeoStage v-model:home="home" :cities="cities.data.value ?? []" :active="entered" />
+            <GeoStage v-model:home="home" :cities="cities.data.value ?? []" :active="entered" :stage-scale="scale" />
           </div>
           <div class="foot" data-enter="foot">
             <DataStreamRibbon v-if="streamItems.length" :items="streamItems" :speed="56" />
@@ -644,23 +659,6 @@ onBeforeUnmount(() => {
 }
 .hd__filter-pill b {
   color: var(--brand);
-}
-.hd__clock {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  line-height: 1.1;
-}
-.hd__clock b {
-  font-size: 26px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  color: var(--brand);
-  text-shadow: var(--text-glow);
-}
-.hd__clock span {
-  font-size: 12px;
-  color: var(--text-3);
 }
 .hd__btn {
   display: inline-flex;
@@ -1060,9 +1058,6 @@ html[data-theme='obsidian'] .kpi__note {
 html[data-theme='obsidian'] .hd__wing {
   filter: none;
   opacity: 0.42;
-}
-html[data-theme='obsidian'] .hd__clock b {
-  text-shadow: none;
 }
 html[data-theme='obsidian'] .hd__filter-pill {
   box-shadow: none;

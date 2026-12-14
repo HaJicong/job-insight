@@ -24,7 +24,6 @@ import {
   Stethoscope,
   Target,
 } from 'lucide-vue-next';
-import { diagnose, getProfile, saveProfile } from '@/api/career';
 import type { Diagnosis, ExtractedSkill, Gap, Profile, ProfileSkill, ProfileTarget } from '@/api/types';
 import PageHeader from '@/components/common/PageHeader.vue';
 import GlassCard from '@/components/common/GlassCard.vue';
@@ -43,6 +42,7 @@ import TypewriterText from './components/TypewriterText.vue';
 import TrackCompassPanel from './components/TrackCompassPanel.vue';
 import WhatIfSimulator from './components/WhatIfSimulator.vue';
 import GoldenStacksPanel from './components/GoldenStacksPanel.vue';
+import { useCareerStore } from '@/stores/career';
 import { useDimsStore } from '@/stores/dims';
 import { formatNumber, formatPercent } from '@/utils/format';
 
@@ -60,6 +60,7 @@ const route = useRoute();
 const router = useRouter();
 const dialog = useDialog();
 const message = useMessage();
+const career = useCareerStore();
 const dims = useDimsStore();
 const editorRef = ref<InstanceType<typeof ProfileEditor> | null>(null);
 
@@ -80,6 +81,12 @@ const ready = computed(() => Boolean(target.category && target.educationLevel &&
 
 // ---------- 多视图分段导航 & 抽屉 ----------
 const activeView = ref<CheckView>('diag');
+const visitedViews = reactive<Record<CheckView, boolean>>({
+  diag: true,
+  tracks: false,
+  simulate: false,
+  stacks: false,
+});
 const simPresetIds = ref<string[]>([]);
 const drawerOpen = ref(false);
 const drawerJobId = ref<string | null>(null);
@@ -99,7 +106,11 @@ function setView(key: CheckView) {
 }
 
 watch(activeView, (v, old) => {
+  visitedViews[v] = true;
   if (old === 'simulate' && v !== 'simulate') simPresetIds.value = [];
+  if ((v === 'diag' || v === 'simulate') && !loading.value && !loadError.value && ready.value && !diag.value && !diagnosing.value) {
+    void runDiagnose();
+  }
 });
 
 function onSegKeydown(e: KeyboardEvent, idx: number) {
@@ -135,11 +146,11 @@ function applyProfile(p: Profile) {
   savedSnap.value = snap();
 }
 
-async function load() {
+async function load(force = false) {
   loading.value = true;
   loadError.value = '';
   try {
-    const [p] = await Promise.all([getProfile(), dims.loadDims().catch(() => null)]);
+    const [p] = await Promise.all([career.loadProfile(force), dims.loadDims().catch(() => null)]);
     applyProfile(p);
   } catch (e) {
     loadError.value = (e as Error).message;
@@ -155,7 +166,7 @@ async function save(silent = false) {
   }
   saving.value = true;
   try {
-    const p = await saveProfile({ skills: skills.value.map(({ skillId, level }) => ({ skillId, level })), target: { ...target } });
+    const p = await career.saveProfileAndSync({ skills: skills.value.map(({ skillId, level }) => ({ skillId, level })), target: { ...target } });
     applyProfile(p);
     if (!silent) message.success('档案已保存');
     return true;
@@ -191,7 +202,7 @@ const diagError = ref('');
 const theta = ref(0.6);
 let seq = 0;
 
-async function runDiagnose() {
+async function runDiagnose(force = false) {
   if (!ready.value) {
     message.warning(skills.value.length ? '请先选择目标岗位类别与学历' : '先添加至少 1 项技能');
     return;
@@ -201,7 +212,10 @@ async function runDiagnose() {
   diagnosing.value = true;
   diagError.value = '';
   try {
-    const d = await diagnose({ category: target.category, regionScope: target.regionScope, educationLevel: target.educationLevel, theta: theta.value });
+    const d = await career.diagnoseCached(
+      { category: target.category, regionScope: target.regionScope, educationLevel: target.educationLevel, theta: theta.value },
+      force,
+    );
     if (my === seq) diag.value = d;
   } catch (e) {
     if (my === seq) {
@@ -344,10 +358,13 @@ onMounted(async () => {
   await load();
   if (!loadError.value) {
     applyRouteViewQuery();
+    visitedViews[activeView.value] = true;
     if (route.query.preset) {
       await handlePresetQuery(route.query.preset);
     }
-    if (ready.value) void runDiagnose();
+    if (ready.value && (activeView.value === 'diag' || activeView.value === 'simulate')) {
+      void runDiagnose();
+    }
   }
 });
 </script>
@@ -364,7 +381,7 @@ onMounted(async () => {
           <template #icon><Save :size="16" /></template>
           保存档案
         </n-button>
-        <n-button type="primary" :loading="diagnosing" :disabled="loading" @click="runDiagnose">
+        <n-button type="primary" :loading="diagnosing" :disabled="loading" @click="runDiagnose(true)">
           <template #icon><Stethoscope :size="16" /></template>
           {{ dirty ? '保存并体检' : '开始体检' }}
         </n-button>
@@ -375,7 +392,7 @@ onMounted(async () => {
     <GlassCard class="ck__profile" padding="lg">
       <SkeletonBlock v-if="loading" :lines="4" :height="18" />
       <EmptyState v-else-if="loadError" :icon="AlertTriangle" title="档案加载失败" :description="loadError">
-        <n-button size="small" @click="load">重试</n-button>
+        <n-button size="small" @click="load(true)">重试</n-button>
       </EmptyState>
       <ProfileEditor v-else ref="editorRef" v-model:skills="skills" v-model:target="target" :busy="saving || diagnosing" @apply-preset="onPreset" />
       <p v-if="dirty" class="ck__dirty"><i />档案有未保存的改动</p>
@@ -478,7 +495,8 @@ onMounted(async () => {
     <template v-else-if="!loading && !loadError">
       <!-- C2 全赛道罗盘 -->
       <TrackCompassPanel
-        v-if="activeView === 'tracks'"
+        v-if="visitedViews.tracks"
+        v-show="activeView === 'tracks'"
         :region-scope="target.regionScope"
         :education-level="target.educationLevel"
         :theta="theta"
@@ -490,7 +508,8 @@ onMounted(async () => {
 
       <!-- C3 薪资模拟器 -->
       <WhatIfSimulator
-        v-else-if="activeView === 'simulate'"
+        v-if="visitedViews.simulate"
+        v-show="activeView === 'simulate'"
         :category="target.category"
         :region-scope="target.regionScope"
         :education-level="target.educationLevel"
@@ -505,7 +524,8 @@ onMounted(async () => {
 
       <!-- C4 黄金技术栈 -->
       <GoldenStacksPanel
-        v-else-if="activeView === 'stacks'"
+        v-if="visitedViews.stacks"
+        v-show="activeView === 'stacks'"
         :category="target.category"
         :region-scope="target.regionScope"
         :education-level="target.educationLevel"
@@ -516,17 +536,18 @@ onMounted(async () => {
       />
 
       <!-- C1 缺口诊断 -->
-      <EmptyState
-        v-else-if="!diag && !diagnosing"
-        class="ck__empty"
-        :icon="diagError ? AlertTriangle : Target"
-        :title="diagError ? '体检计算失败' : '准备好了，开始体检'"
-        :description="diagError || '按目标岗位群计算匹配度、可投岗位与缺口 Top10'"
-      >
-        <n-button type="primary" @click="runDiagnose">{{ diagError ? '重新体检' : '开始体检' }}</n-button>
-      </EmptyState>
+      <div v-if="visitedViews.diag" v-show="activeView === 'diag'">
+        <EmptyState
+          v-if="!diag && !diagnosing"
+          class="ck__empty"
+          :icon="diagError ? AlertTriangle : Target"
+          :title="diagError ? '体检计算失败' : '准备好了，开始体检'"
+          :description="diagError || '按目标岗位群计算匹配度、可投岗位与缺口 Top10'"
+        >
+          <n-button type="primary" @click="runDiagnose(true)">{{ diagError ? '重新体检' : '开始体检' }}</n-button>
+        </EmptyState>
 
-      <div v-else class="ck__results" :class="{ 'is-busy': diagnosing && diag }">
+        <div v-else class="ck__results" :class="{ 'is-busy': diagnosing && diag }">
         <!-- 仪表 -->
         <GlassCard class="ck__gauge" tone="brand">
           <div class="ck__gauge-body">
@@ -624,6 +645,7 @@ onMounted(async () => {
           </div>
           <EmptyState v-else compact title="没有明显缺口" description="目标岗位群的高权重技能你都已具备，可以去岗位匹配直接投递" />
         </GlassCard>
+      </div>
       </div>
     </template>
 

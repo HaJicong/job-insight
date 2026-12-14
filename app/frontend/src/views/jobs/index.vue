@@ -4,7 +4,7 @@
  * 筛选：岗位类别、城市档、城市、仅应届友好、θ（缺省取档案目标）；θ 只决定「可投」标识，不改变排序。
  * 每条岗位卡：匹配分环、已具备 / 缺失双色技能条、薪资与同城同类分位、应届友好 / 经验门槛偏高 / 学历不达标（置灰）、收藏与对比；点开详情抽屉。
  */
-import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { NButton, NPagination, NRadioButton, NRadioGroup, NSelect, NSlider, NSwitch } from 'naive-ui';
 import { useDebounceFn } from '@vueuse/core';
@@ -23,7 +23,6 @@ import {
   Sparkles,
   Stethoscope,
 } from 'lucide-vue-next';
-import { getProfile } from '@/api/career';
 import { matchJobs } from '@/api/jobs';
 import { getCityOpportunity } from '@/api/market';
 import type { CityOpportunity, JobMatch, Page, Profile } from '@/api/types';
@@ -36,11 +35,13 @@ import CompareDockBar from '@/components/job/CompareDockBar.vue';
 import JobDetailDrawer from '@/components/job/JobDetailDrawer.vue';
 import JobMatchCard from './components/JobMatchCard.vue';
 import { regionOptions } from '@/components/job/labels';
+import { useCareerStore } from '@/stores/career';
 import { useDimsStore } from '@/stores/dims';
 import { useShortlistStore } from '@/stores/shortlist';
 import { formatNumber } from '@/utils/format';
 
 const router = useRouter();
+const career = useCareerStore();
 const dims = useDimsStore();
 const shortlist = useShortlistStore();
 
@@ -56,6 +57,11 @@ const loading = ref(true);
 const error = ref('');
 let seq = 0;
 let ready = false;
+let alive = true;
+
+onBeforeUnmount(() => {
+  alive = false;
+});
 
 const categoryOptions = computed(() => [
   { label: '全部类别', value: '' },
@@ -101,16 +107,16 @@ async function fetchPage() {
       page: page.value,
       size,
     });
-    if (my === seq) {
+    if (alive && my === seq) {
       result.value = r;
       for (const item of r.items) {
         jobTitleMap[item.jobId] = item.jobTitle;
       }
     }
   } catch (e) {
-    if (my === seq) error.value = (e as Error).message;
+    if (alive && my === seq) error.value = (e as Error).message;
   } finally {
-    if (my === seq) loading.value = false;
+    if (alive && my === seq) loading.value = false;
   }
 }
 
@@ -120,7 +126,7 @@ const refetch = useDebounceFn(() => {
 }, 400);
 
 watch(
-  () => [filters.category, filters.tier, filters.city, filters.freshOnly, filters.theta],
+  () => [filters.category, filters.tier, filters.city, filters.freshOnly],
   () => {
     if (!ready || noSkills.value) return;
     void refetch();
@@ -166,22 +172,35 @@ function openJob(id: string) {
   drawer.value = true;
 }
 
-onMounted(async () => {
+onMounted(() => {
   void shortlist.ensureLoaded();
-  const [p, c] = await Promise.allSettled([getProfile(), getCityOpportunity(), dims.loadDims(), dims.loadSkills()]);
-  if (p.status === 'fulfilled') {
-    profile.value = p.value;
-    filters.category = p.value.target?.category || null;
-    filters.tier = p.value.target?.regionScope || 'ALL';
-  }
-  if (c.status === 'fulfilled') cities.value = c.value;
-  if (noSkills.value) {
-    loading.value = false;
-    error.value = '';
-  } else {
-    await fetchPage();
-  }
-  ready = true;
+  void dims.loadDims().catch(() => undefined);
+  void dims.loadSkills().catch(() => undefined);
+  void getCityOpportunity()
+    .then((c) => {
+      if (alive) cities.value = c;
+    })
+    .catch(() => undefined);
+
+  void career
+    .loadProfile()
+    .then((p) => {
+      if (!alive) return;
+      profile.value = p;
+      filters.category = p.target?.category || null;
+      filters.tier = p.target?.regionScope || 'ALL';
+    })
+    .catch(() => undefined)
+    .finally(async () => {
+      if (!alive) return;
+      if (noSkills.value) {
+        loading.value = false;
+        error.value = '';
+      } else {
+        await fetchPage();
+      }
+      if (alive) ready = true;
+    });
 });
 </script>
 

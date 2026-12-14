@@ -27,14 +27,22 @@ const style = computed(() => ({
 
 <style scoped>
 .skeleton {
+  position: relative;
   display: block;
-  background:
-    linear-gradient(100deg, transparent 30%, rgba(120, 160, 255, 0.12) 50%, transparent 70%) 0 0 / 200% 100%,
-    rgba(120, 160, 255, 0.06);
+  overflow: hidden;
+  background: rgba(120, 160, 255, 0.06);
+}
+.skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 30%, rgba(120, 160, 255, 0.12) 50%, transparent 70%);
+  transform: translateX(-100%);
+  will-change: transform;
   animation: shimmer 1.6s ease-in-out infinite;
 }
 @keyframes shimmer {
-  from { background-position: 150% 0, 0 0; }
-  to { background-position: -50% 0, 0 0; }
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
 }
 </style>

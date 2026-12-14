@@ -6,12 +6,11 @@
  * - 我 vs 市场迷你雷达；五步导航快捷卡（带各步状态）；市场要闻（overview KPI + AI 新兴技能渗透趋势）。
  * - 档案为空时引导去技能体检。
  */
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { NButton } from 'naive-ui';
 import type { EChartsOption } from 'echarts';
 import { ArrowRight, BarChart3, BookOpenCheck, Briefcase, ChevronRight, Compass, Database, IdCard, MonitorPlay, Radar, Route, ScanSearch, Server, Sparkles, Stethoscope, Target, Wallet, Zap } from 'lucide-vue-next';
-import { diagnose, getCurrentPlan, getProfile } from '@/api/career';
 import { getEmergingTrend, getOverview } from '@/api/market';
 import type { Diagnosis, EmergingTrend, LearningPlan, Overview, Profile } from '@/api/types';
 import GlassCard from '@/components/common/GlassCard.vue';
@@ -24,6 +23,7 @@ import LetterPullup from '@/components/effects/LetterPullup.vue';
 import { meVsMarketRadar } from '@/components/job/meVsMarketRadar';
 import { emergingGroupLabel, regionLabel } from '@/components/job/labels';
 import { useAuthStore } from '@/stores/auth';
+import { useCareerStore } from '@/stores/career';
 import { useDimsStore } from '@/stores/dims';
 import { cssVar } from '@/theme/cssVar';
 import { colorOfL1 } from '@/theme/skillColors';
@@ -31,6 +31,7 @@ import { formatCompact, formatNumber, formatPercent } from '@/utils/format';
 
 const router = useRouter();
 const auth = useAuthStore();
+const career = useCareerStore();
 const dims = useDimsStore();
 
 const loading = ref(true);
@@ -72,24 +73,68 @@ const targetText = computed(() => {
   return `${dims.categoryName(t.category)} · ${regionLabel(t.regionScope)} · ${t.educationLevel}`;
 });
 
-onMounted(async () => {
-  const [p, cur, ov, tr] = await Promise.allSettled([getProfile(), getCurrentPlan(), getOverview(), getEmergingTrend(), dims.loadDims()]);
-  if (p.status === 'fulfilled') profile.value = p.value;
-  if (cur.status === 'fulfilled') plan.value = cur.value;
-  if (ov.status === 'fulfilled') overview.value = ov.value;
-  if (tr.status === 'fulfilled') trend.value = tr.value;
-  loading.value = false;
-  if (profileReady.value && profile.value) {
-    diagLoading.value = true;
-    try {
-      const t = profile.value.target;
-      diag.value = await diagnose({ category: t.category, regionScope: t.regionScope, educationLevel: t.educationLevel });
-    } catch (e) {
-      diagError.value = (e as Error).message;
-    } finally {
-      diagLoading.value = false;
-    }
+let alive = true;
+onBeforeUnmount(() => {
+  alive = false;
+});
+
+async function runCockpitDiagnose(p: Profile) {
+  const t = p.target;
+  if (!alive || !t?.category || !t.educationLevel || !p.skills.length) return;
+  diagLoading.value = true;
+  diagError.value = '';
+  try {
+    const d = await career.diagnoseCached({
+      category: t.category,
+      regionScope: t.regionScope,
+      educationLevel: t.educationLevel,
+    });
+    if (!alive) return;
+    diag.value = d;
+  } catch (e) {
+    if (!alive) return;
+    diagError.value = (e as Error).message;
+  } finally {
+    if (alive) diagLoading.value = false;
   }
+}
+
+onMounted(() => {
+  const profileTask = career
+    .loadProfile()
+    .then((p) => {
+      if (!alive) return;
+      profile.value = p;
+      if (p.skills.length && p.target?.category && p.target.educationLevel) {
+        void runCockpitDiagnose(p);
+      }
+    })
+    .catch(() => undefined);
+
+  const planTask = career
+    .loadCurrentPlan()
+    .then((cur) => {
+      if (alive) plan.value = cur;
+    })
+    .catch(() => undefined);
+
+  const ovTask = getOverview()
+    .then((ov) => {
+      if (alive) overview.value = ov;
+    })
+    .catch(() => undefined);
+
+  const trTask = getEmergingTrend()
+    .then((tr) => {
+      if (alive) trend.value = tr;
+    })
+    .catch(() => undefined);
+
+  const dimsTask = dims.loadDims().catch(() => undefined);
+
+  void Promise.all([profileTask, planTask, ovTask, trTask, dimsTask]).finally(() => {
+    if (alive) loading.value = false;
+  });
 });
 
 // ---------- KPI ----------

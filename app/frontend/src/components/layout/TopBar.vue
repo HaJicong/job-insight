@@ -10,6 +10,7 @@ import { ChevronRight, Compass, IdCard, LogOut, Menu, UserRound } from 'lucide-v
 import DataModeBadge from '@/components/common/DataModeBadge.vue';
 import GlobalSkillSearch from './GlobalSkillSearch.vue';
 import { useAuthStore } from '@/stores/auth';
+import { prefetchRoute } from '@/router';
 import { navGroups } from '@/router/nav';
 import { isObsidian } from '@/theme/mode';
 
@@ -67,6 +68,8 @@ function onMenu(key: string) {
           :to="s.to"
           class="voyage-rail__step"
           :class="{ 'is-active': activeVoyageIdx === i, 'is-passed': activeVoyageIdx > i }"
+          @pointerenter="prefetchRoute(s.to)"
+          @focus="prefetchRoute(s.to)"
         >
           <b class="num-cond">{{ s.no }}</b>
           <span>{{ s.label }}</span>
@@ -90,7 +93,15 @@ function onMenu(key: string) {
         <kbd class="topbar__cmd-kbd">Ctrl K</kbd>
       </button>
       <DataModeBadge v-if="!isObsidian" size="sm" />
-      <n-button v-if="!isObsidian" secondary size="small" class="topbar__profile" @click="router.push('/app/check')">
+      <n-button
+        v-if="!isObsidian"
+        secondary
+        size="small"
+        class="topbar__profile"
+        @pointerenter="prefetchRoute('/app/check')"
+        @focus="prefetchRoute('/app/check')"
+        @click="router.push('/app/check')"
+      >
         <template #icon><IdCard :size="15" /></template>
         <span class="topbar__profile-text">技能档案</span>
       </n-button>

@@ -2,11 +2,83 @@
  * Naive UI 主题覆盖：全部取自 tokens.css（运行时读取），不写死色值。
  * 主按钮渐变、输入框聚焦渐变描边、Tabs 指示条发光等 themeOverrides 管不到的部分在 styles/base.css。
  */
-import { darkTheme, type GlobalThemeOverrides } from 'naive-ui';
+import {
+  buttonDark,
+  cardDark,
+  checkboxDark,
+  commonDark,
+  dataTableDark,
+  dialogDark,
+  dividerDark,
+  drawerDark,
+  dropdownDark,
+  emptyDark,
+  formDark,
+  iconDark,
+  inputDark,
+  inputNumberDark,
+  internalSelectionDark,
+  internalSelectMenuDark,
+  messageDark,
+  modalDark,
+  paginationDark,
+  popconfirmDark,
+  popoverDark,
+  popselectDark,
+  radioDark,
+  rateDark,
+  scrollbarDark,
+  selectDark,
+  sliderDark,
+  spinDark,
+  switchDark,
+  tableDark,
+  tabsDark,
+  tagDark,
+  tooltipDark,
+  type GlobalTheme,
+  type GlobalThemeOverrides,
+} from 'naive-ui';
 import { alpha, mix, readTokens } from './cssVar';
 import type { ThemeMode } from './mode';
 
-export { darkTheme };
+/** 按需拼装深色主题：仅包含全站实际使用的 Naive UI 组件及其内部 peer 主题，避免引入未使用组件依赖。 */
+export const darkTheme: GlobalTheme = {
+  name: 'dark',
+  common: commonDark,
+  Button: buttonDark,
+  Card: cardDark,
+  Checkbox: checkboxDark,
+  DataTable: dataTableDark,
+  Dialog: dialogDark,
+  Divider: dividerDark,
+  Drawer: drawerDark,
+  Dropdown: dropdownDark,
+  Empty: emptyDark,
+  Form: formDark,
+  Icon: iconDark,
+  Input: inputDark,
+  InputNumber: inputNumberDark,
+  InternalSelection: internalSelectionDark,
+  InternalSelectMenu: internalSelectMenuDark,
+  Message: messageDark,
+  Modal: modalDark,
+  Pagination: paginationDark,
+  Popconfirm: popconfirmDark,
+  Popover: popoverDark,
+  Popselect: popselectDark,
+  Radio: radioDark,
+  Rate: rateDark,
+  Scrollbar: scrollbarDark,
+  Select: selectDark,
+  Slider: sliderDark,
+  Spin: spinDark,
+  Switch: switchDark,
+  Table: tableDark,
+  Tabs: tabsDark,
+  Tag: tagDark,
+  Tooltip: tooltipDark,
+};
 
 export function createNaiveOverrides(mode: ThemeMode = 'r3'): GlobalThemeOverrides {
   const t = readTokens();

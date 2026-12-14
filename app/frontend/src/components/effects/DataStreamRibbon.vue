@@ -55,6 +55,7 @@ onBeforeUnmount(() => ro?.disconnect());
 .ribbon {
   position: relative;
   overflow: hidden;
+  contain: layout paint;
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
   mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
 }
@@ -63,6 +64,7 @@ onBeforeUnmount(() => ro?.disconnect());
   gap: 40px;
   padding: 0 20px;
   white-space: nowrap;
+  will-change: transform;
   animation: ribbon-scroll linear infinite;
 }
 .ribbon.can-pause:hover .ribbon__track {

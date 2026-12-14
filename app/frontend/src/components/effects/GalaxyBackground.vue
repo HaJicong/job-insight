@@ -12,6 +12,7 @@
  * - speed / starSpeed / rotationSpeed / twinkleIntensity 动态参数
  * - mouseInteraction / mouseRepulsion / repulsionStrength 鼠标交互
  * - dpr         渲染分辨率倍率（性能敏感，默认 1）
+ * - maxFps      最大帧率上限（0 为不限频跟随显示器刷新率）
  */
 import { Color, Mesh, Program, Renderer, Triangle } from 'ogl';
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
@@ -33,6 +34,7 @@ const props = withDefaults(
     repulsionStrength?: number;
     focal?: [number, number];
     dpr?: number;
+    maxFps?: number;
   }>(),
   {
     density: 1,
@@ -49,6 +51,7 @@ const props = withDefaults(
     repulsionStrength: 1.6,
     focal: () => [0.5, 0.5],
     dpr: 1,
+    maxFps: 0,
   },
 );
 
@@ -115,11 +118,16 @@ vec3 StarLayer(vec2 uv) {
   vec3 col = vec3(0.0);
   vec2 gv = fract(uv) - 0.5;
   vec2 id = floor(uv);
+  float hueShiftNorm = uHueShift / 360.0;
+  float tSpeed = uTime * uSpeed;
   for (int y = -1; y <= 1; y++) {
     for (int x = -1; x <= 1; x++) {
       vec2 offset = vec2(float(x), float(y));
       vec2 si = id + offset;
       float seed = Hash21(si);
+      vec2 pad = vec2(tris(seed * 34.0 + tSpeed / 10.0), tris(seed * 38.0 + tSpeed / 30.0)) - 0.5;
+      vec2 dUv = gv - offset - pad;
+      if (dot(dUv, dUv) >= 1.0) continue;
       float size = fract(seed * 345.32);
       float glossLocal = tri(uStarSpeed / (PERIOD * seed + 1.0));
       float flareSize = smoothstep(0.9, 1.0, size) * glossLocal;
@@ -128,13 +136,12 @@ vec3 StarLayer(vec2 uv) {
       float grn = min(red, blu) * seed;
       vec3 base = vec3(red, grn, blu);
       float hue = atan(base.g - base.r, base.b - base.r) / (2.0 * 3.14159) + 0.5;
-      hue = fract(hue + uHueShift / 360.0);
+      hue = fract(hue + hueShiftNorm);
       float sat = length(base - vec3(dot(base, vec3(0.299, 0.587, 0.114)))) * uSaturation;
       float val = max(max(base.r, base.g), base.b);
       base = hsv2rgb(vec3(hue, sat, val));
-      vec2 pad = vec2(tris(seed * 34.0 + uTime * uSpeed / 10.0), tris(seed * 38.0 + uTime * uSpeed / 30.0)) - 0.5;
-      float star = Star(gv - offset - pad, flareSize);
-      float twinkle = trisn(uTime * uSpeed + seed * 6.2831) * 0.5 + 1.0;
+      float star = Star(dUv, flareSize);
+      float twinkle = trisn(tSpeed + seed * 6.2831) * 0.5 + 1.0;
       twinkle = mix(1.0, twinkle, uTwinkleIntensity);
       col += star * twinkle * size * base;
     }
@@ -144,13 +151,15 @@ vec3 StarLayer(vec2 uv) {
 void main() {
   vec2 focalPx = uFocal * uResolution.xy;
   vec2 uv = (vUv * uResolution.xy - focalPx) / uResolution.y;
-  if (uMouseRepulsion) {
-    vec2 mousePosUV = (uMouse * uResolution.xy - focalPx) / uResolution.y;
-    float mouseDist = length(uv - mousePosUV);
-    vec2 repulsion = normalize(uv - mousePosUV) * (uRepulsionStrength / (mouseDist + 0.1));
-    uv += repulsion * 0.05 * uMouseActiveFactor;
-  } else {
-    uv += (uMouse - vec2(0.5)) * 0.1 * uMouseActiveFactor;
+  if (uMouseActiveFactor > 0.0001) {
+    if (uMouseRepulsion) {
+      vec2 mousePosUV = (uMouse * uResolution.xy - focalPx) / uResolution.y;
+      float mouseDist = length(uv - mousePosUV);
+      vec2 repulsion = normalize(uv - mousePosUV) * (uRepulsionStrength / (mouseDist + 0.1));
+      uv += repulsion * 0.05 * uMouseActiveFactor;
+    } else {
+      uv += (uMouse - vec2(0.5)) * 0.1 * uMouseActiveFactor;
+    }
   }
   float a = uTime * uRotationSpeed;
   uv = mat2(cos(a), -sin(a), sin(a), cos(a)) * uv;
@@ -169,6 +178,7 @@ void main() {
 
 const host = ref<HTMLDivElement | null>(null);
 let teardown: (() => void) | null = null;
+let onDprChange: (() => void) | null = null;
 let program: Program | null = null;
 
 function syncUniforms() {
@@ -184,7 +194,9 @@ function syncUniforms() {
   u.uTwinkleIntensity.value = props.twinkleIntensity;
   u.uMouseRepulsion.value = props.mouseRepulsion;
   u.uRepulsionStrength.value = props.repulsionStrength;
-  u.uFocal.value = new Float32Array(props.focal);
+  const focalArr = u.uFocal.value as Float32Array;
+  focalArr[0] = props.focal[0];
+  focalArr[1] = props.focal[1];
 }
 
 function setup(el: HTMLDivElement) {
@@ -231,19 +243,33 @@ function setup(el: HTMLDivElement) {
   const reduced = prefersReducedMotion();
   const mouse = { x: 0.5, y: 0.5, tx: 0.5, ty: 0.5, active: 0, target: 0 };
   let raf = 0;
+  let lastRender = 0;
   let visible = true;
   let inView = true;
+  let cachedRect = el.getBoundingClientRect();
 
   const render = () => renderer.render({ scene: mesh });
+  const updateRect = () => {
+    cachedRect = el.getBoundingClientRect();
+  };
 
   function resize() {
     renderer.setSize(el.clientWidth || 1, el.clientHeight || 1);
     prog.uniforms.uResolution.value = new Color(gl.canvas.width, gl.canvas.height, gl.canvas.width / gl.canvas.height);
+    updateRect();
     if (reduced) render();
   }
 
+  onDprChange = () => {
+    if (renderer.dpr === props.dpr) return;
+    renderer.dpr = props.dpr;
+    resize();
+  };
+
   function frame(t: number) {
     raf = requestAnimationFrame(frame);
+    if (props.maxFps > 0 && lastRender > 0 && t - lastRender < 1000 / props.maxFps - 1) return;
+    lastRender = t;
     prog.uniforms.uTime.value = t * 0.001;
     prog.uniforms.uStarSpeed.value = (t * 0.001 * props.starSpeed) / 10;
     mouse.x += (mouse.tx - mouse.x) * 0.05;
@@ -262,10 +288,11 @@ function setup(el: HTMLDivElement) {
   function pause() {
     cancelAnimationFrame(raf);
     raf = 0;
+    lastRender = 0;
   }
 
   function onMove(e: MouseEvent) {
-    const r = el.getBoundingClientRect();
+    const r = cachedRect;
     if (!r.width || !r.height) return;
     mouse.tx = Math.min(Math.max((e.clientX - r.left) / r.width, 0), 1);
     mouse.ty = Math.min(Math.max(1 - (e.clientY - r.top) / r.height, 0), 1);
@@ -281,6 +308,7 @@ function setup(el: HTMLDivElement) {
   const ro = new ResizeObserver(resize);
   ro.observe(el);
   const io = new IntersectionObserver(([entry]) => {
+    if (!entry) return;
     inView = entry.isIntersecting;
     if (inView) play();
     else pause();
@@ -289,6 +317,8 @@ function setup(el: HTMLDivElement) {
   document.addEventListener('visibilitychange', onVisibility);
   if (props.mouseInteraction && !reduced) {
     window.addEventListener('mousemove', onMove, { passive: true });
+    window.addEventListener('scroll', updateRect, { passive: true, capture: true });
+    window.addEventListener('resize', updateRect, { passive: true });
     document.addEventListener('mouseleave', onLeave);
     window.addEventListener('blur', onLeave);
   }
@@ -301,10 +331,13 @@ function setup(el: HTMLDivElement) {
 
   teardown = () => {
     pause();
+    onDprChange = null;
     ro.disconnect();
     io.disconnect();
     document.removeEventListener('visibilitychange', onVisibility);
     window.removeEventListener('mousemove', onMove);
+    window.removeEventListener('scroll', updateRect, true);
+    window.removeEventListener('resize', updateRect);
     document.removeEventListener('mouseleave', onLeave);
     window.removeEventListener('blur', onLeave);
     canvas.remove();
@@ -315,7 +348,24 @@ function setup(el: HTMLDivElement) {
 
 onMounted(() => host.value && setup(host.value));
 onBeforeUnmount(() => teardown?.());
-watch(() => ({ ...props }), syncUniforms, { deep: true });
+watch(
+  [
+    () => props.density,
+    () => props.brightness,
+    () => props.glowIntensity,
+    () => props.hueShift,
+    () => props.saturation,
+    () => props.speed,
+    () => props.rotationSpeed,
+    () => props.twinkleIntensity,
+    () => props.mouseRepulsion,
+    () => props.repulsionStrength,
+    () => props.focal[0],
+    () => props.focal[1],
+  ],
+  syncUniforms,
+);
+watch(() => props.dpr, () => onDprChange?.());
 </script>
 
 <template>

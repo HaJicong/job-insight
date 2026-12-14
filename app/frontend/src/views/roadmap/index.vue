@@ -6,7 +6,7 @@
  * 下：阶段卡片（市场理由、学时、可投变化），勾选完成调用 togglePlanItem（完成的技能以「了解」加入档案）。
  * 进入时先 getCurrentPlan；没有路线（或路线目标与档案不一致）时按档案目标生成；没有档案 / 没有缺口给出明确引导。
  */
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { NButton, NCheckbox, NSlider, useMessage } from 'naive-ui';
 import { useDebounceFn } from '@vueuse/core';
@@ -30,7 +30,6 @@ import {
   TrendingUp,
   Zap,
 } from 'lucide-vue-next';
-import { createPlan, getCurrentPlan, getProfile, togglePlanItem } from '@/api/career';
 import type { LearningPlan, Profile, ProfileSkill } from '@/api/types';
 import PageHeader from '@/components/common/PageHeader.vue';
 import GlassCard from '@/components/common/GlassCard.vue';
@@ -42,15 +41,18 @@ import CountUpNumber from '@/components/effects/CountUpNumber.vue';
 import MetroRoute from './components/MetroRoute.vue';
 import GoldenStacksPanel from '@/views/check/components/GoldenStacksPanel.vue';
 import { regionLabel } from '@/components/job/labels';
+import { useCareerStore } from '@/stores/career';
 import { useDimsStore } from '@/stores/dims';
 import { alpha, cssVar } from '@/theme/cssVar';
 import { echarts } from '@/theme/echarts';
+import { themeMode } from '@/theme/mode';
 import { colorOfL1 } from '@/theme/skillColors';
 import { formatNumber, formatPercent } from '@/utils/format';
 
 const route = useRoute();
 const router = useRouter();
 const message = useMessage();
+const career = useCareerStore();
 const dims = useDimsStore();
 
 const loading = ref(true);
@@ -89,7 +91,7 @@ async function generate() {
   const my = ++seq;
   planning.value = true;
   try {
-    const p = await createPlan({
+    const p = await career.createPlanAndSync({
       category: t.category,
       regionScope: t.regionScope,
       educationLevel: t.educationLevel,
@@ -113,11 +115,15 @@ watch([weeks, hoursPerWeek], ([w, h]) => {
   void regenerate();
 });
 
-async function load() {
+async function load(force = false) {
   loading.value = true;
   loadError.value = '';
   try {
-    const [p, cur] = await Promise.all([getProfile(), getCurrentPlan(), dims.loadDims().catch(() => null)]);
+    const [p, cur] = await Promise.all([
+      career.loadProfile(force),
+      career.loadCurrentPlan(force),
+      dims.loadDims().catch(() => null),
+    ]);
     profile.value = p;
     // 后端在路线上附带了生成时的目标（契约外字段）；与档案目标不一致说明档案改过，按新目标重排
     const meta = cur as (LearningPlan & { category?: string; regionScope?: string; educationLevel?: string }) | null;
@@ -142,11 +148,12 @@ async function toggle(itemId: number | undefined, name: string, done: boolean) {
   if (itemId == null) return;
   togglingId.value = itemId;
   try {
-    plan.value = await togglePlanItem(itemId);
+    plan.value = await career.togglePlanItemAndSync(itemId);
     if (!done) {
       message.success(`已完成「${name}」，已以「了解」加入技能档案`);
       const myProfileSeq = ++profileSeq;
-      void getProfile()
+      void career
+        .loadProfile(true)
         .then((p) => {
           if (myProfileSeq === profileSeq) profile.value = p;
         })
@@ -182,14 +189,11 @@ const stageRanges = computed(() => {
 });
 const stageOfWeek = (w: number) => stageRanges.value.find((r) => w > r.from && w <= r.to)?.index ?? null;
 
-const curveOption = computed<EChartsOption>(() => {
-  const p = plan.value;
-  if (!p) return {};
+const curveChart = ref<InstanceType<typeof BaseChart> | null>(null);
+
+function buildStageHighlight(p: LearningPlan, active: number | null) {
   const brand = cssVar('--brand');
-  const ok = cssVar('--ok');
-  const text3 = cssVar('--text-3');
   const colors = new Map(p.stages.map((s) => [s.index, colorOfL1(s.items[0]?.categoryL1)]));
-  const active = activeStage.value;
   const areas = stageRanges.value.map((r) => [
     {
       xAxis: r.from,
@@ -200,6 +204,39 @@ const curveOption = computed<EChartsOption>(() => {
     { xAxis: r.to },
   ]);
   const activeStageObj = p.stages.find((s) => s.index === active);
+  const markPoint = (
+    activeStageObj
+      ? {
+          symbol: 'pin',
+          symbolSize: 44,
+          itemStyle: { color: colors.get(activeStageObj.index) },
+          label: { color: cssVar('--bg-0'), fontSize: 11, fontWeight: 600 },
+          data: [{ coord: [activeStageObj.weekTo, activeStageObj.eligibleAfter], value: activeStageObj.eligibleAfter }],
+        }
+      : { data: [] }
+  ) as LineSeriesOption['markPoint'];
+  return {
+    markArea: { silent: true, data: areas as never },
+    markPoint,
+  };
+}
+
+function syncCurveHighlight(active: number | null) {
+  const p = plan.value;
+  const inst = curveChart.value?.getInstance();
+  if (!p || !inst) return;
+  const { markArea, markPoint } = buildStageHighlight(p, active);
+  inst.setOption({ series: [{ id: 'curve', markArea, markPoint }] }, false);
+}
+
+const curveOption = computed<EChartsOption>(() => {
+  void themeMode.value;
+  const p = plan.value;
+  if (!p) return {};
+  const brand = cssVar('--brand');
+  const ok = cssVar('--ok');
+  const text3 = cssVar('--text-3');
+  const { markArea, markPoint } = buildStageHighlight(p, null);
   return {
     grid: { left: 4, right: 18, top: 34, bottom: 4, containLabel: true },
     tooltip: {
@@ -226,6 +263,7 @@ const curveOption = computed<EChartsOption>(() => {
     yAxis: { type: 'value', min: 0, name: '可投岗位', nameTextStyle: { color: text3, align: 'left' } },
     series: [
       {
+        id: 'curve',
         type: 'line',
         data: p.curve.map((c) => [c.week, c.eligible]),
         showSymbol: true,
@@ -244,7 +282,7 @@ const curveOption = computed<EChartsOption>(() => {
             { offset: 1, color: alpha(brand, 0) },
           ]),
         },
-        markArea: { silent: true, data: areas as never },
+        markArea,
         markLine: {
           silent: true,
           symbol: 'none',
@@ -252,18 +290,20 @@ const curveOption = computed<EChartsOption>(() => {
           label: { formatter: `当前 ${p.baseline}`, color: text3, fontSize: 11, position: 'insideEndTop' },
           data: [{ yAxis: p.baseline }],
         },
-        markPoint: (activeStageObj
-          ? {
-              symbol: 'pin',
-              symbolSize: 44,
-              itemStyle: { color: colors.get(activeStageObj.index) },
-              label: { color: cssVar('--bg-0'), fontSize: 11, fontWeight: 600 },
-              data: [{ coord: [activeStageObj.weekTo, activeStageObj.eligibleAfter], value: activeStageObj.eligibleAfter }],
-            }
-          : { data: [] }) as LineSeriesOption['markPoint'],
+        markPoint,
       },
     ],
   };
+});
+
+watch(activeStage, (active) => {
+  syncCurveHighlight(active);
+});
+
+watch(curveOption, () => {
+  if (activeStage.value != null) {
+    void nextTick(() => syncCurveHighlight(activeStage.value));
+  }
 });
 
 function onChartHover(e: { componentType?: string; dataIndex?: number }) {
@@ -298,7 +338,9 @@ function applyScenario(s: (typeof scenarios)[number]) {
   hoursPerWeek.value = s.hoursPerWeek;
 }
 
-onMounted(load);
+onMounted(() => {
+  void load();
+});
 </script>
 
 <template>
@@ -319,7 +361,7 @@ onMounted(load);
 
     <SkeletonBlock v-if="loading" :height="420" radius="var(--radius-card)" />
     <EmptyState v-else-if="loadError" :icon="AlertTriangle" title="路线加载失败" :description="loadError">
-      <n-button size="small" @click="load">重试</n-button>
+      <n-button size="small" @click="load(true)">重试</n-button>
     </EmptyState>
     <GlassCard v-else-if="!profileReady" class="rm__guide" tone="brand" padding="lg">
       <div class="rm__guide-body">
@@ -428,7 +470,7 @@ onMounted(load);
           </GlassCard>
           <GlassCard class="rm__curve" title="可投岗位增长" subtitle="每周末的可投岗位数（岗位匹配度 ≥ θ 且学历达标）">
             <template #extra><TrendingUp :size="16" class="text-ok" /></template>
-            <BaseChart :option="curveOption" :height="360" @mouseover="onChartHover" @globalout="activeStage = null" />
+            <BaseChart ref="curveChart" :option="curveOption" :height="360" @mouseover="onChartHover" @globalout="activeStage = null" />
           </GlassCard>
         </div>
 
@@ -487,7 +529,7 @@ onMounted(load);
             </span>
             <ChevronDown :size="16" class="rm__stacks-chev" :class="{ 'is-open': stacksOpen }" />
           </button>
-          <div v-show="stacksOpen" class="rm__stacks-body">
+          <div v-if="stacksOpen" class="rm__stacks-body">
             <GoldenStacksPanel
               :category="profile.target.category"
               :region-scope="profile.target.regionScope"

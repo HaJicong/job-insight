@@ -9,6 +9,7 @@ import { useRoute } from 'vue-router';
 import { NTooltip } from 'naive-ui';
 import { ChevronsLeft, ChevronsRight, Cpu, ExternalLink } from 'lucide-vue-next';
 import BrandMark from '@/components/common/BrandMark.vue';
+import { prefetchRoute } from '@/router';
 import { navGroups } from '@/router/nav';
 import { useAuthStore } from '@/stores/auth';
 import { useSystemStore } from '@/stores/system';
@@ -35,7 +36,13 @@ const engineText = computed(() => {
 
 <template>
   <nav class="side" :class="{ 'is-mini': mini }" aria-label="主导航">
-    <RouterLink to="/" class="side__brand" title="返回门面首页">
+    <RouterLink
+      to="/"
+      class="side__brand"
+      title="返回门面首页"
+      @pointerenter="prefetchRoute('/')"
+      @focus="prefetchRoute('/')"
+    >
       <BrandMark :size="mini ? 34 : 32" :text="!mini" />
     </RouterLink>
 
@@ -44,36 +51,66 @@ const engineText = computed(() => {
         <p v-if="!mini" class="side__group-title">{{ g.title }}</p>
         <div v-else class="side__group-sep" />
         <template v-for="item in g.items" :key="item.to">
-          <n-tooltip placement="right" :disabled="!mini">
-            <template #trigger>
-              <a
-                v-if="item.external"
-                :href="item.to"
-                target="_blank"
-                rel="noopener"
-                class="side__item"
-                :class="{ 'is-highlight': item.highlight }"
-                @click="emit('navigate')"
-              >
-                <component :is="item.icon" :size="18" :stroke-width="1.8" class="side__icon" />
-                <span v-if="!mini" class="side__label">{{ item.label }}</span>
-                <span v-if="!mini && item.badge" class="side__badge is-live num-cond">{{ item.badge }}</span>
-                <ExternalLink v-if="!mini" :size="12" class="side__ext" />
-              </a>
-              <RouterLink
-                v-else
-                :to="item.to"
-                class="side__item"
-                :class="{ 'is-active': isActive(item.to) }"
-                @click="emit('navigate')"
-              >
-                <component :is="item.icon" :size="18" :stroke-width="1.8" class="side__icon" />
-                <span v-if="!mini" class="side__label">{{ item.label }}</span>
-                <span v-if="!mini && item.badge" class="side__badge num-cond">{{ item.badge }}</span>
-              </RouterLink>
-            </template>
-            {{ item.label }}
-          </n-tooltip>
+          <template v-if="mini">
+            <n-tooltip placement="right">
+              <template #trigger>
+                <a
+                  v-if="item.external"
+                  :href="item.to"
+                  target="_blank"
+                  rel="noopener"
+                  class="side__item"
+                  :class="{ 'is-highlight': item.highlight }"
+                  @pointerenter="prefetchRoute(item.to)"
+                  @focus="prefetchRoute(item.to)"
+                  @click="emit('navigate')"
+                >
+                  <component :is="item.icon" :size="18" :stroke-width="1.8" class="side__icon" />
+                </a>
+                <RouterLink
+                  v-else
+                  :to="item.to"
+                  class="side__item"
+                  :class="{ 'is-active': isActive(item.to) }"
+                  @pointerenter="prefetchRoute(item.to)"
+                  @focus="prefetchRoute(item.to)"
+                  @click="emit('navigate')"
+                >
+                  <component :is="item.icon" :size="18" :stroke-width="1.8" class="side__icon" />
+                </RouterLink>
+              </template>
+              {{ item.label }}
+            </n-tooltip>
+          </template>
+          <a
+            v-else-if="item.external"
+            :href="item.to"
+            target="_blank"
+            rel="noopener"
+            class="side__item"
+            :class="{ 'is-highlight': item.highlight }"
+            @pointerenter="prefetchRoute(item.to)"
+            @focus="prefetchRoute(item.to)"
+            @click="emit('navigate')"
+          >
+            <component :is="item.icon" :size="18" :stroke-width="1.8" class="side__icon" />
+            <span class="side__label">{{ item.label }}</span>
+            <span v-if="item.badge" class="side__badge is-live num-cond">{{ item.badge }}</span>
+            <ExternalLink :size="12" class="side__ext" />
+          </a>
+          <RouterLink
+            v-else
+            :to="item.to"
+            class="side__item"
+            :class="{ 'is-active': isActive(item.to) }"
+            @pointerenter="prefetchRoute(item.to)"
+            @focus="prefetchRoute(item.to)"
+            @click="emit('navigate')"
+          >
+            <component :is="item.icon" :size="18" :stroke-width="1.8" class="side__icon" />
+            <span class="side__label">{{ item.label }}</span>
+            <span v-if="item.badge" class="side__badge num-cond">{{ item.badge }}</span>
+          </RouterLink>
         </template>
       </section>
     </div>

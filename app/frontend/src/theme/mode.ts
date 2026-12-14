@@ -26,6 +26,15 @@ export function resolveThemeMode(_pathname: string, queryTheme?: unknown): Theme
   return 'obsidian';
 }
 
+let themeColorMeta: HTMLMetaElement | null | undefined;
+
+function getThemeColorMeta(): HTMLMetaElement | null {
+  if (themeColorMeta === undefined) {
+    themeColorMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  }
+  return themeColorMeta;
+}
+
 export function applyThemeMode(mode: ThemeMode): void {
   if (typeof document === 'undefined') {
     if (themeMode.value !== mode) {
@@ -37,6 +46,9 @@ export function applyThemeMode(mode: ThemeMode): void {
 
   const root = document.documentElement;
   const currentAttr: ThemeMode = root.dataset.theme === 'obsidian' ? 'obsidian' : 'r3';
+  if (currentAttr === mode && themeMode.value === mode) {
+    return;
+  }
 
   if (mode === 'obsidian') {
     if (root.dataset.theme !== 'obsidian') root.dataset.theme = 'obsidian';
@@ -44,16 +56,14 @@ export function applyThemeMode(mode: ThemeMode): void {
     delete root.dataset.theme;
   }
 
-  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  const meta = getThemeColorMeta();
   const themeColor = mode === 'obsidian' ? '#0A0B0E' : '#060A14';
   if (meta && meta.content !== themeColor) {
     meta.content = themeColor;
   }
 
-  if (currentAttr !== mode || themeMode.value !== mode) {
-    clearCssVarCache();
-    themeMode.value = mode;
-  }
+  clearCssVarCache();
+  themeMode.value = mode;
 }
 
 export function syncThemeForRoute(pathname: string, queryTheme?: unknown): ThemeMode {

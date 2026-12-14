@@ -70,8 +70,7 @@ const segments = computed(() => [
   ...props.job.missing.filter((m) => m.required).map((m) => ({ name: m.skillName, kind: 'miss-req' as const })),
   ...props.job.missing.filter((m) => !m.required).map((m) => ({ name: m.skillName, kind: 'miss-pref' as const })),
 ]);
-const l1ByName = computed(() => new Map(dims.skills.map((s) => [s.skillName, s.categoryL1 ?? null])));
-const l1Of = (name: string) => l1ByName.value.get(name) ?? null;
+const l1Of = (name: string) => dims.skillByName.get(name)?.categoryL1 ?? null;
 </script>
 
 <template>

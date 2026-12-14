@@ -50,7 +50,7 @@ const pins = computed(() => {
     <svg class="frame__svg" :viewBox="`0 0 ${w} ${h}`" :width="w" :height="h" aria-hidden="true">
       <rect x="0.5" y="0.5" :width="w - 1" :height="h - 1" class="frame__line" />
       <rect
-        v-if="flow"
+        v-if="flow && !isObsidian"
         x="0.5"
         y="0.5"
         :width="w - 1"
@@ -60,7 +60,9 @@ const pins = computed(() => {
         :style="{ '--perimeter': perimeter }"
       />
       <polyline v-for="(p, i) in corners" :key="i" :points="p" class="frame__corner" />
-      <circle v-for="([cx, cy], i) in pins" :key="`p${i}`" :cx="cx" :cy="cy" r="2" class="frame__pin" />
+      <template v-if="!isObsidian">
+        <circle v-for="([cx, cy], i) in pins" :key="`p${i}`" :cx="cx" :cy="cy" r="2" class="frame__pin" />
+      </template>
     </svg>
     <header v-if="title || $slots.extra" class="frame__head">
       <h3 v-if="title" class="frame__title">{{ title }}</h3>
@@ -169,9 +171,7 @@ const pins = computed(() => {
 
 /* ---------- Round 4 Obsidian Pilot ---------- */
 html[data-theme='obsidian'] .frame {
-  background: rgba(11, 15, 23, 0.82);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
+  background: rgba(11, 15, 23, 0.85);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 html[data-theme='obsidian'] .frame__line {

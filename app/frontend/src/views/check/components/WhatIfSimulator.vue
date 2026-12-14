@@ -32,6 +32,7 @@ import { colorOfL1 } from '@/theme/skillColors';
 import { formatNumber, formatPercent, formatSalary, formatSignedPercent } from '@/utils/format';
 
 const MAX_ADD_SKILLS = 5;
+const MAX_SKILL_OPTIONS = 60;
 
 const props = defineProps<{
   category: string;
@@ -57,6 +58,7 @@ const addLevels = ref<Record<string, Proficiency>>({});
 const defaultLevel = ref<Proficiency>('proficient');
 const overrideRegion = ref<RegionScope>(props.regionScope);
 const overrideEducation = ref(props.educationLevel);
+const skillQuery = ref('');
 
 const loading = ref(false);
 const errorMsg = ref('');
@@ -89,11 +91,35 @@ const skillOptions = computed<SelectOption[]>(() => {
   const owned = ownedSet.value;
   const picked = new Set(selectedAddIds.value);
   const full = selectedAddIds.value.length >= MAX_ADD_SKILLS;
-  return dims.skills.map((s) => ({
-    label: s.skillName,
-    value: s.skillId,
-    disabled: owned.has(s.skillId) || (full && !picked.has(s.skillId)),
-  }));
+  const q = skillQuery.value.trim().toLowerCase();
+  const out: SelectOption[] = [];
+  const seen = new Set<string>();
+
+  for (const s of dims.skills) {
+    if (q && !s.skillName.toLowerCase().includes(q)) continue;
+    out.push({
+      label: s.skillName,
+      value: s.skillId,
+      disabled: owned.has(s.skillId) || (full && !picked.has(s.skillId)),
+    });
+    seen.add(s.skillId);
+    if (out.length >= MAX_SKILL_OPTIONS) break;
+  }
+
+  for (const id of selectedAddIds.value) {
+    if (seen.has(id)) continue;
+    const fromDict = dims.skillById.get(id);
+    const fromGap = props.gaps.find((g) => g.skillId === id);
+    const fromRes = result.value?.delta.addedSkills.find((s) => s.skillId === id);
+    out.push({
+      label: fromDict?.skillName ?? fromGap?.skillName ?? fromRes?.skillName ?? id,
+      value: id,
+      disabled: owned.has(id),
+    });
+    seen.add(id);
+  }
+
+  return out;
 });
 
 const selectedItems = computed(() =>
@@ -443,9 +469,12 @@ const afterGeom = computed(() => (result.value ? rangeGeometry(result.value.afte
                 :options="skillOptions"
                 multiple
                 filterable
+                remote
                 clearable
                 :max-tag-count="3"
                 placeholder="从全量技能字典搜索并添加（最多 5 项）"
+                @search="(q: string) => (skillQuery = q)"
+                @update:show="(show: boolean) => { if (!show) skillQuery = ''; }"
                 @update:value="onSelectSkills"
               />
             </div>

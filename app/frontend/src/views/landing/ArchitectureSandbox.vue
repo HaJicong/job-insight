@@ -121,34 +121,41 @@ const warehouseBreakdown = [
   { layer: 'STG 交换', count: 55, color: 'var(--gap)' },
 ];
 
+const sectionRef = ref<HTMLElement | null>(null);
 const activeIdx = ref(1); // 默认聚焦第 2 环「Hive 五层企业级数仓」，最抓评委眼球
 const playing = ref(true);
 const hovering = ref(false);
+const inView = ref(false);
 const active = computed(() => stages[activeIdx.value]!);
 const pinXs = [100, 300, 500, 700, 900];
 
 let timer: ReturnType<typeof setInterval> | null = null;
+let observer: IntersectionObserver | null = null;
+
+function canRun(): boolean {
+  return playing.value && !hovering.value && inView.value && !prefersReducedMotion();
+}
 
 function selectStage(idx: number) {
   activeIdx.value = idx;
-  if (playing.value && !hovering.value) restartTimer();
+  if (canRun()) restartTimer();
 }
 
 function togglePlay() {
   playing.value = !playing.value;
-  if (playing.value && !hovering.value) restartTimer();
+  if (canRun()) restartTimer();
   else stopTimer();
 }
 
 function onHover(inZone: boolean) {
   hovering.value = inZone;
   if (inZone) stopTimer();
-  else if (playing.value) restartTimer();
+  else if (canRun()) restartTimer();
 }
 
 function restartTimer() {
   stopTimer();
-  if (prefersReducedMotion()) return;
+  if (!canRun()) return;
   timer = setInterval(() => {
     activeIdx.value = (activeIdx.value + 1) % stages.length;
   }, 5200);
@@ -160,14 +167,36 @@ function stopTimer() {
 }
 
 onMounted(() => {
-  if (!prefersReducedMotion()) restartTimer();
-  else playing.value = false;
+  if (prefersReducedMotion()) {
+    playing.value = false;
+    return;
+  }
+  if (typeof IntersectionObserver !== 'undefined' && sectionRef.value) {
+    observer = new IntersectionObserver(
+      (entries) => {
+        const visible = Boolean(entries[0]?.isIntersecting);
+        if (visible === inView.value) return;
+        inView.value = visible;
+        if (visible && canRun()) restartTimer();
+        else stopTimer();
+      },
+      { threshold: 0.05 },
+    );
+    observer.observe(sectionRef.value);
+  } else {
+    inView.value = true;
+    restartTimer();
+  }
 });
-onBeforeUnmount(stopTimer);
+onBeforeUnmount(() => {
+  observer?.disconnect();
+  observer = null;
+  stopTimer();
+});
 </script>
 
 <template>
-  <section class="arch-sec" aria-label="全链路大数据与大模型架构沙盘">
+  <section ref="sectionRef" class="arch-sec" aria-label="全链路大数据与大模型架构沙盘">
     <div class="arch-sec__inner" @mouseenter="onHover(true)" @mouseleave="onHover(false)">
       <div class="arch-sec__head">
         <div>
@@ -230,7 +259,7 @@ onBeforeUnmount(stopTimer);
                 <p class="stage-node__sub">{{ s.subtitle }}</p>
               </div>
             </div>
-            <span class="stage-node__bar" aria-hidden="true"><i :class="{ 'is-running': playing && !hovering && activeIdx === i }" /></span>
+            <span class="stage-node__bar" aria-hidden="true"><i :class="{ 'is-running': playing && !hovering && inView && activeIdx === i }" /></span>
           </button>
         </div>
       </div>

@@ -1,56 +1,23 @@
 /**
- * ECharts 统一入口：按需注册图表与组件、注册 compass-dark 主题、引入词云。
+ * ECharts 统一入口：核心基础图按需首载、特种图表与词云动态懒注册、双主题惰性注册。
  * 只被 components/charts/BaseChart.vue（及需要直接调 echarts 的页面）导入，所以 echarts 不进首屏。
  * - 中国地图（含南海诸岛与九段线）随包本地打包，用到 geo / map 时由 ensureChinaMap() 按需加载。
- * - echarts-gl 只在 3D 图里由 ensureEchartsGl() 动态导入（BaseChart 会自动判断）。
+ * - echarts-gl 只在 3D 图里由 ensureEchartsGl() 动态导入；echarts-wordcloud 与特种图由 ensureChartTypesForOption() 按需加载。
  */
 import * as echarts from 'echarts/core';
+import { BarChart, LineChart, PieChart, RadarChart } from 'echarts/charts';
 import {
-  BarChart,
-  BoxplotChart,
-  CustomChart,
-  EffectScatterChart,
-  FunnelChart,
-  GaugeChart,
-  GraphChart,
-  HeatmapChart,
-  LineChart,
-  LinesChart,
-  MapChart,
-  ParallelChart,
-  PictorialBarChart,
-  PieChart,
-  RadarChart,
-  SankeyChart,
-  ScatterChart,
-  SunburstChart,
-  ThemeRiverChart,
-  TreemapChart,
-} from 'echarts/charts';
-import {
-  AriaComponent,
-  DatasetComponent,
-  DataZoomComponent,
-  GeoComponent,
-  GraphicComponent,
   GridComponent,
   LegendComponent,
   MarkAreaComponent,
   MarkLineComponent,
   MarkPointComponent,
-  ParallelComponent,
-  PolarComponent,
-  RadarComponent,
-  SingleAxisComponent,
-  TitleComponent,
   TooltipComponent,
-  TransformComponent,
   VisualMapComponent,
 } from 'echarts/components';
 import { LabelLayout, UniversalTransition } from 'echarts/features';
 import { CanvasRenderer } from 'echarts/renderers';
-import 'echarts-wordcloud';
-import { alpha, readTokens, type Tokens } from './cssVar';
+import { alpha, readTokens, themeEpoch, type Tokens } from './cssVar';
 import { themeMode, type ThemeMode } from './mode';
 import { colorOfL1 } from './skillColors';
 
@@ -73,42 +40,15 @@ function ensureComponents(): void {
   echarts.use([
     CanvasRenderer,
     BarChart,
-    BoxplotChart,
-    CustomChart,
-    EffectScatterChart,
-    FunnelChart,
-    GaugeChart,
-    GraphChart,
-    HeatmapChart,
     LineChart,
-    LinesChart,
-    MapChart,
-    ParallelChart,
-    PictorialBarChart,
     PieChart,
     RadarChart,
-    SankeyChart,
-    ScatterChart,
-    SunburstChart,
-    ThemeRiverChart,
-    TreemapChart,
-    AriaComponent,
-    DatasetComponent,
-    DataZoomComponent,
-    GeoComponent,
-    GraphicComponent,
     GridComponent,
     LegendComponent,
+    TooltipComponent,
     MarkAreaComponent,
     MarkLineComponent,
     MarkPointComponent,
-    ParallelComponent,
-    PolarComponent,
-    RadarComponent,
-    SingleAxisComponent,
-    TitleComponent,
-    TooltipComponent,
-    TransformComponent,
     VisualMapComponent,
     LabelLayout,
     UniversalTransition,
@@ -133,22 +73,216 @@ export function setupEcharts(): void {
 
 let mapPending: Promise<void> | null = null;
 
-/** 注册 'china' 地图（本地 GeoJSON，含南海九段线），只加载一次 */
+export function hasChinaMap(): boolean {
+  return Boolean(echarts.getMap('china'));
+}
+
+/** 注册 'china' 地图（本地 GeoJSON，含南海九段线），只加载一次；先确保 GeoComponent 注册 registerMap 实现 */
 export function ensureChinaMap(): Promise<void> {
   if (echarts.getMap('china')) return Promise.resolve();
-  // 以 ?raw 文本打包进独立 chunk，避免 TS 推断 580KB 的 GeoJSON 类型
-  mapPending ??= import('@/assets/geo/china.json?raw').then((mod) => {
-    echarts.registerMap('china', JSON.parse(mod.default) as Parameters<typeof echarts.registerMap>[1]);
-  });
+  mapPending ??= Promise.all([
+    ensureSpecialty('geo'),
+    import('@/assets/geo/china.json?raw'),
+  ])
+    .then(([, mod]) => {
+      echarts.registerMap('china', JSON.parse(mod.default) as Parameters<typeof echarts.registerMap>[1]);
+    })
+    .catch((err) => {
+      mapPending = null;
+      throw err;
+    });
   return mapPending;
 }
 
 let glPending: Promise<void> | null = null;
+let glLoaded = false;
+
+export function hasEchartsGl(): boolean {
+  return glLoaded;
+}
 
 /** 动态导入 echarts-gl（geo3D、bar3D、lines3D 等）；只在 3D 图里调用 */
 export function ensureEchartsGl(): Promise<void> {
-  glPending ??= import('echarts-gl').then(() => undefined);
+  if (glLoaded) return Promise.resolve();
+  glPending ??= import('echarts-gl')
+    .then(() => {
+      glLoaded = true;
+    })
+    .catch((err) => {
+      glPending = null;
+      throw err;
+    });
   return glPending;
+}
+
+type SpecialtyKey =
+  | 'wordCloud'
+  | 'geo'
+  | 'map'
+  | 'scatter'
+  | 'effectScatter'
+  | 'lines'
+  | 'heatmap'
+  | 'treemap'
+  | 'boxplot'
+  | 'graph'
+  | 'sankey'
+  | 'custom';
+
+const SPECIALTY_SERIES_TYPES = new Set<SpecialtyKey>([
+  'wordCloud',
+  'map',
+  'scatter',
+  'effectScatter',
+  'lines',
+  'heatmap',
+  'treemap',
+  'boxplot',
+  'graph',
+  'sankey',
+  'custom',
+]);
+
+const loadedSpecialties = new Set<SpecialtyKey>();
+const pendingSpecialties = new Map<SpecialtyKey, Promise<void>>();
+
+function loadSpecialty(key: SpecialtyKey, loader: () => Promise<void>): Promise<void> {
+  if (loadedSpecialties.has(key)) return Promise.resolve();
+  let pending = pendingSpecialties.get(key);
+  if (!pending) {
+    pending = loader()
+      .then(() => {
+        loadedSpecialties.add(key);
+      })
+      .catch((err) => {
+        pendingSpecialties.delete(key);
+        throw err;
+      });
+    pendingSpecialties.set(key, pending);
+  }
+  return pending;
+}
+
+/** 动态导入 echarts-wordcloud（独立 chunk，只加载一次） */
+export function ensureWordCloud(): Promise<void> {
+  return loadSpecialty('wordCloud', () => import('echarts-wordcloud').then(() => undefined));
+}
+
+function ensureSpecialty(key: SpecialtyKey): Promise<void> {
+  switch (key) {
+    case 'wordCloud':
+      return ensureWordCloud();
+    case 'geo':
+      return loadSpecialty('geo', () =>
+        import('echarts/components').then(({ GeoComponent }) => {
+          echarts.use([GeoComponent]);
+        }),
+      );
+    case 'map':
+      return loadSpecialty('map', () =>
+        import('echarts/charts').then(({ MapChart }) => {
+          echarts.use([MapChart]);
+        }),
+      );
+    case 'scatter':
+      return loadSpecialty('scatter', () =>
+        import('echarts/charts').then(({ ScatterChart }) => {
+          echarts.use([ScatterChart]);
+        }),
+      );
+    case 'effectScatter':
+      return loadSpecialty('effectScatter', () =>
+        import('echarts/charts').then(({ EffectScatterChart }) => {
+          echarts.use([EffectScatterChart]);
+        }),
+      );
+    case 'lines':
+      return loadSpecialty('lines', () =>
+        import('echarts/charts').then(({ LinesChart }) => {
+          echarts.use([LinesChart]);
+        }),
+      );
+    case 'heatmap':
+      return loadSpecialty('heatmap', () =>
+        import('echarts/charts').then(({ HeatmapChart }) => {
+          echarts.use([HeatmapChart]);
+        }),
+      );
+    case 'treemap':
+      return loadSpecialty('treemap', () =>
+        import('echarts/charts').then(({ TreemapChart }) => {
+          echarts.use([TreemapChart]);
+        }),
+      );
+    case 'boxplot':
+      return loadSpecialty('boxplot', () =>
+        import('echarts/charts').then(({ BoxplotChart }) => {
+          echarts.use([BoxplotChart]);
+        }),
+      );
+    case 'graph':
+      return loadSpecialty('graph', () =>
+        import('echarts/charts').then(({ GraphChart }) => {
+          echarts.use([GraphChart]);
+        }),
+      );
+    case 'sankey':
+      return loadSpecialty('sankey', () =>
+        import('echarts/charts').then(({ SankeyChart }) => {
+          echarts.use([SankeyChart]);
+        }),
+      );
+    case 'custom':
+      return loadSpecialty('custom', () =>
+        import('echarts/charts').then(({ CustomChart }) => {
+          echarts.use([CustomChart]);
+        }),
+      );
+  }
+}
+
+function seriesList(option: Record<string, unknown>): Record<string, unknown>[] {
+  const raw = option.series;
+  if (!raw) return [];
+  return Array.isArray(raw) ? (raw as Record<string, unknown>[]) : [raw as Record<string, unknown>];
+}
+
+function collectPendingSpecialties(option: Record<string, unknown>): SpecialtyKey[] {
+  const needed: SpecialtyKey[] = [];
+  const seen = new Set<SpecialtyKey>();
+  const add = (key: SpecialtyKey) => {
+    if (!loadedSpecialties.has(key) && !seen.has(key)) {
+      seen.add(key);
+      needed.push(key);
+    }
+  };
+  const hasGeo = Array.isArray(option.geo) ? option.geo.length > 0 : Boolean(option.geo);
+  const hasGeo3D = Array.isArray(option.geo3D) ? option.geo3D.length > 0 : Boolean(option.geo3D);
+  if (hasGeo || hasGeo3D) add('geo');
+  for (const s of seriesList(option)) {
+    if (!s || typeof s !== 'object') continue;
+    const t = s.type;
+    if (typeof t === 'string' && SPECIALTY_SERIES_TYPES.has(t as SpecialtyKey)) {
+      add(t as SpecialtyKey);
+    }
+    if (t === 'map' || t === 'map3D' || s.coordinateSystem === 'geo' || s.coordinateSystem === 'geo3D') {
+      add('geo');
+    }
+  }
+  return needed;
+}
+
+/** 判断 option 是否包含尚未注册的特种图表/组件 */
+export function optionHasPendingChartTypes(option: Record<string, unknown>): boolean {
+  return collectPendingSpecialties(option).length > 0;
+}
+
+/** 按 option 需求动态加载并注册特种图表与组件（每个模块缓存 Promise，只加载一次） */
+export function ensureChartTypesForOption(option: Record<string, unknown>): Promise<void> {
+  ensureComponents();
+  const needed = collectPendingSpecialties(option);
+  if (!needed.length) return Promise.resolve();
+  return Promise.all(needed.map((k) => ensureSpecialty(k))).then(() => undefined);
 }
 
 /** 纵向（或横向）渐变：color → 透明，给柱形、面积用 */
@@ -160,13 +294,37 @@ export function gradientOf(color: string, opts: { from?: number; to?: number; ho
   ]);
 }
 
-/** 双色渐变（品牌青 → 靛），给单系列关键柱形用 */
-export function brandGradient(horizontal = false) {
-  const t = readTokens();
-  return new echarts.graphic.LinearGradient(0, horizontal ? 0 : 1, horizontal ? 1 : 0, 0, [
-    { offset: 0, color: alpha(t.brand2, 0.35) },
-    { offset: 1, color: t.brand },
-  ]);
+type LinearGradientInst = InstanceType<typeof echarts.graphic.LinearGradient>;
+let brandGradEpoch = -1;
+let brandGradV: LinearGradientInst | null = null;
+let brandGradH: LinearGradientInst | null = null;
+
+/** 双色渐变（品牌青 → 靛），给单系列关键柱形用（按 themeEpoch 缓存） */
+export function brandGradient(horizontal = false): LinearGradientInst {
+  const epoch = themeEpoch.value;
+  if (brandGradEpoch !== epoch) {
+    brandGradEpoch = epoch;
+    brandGradV = null;
+    brandGradH = null;
+  }
+  if (horizontal) {
+    if (!brandGradH) {
+      const t = readTokens();
+      brandGradH = new echarts.graphic.LinearGradient(0, 0, 1, 0, [
+        { offset: 0, color: alpha(t.brand2, 0.35) },
+        { offset: 1, color: t.brand },
+      ]);
+    }
+    return brandGradH;
+  }
+  if (!brandGradV) {
+    const t = readTokens();
+    brandGradV = new echarts.graphic.LinearGradient(0, 1, 0, 0, [
+      { offset: 0, color: alpha(t.brand2, 0.35) },
+      { offset: 1, color: t.brand },
+    ]);
+  }
+  return brandGradV;
 }
 
 function reducedMotion(): boolean {
@@ -385,13 +543,16 @@ function brandGradientStatic(t: Tokens, mode: ThemeMode) {
 /** 判断 option 是否需要中国地图 */
 export function optionNeedsMap(option: Record<string, unknown>): boolean {
   if (option.geo || option.geo3D) return true;
-  const series = ([] as Record<string, unknown>[]).concat((option.series as Record<string, unknown>[]) ?? []);
-  return series.some((s) => s?.type === 'map' || s?.map === 'china' || s?.coordinateSystem === 'geo' || s?.coordinateSystem === 'geo3D');
+  return seriesList(option).some((s) => s?.type === 'map' || s?.map === 'china' || s?.coordinateSystem === 'geo' || s?.coordinateSystem === 'geo3D');
 }
 
 /** 判断 option 是否需要 echarts-gl */
 export function optionNeedsGl(option: Record<string, unknown>): boolean {
   if (option.geo3D || option.globe || option.grid3D || option.mapbox3D) return true;
-  const series = ([] as Record<string, unknown>[]).concat((option.series as Record<string, unknown>[]) ?? []);
-  return series.some((s) => typeof s?.type === 'string' && /3D$|GL$/.test(s.type));
+  return seriesList(option).some((s) => typeof s?.type === 'string' && /3D$|GL$/.test(s.type));
+}
+
+/** 判断 option 是否需要词云扩展 */
+export function optionNeedsWordCloud(option: Record<string, unknown>): boolean {
+  return seriesList(option).some((s) => s?.type === 'wordCloud');
 }

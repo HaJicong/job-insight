@@ -9,12 +9,19 @@
  * - floor       透视地平网格（Landing/登录页用），默认 false
  * - nebula      青/靛星云光晕，默认 true
  */
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 
 const props = withDefaults(
   defineProps<{ stars?: number; grid?: boolean; gridOpacity?: number; floor?: boolean; nebula?: boolean }>(),
   { stars: 120, grid: true, gridOpacity: 0.035, floor: false, nebula: true },
 );
+
+interface Star {
+  x: string;
+  y: string;
+  size: number;
+  o: string;
+}
 
 /** 固定种子的伪随机，保证每次渲染星点位置一致 */
 function rng(seed: number) {
@@ -24,27 +31,58 @@ function rng(seed: number) {
   };
 }
 
-const starList = computed(() => {
+const starGroups = computed<[Star[], Star[], Star[]]>(() => {
   const r = rng(20261210);
-  return Array.from({ length: props.stars }, (_, i) => ({
-    x: (r() * 100).toFixed(2),
-    y: (r() * 100).toFixed(2),
-    size: r() < 0.12 ? 1.6 : r() < 0.5 ? 1 : 0.6,
-    group: i % 3,
-    o: (0.35 + r() * 0.6).toFixed(2),
-  }));
+  const groups: [Star[], Star[], Star[]] = [[], [], []];
+  for (let i = 0; i < props.stars; i++) {
+    groups[i % 3]!.push({
+      x: (r() * 100).toFixed(2),
+      y: (r() * 100).toFixed(2),
+      size: r() < 0.12 ? 1.6 : r() < 0.5 ? 1 : 0.6,
+      o: (0.35 + r() * 0.6).toFixed(2),
+    });
+  }
+  return groups;
+});
+
+const root = ref<HTMLElement | null>(null);
+const paused = ref(false);
+let inView = true;
+let io: IntersectionObserver | null = null;
+
+function syncPaused() {
+  paused.value = !inView || document.hidden;
+}
+
+onMounted(() => {
+  if (typeof IntersectionObserver !== 'undefined' && root.value) {
+    io = new IntersectionObserver(([entry]) => {
+      if (!entry) return;
+      inView = entry.isIntersecting;
+      syncPaused();
+    });
+    io.observe(root.value);
+  }
+  document.addEventListener('visibilitychange', syncPaused);
+  syncPaused();
+});
+
+onBeforeUnmount(() => {
+  io?.disconnect();
+  io = null;
+  document.removeEventListener('visibilitychange', syncPaused);
 });
 </script>
 
 <template>
-  <div class="starfield" aria-hidden="true">
+  <div ref="root" class="starfield" :class="{ 'is-paused': paused }" aria-hidden="true">
     <div v-if="nebula" class="starfield__nebula" />
     <div v-if="grid" class="starfield__grid" :style="{ '--grid-o': gridOpacity }" />
-    <svg v-if="stars" class="starfield__stars" width="100%" height="100%">
-      <g v-for="g in 3" :key="g" :class="`twinkle-${g}`">
-        <circle v-for="(s, i) in starList.filter((x) => x.group === g - 1)" :key="i" :cx="`${s.x}%`" :cy="`${s.y}%`" :r="s.size" :opacity="s.o" />
-      </g>
-    </svg>
+    <template v-if="stars">
+      <svg v-for="(group, gIdx) in starGroups" :key="gIdx" class="starfield__stars" :class="`twinkle-${gIdx + 1}`" width="100%" height="100%">
+        <circle v-for="(s, i) in group" :key="i" :cx="`${s.x}%`" :cy="`${s.y}%`" :r="s.size" :opacity="s.o" />
+      </svg>
+    </template>
     <div v-if="floor" class="starfield__floor"><div class="starfield__floor-plane" /></div>
   </div>
 </template>
@@ -79,9 +117,9 @@ const starList = computed(() => {
   inset: 0;
   fill: #dbe8ff;
 }
-.twinkle-1 { animation: twinkle 5s ease-in-out infinite; }
-.twinkle-2 { animation: twinkle 7s ease-in-out 1.5s infinite; }
-.twinkle-3 { animation: twinkle 9s ease-in-out 3s infinite; }
+.twinkle-1 { animation: twinkle 5s ease-in-out infinite; will-change: opacity; }
+.twinkle-2 { animation: twinkle 7s ease-in-out 1.5s infinite; will-change: opacity; }
+.twinkle-3 { animation: twinkle 9s ease-in-out 3s infinite; will-change: opacity; }
 .starfield__floor {
   position: absolute;
   left: -50%;
@@ -99,19 +137,25 @@ const starList = computed(() => {
   left: 0;
   right: 0;
   bottom: 0;
-  height: 320%;
-  transform: rotateX(78deg);
+  height: calc(320% + 72px);
+  transform: rotateX(78deg) translate3d(0, 0, 0);
   transform-origin: 50% 100%;
   background-image:
     linear-gradient(rgba(45, 212, 230, 0.3) 1px, transparent 1px),
     linear-gradient(90deg, rgba(124, 140, 255, 0.24) 1px, transparent 1px);
   background-size: 72px 72px;
+  will-change: transform;
   animation: floor-move 5s linear infinite;
+}
+.starfield.is-paused .starfield__stars,
+.starfield.is-paused .starfield__floor-plane {
+  animation-play-state: paused;
 }
 @keyframes twinkle {
   50% { opacity: 0.35; }
 }
 @keyframes floor-move {
-  to { background-position: 0 72px, 0 0; }
+  from { transform: rotateX(78deg) translate3d(0, 0, 0); }
+  to { transform: rotateX(78deg) translate3d(0, 72px, 0); }
 }
 </style>

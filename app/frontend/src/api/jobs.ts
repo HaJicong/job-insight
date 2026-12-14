@@ -1,4 +1,5 @@
 /** §2.3 岗位与技能字典 */
+import { cachedRequest } from './cache';
 import { get, post } from './http';
 import type { JobBrief, JobCompareRes, JobDetail, JobMatch, JobMatchReq, JobSearchQuery, Page, SkillLite } from './types';
 
@@ -6,7 +7,11 @@ import type { JobBrief, JobCompareRes, JobDetail, JobMatch, JobMatchReq, JobSear
 export const searchJobs = (query: JobSearchQuery) => get<Page<JobBrief>>('/jobs/search', query);
 
 /** GET /api/jobs/{jobId}（公开）：jobId 含冒号，这里统一 URL 编码 */
-export const getJob = (jobId: string) => get<JobDetail>(`/jobs/${encodeURIComponent(jobId)}`);
+export const getJob = (jobId: string) =>
+  cachedRequest(`job:${jobId}`, () => get<JobDetail>(`/jobs/${encodeURIComponent(jobId)}`), {
+    ttlMs: 10 * 60_000,
+    maxEntries: 40,
+  });
 
 /** POST /api/jobs/match（登录）：按 matchScore 降序分页；skills 缺省用本人档案 */
 export const matchJobs = (body: JobMatchReq) => post<Page<JobMatch>>('/jobs/match', body);

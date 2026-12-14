@@ -4,7 +4,7 @@
  * 钻取链：图形元素 → 岗位列表抽屉（searchJobs）→ 岗位详情抽屉（原文证据高亮与来源链）。
  * 技能画像：任意技能（词云、星图、排行、顶栏全局搜索 ?skill=SKxxxx）打开右侧技能画像抽屉。
  */
-import { computed, defineAsyncComponent, onMounted, provide, ref, shallowRef, type Component } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch, type Component } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useMessage } from 'naive-ui';
 import { ArrowUpRight, BrainCircuit, Building2, MapPinned, MonitorPlay, PieChart, Sparkles, Wallet } from 'lucide-vue-next';
@@ -16,17 +16,35 @@ import { getOverview } from '@/api/market';
 import type { Overview } from '@/api/types';
 import { formatDateTime, formatPercent, formatSalary } from '@/utils/format';
 import CategoryTab from './components/CategoryTab.vue';
-import SalaryTab from './components/SalaryTab.vue';
-import SkillTab from './components/SkillTab.vue';
-import CityTab from './components/CityTab.vue';
-import IndustryTab from './components/IndustryTab.vue';
-import EmergingTab from './components/EmergingTab.vue';
-import JobListDrawer from './components/JobListDrawer.vue';
-import SkillProfileDrawer from './components/SkillProfileDrawer.vue';
 import { drillKey, type DrillApi, type JobFilter, type TabKey } from './shared';
 
-// 岗位详情抽屉是岗位模块的共享组件，点到具体岗位时才加载
-const JobDetailDrawer = defineAsyncComponent(() => import('@/components/job/JobDetailDrawer.vue'));
+function memoLoader<T>(loader: () => Promise<T>): () => Promise<T> {
+  let cached: Promise<T> | null = null;
+  return () =>
+    (cached ??= loader().catch((err) => {
+      cached = null;
+      throw err;
+    }));
+}
+
+// 非默认分析维度与抽屉均按需分包，首屏只下载解析 CategoryTab；hover/focus 及首屏稳定后温和预热其余维度
+const loadSalaryTab = memoLoader(() => import('./components/SalaryTab.vue'));
+const loadSkillTab = memoLoader(() => import('./components/SkillTab.vue'));
+const loadCityTab = memoLoader(() => import('./components/CityTab.vue'));
+const loadIndustryTab = memoLoader(() => import('./components/IndustryTab.vue'));
+const loadEmergingTab = memoLoader(() => import('./components/EmergingTab.vue'));
+const loadJobListDrawer = memoLoader(() => import('./components/JobListDrawer.vue'));
+const loadSkillProfileDrawer = memoLoader(() => import('./components/SkillProfileDrawer.vue'));
+const loadJobDetailDrawer = memoLoader(() => import('@/components/job/JobDetailDrawer.vue'));
+
+const SalaryTab = defineAsyncComponent(loadSalaryTab);
+const SkillTab = defineAsyncComponent(loadSkillTab);
+const CityTab = defineAsyncComponent(loadCityTab);
+const IndustryTab = defineAsyncComponent(loadIndustryTab);
+const EmergingTab = defineAsyncComponent(loadEmergingTab);
+const JobListDrawer = defineAsyncComponent(loadJobListDrawer);
+const SkillProfileDrawer = defineAsyncComponent(loadSkillProfileDrawer);
+const JobDetailDrawer = defineAsyncComponent(loadJobDetailDrawer);
 
 const route = useRoute();
 const router = useRouter();
@@ -48,6 +66,17 @@ const tabComponents: Record<TabKey, Component> = {
   industry: IndustryTab,
   emerging: EmergingTab,
 };
+const tabPrefetchers: Partial<Record<TabKey, () => Promise<unknown>>> = {
+  salary: loadSalaryTab,
+  skill: loadSkillTab,
+  city: loadCityTab,
+  industry: loadIndustryTab,
+  emerging: loadEmergingTab,
+};
+function prefetchTab(key: TabKey) {
+  const load = tabPrefetchers[key];
+  if (load) void load().catch(() => undefined);
+}
 
 const firstQuery = (v: unknown) => (Array.isArray(v) ? v[0] : v) as string | null | undefined;
 const activeTab = computed<TabKey>(() => {
@@ -78,6 +107,43 @@ function onTabKeydown(e: KeyboardEvent, idx: number) {
 // ---------------- 顶部 KPI ----------------
 const overview = shallowRef<Overview | null>(null);
 const kpiLoading = ref(true);
+
+const idlePrefetchOrder: Exclude<TabKey, 'category'>[] = ['salary', 'skill', 'city', 'industry', 'emerging'];
+let idleDisposed = false;
+let idleTimer: number | null = null;
+let idleHandle: number | null = null;
+
+function scheduleIdlePrefetch() {
+  const queue = idlePrefetchOrder.filter((k) => k !== activeTab.value);
+  const w = window as Window & {
+    requestIdleCallback?: (cb: () => void, opts?: { timeout?: number }) => number;
+    cancelIdleCallback?: (id: number) => void;
+  };
+
+  const pump = () => {
+    idleTimer = null;
+    idleHandle = null;
+    if (idleDisposed) return;
+    const next = queue.shift();
+    if (!next) return;
+    prefetchTab(next);
+    if (!queue.length) return;
+    idleTimer = window.setTimeout(enqueue, 300);
+  };
+
+  const enqueue = () => {
+    idleTimer = null;
+    if (idleDisposed || !queue.length) return;
+    if (typeof w.requestIdleCallback === 'function') {
+      idleHandle = w.requestIdleCallback(pump, { timeout: 2500 });
+    } else {
+      idleTimer = window.setTimeout(pump, 200);
+    }
+  };
+
+  idleTimer = window.setTimeout(enqueue, 800);
+}
+
 onMounted(async () => {
   try {
     overview.value = await getOverview();
@@ -85,6 +151,16 @@ onMounted(async () => {
     overview.value = null;
   } finally {
     kpiLoading.value = false;
+    if (!idleDisposed) scheduleIdlePrefetch();
+  }
+});
+
+onBeforeUnmount(() => {
+  idleDisposed = true;
+  if (idleTimer !== null) window.clearTimeout(idleTimer);
+  const w = window as Window & { cancelIdleCallback?: (id: number) => void };
+  if (idleHandle !== null && typeof w.cancelIdleCallback === 'function') {
+    w.cancelIdleCallback(idleHandle);
   }
 });
 const kpi = (key: string) => overview.value?.kpis.find((k) => k.key === key);
@@ -106,25 +182,72 @@ const batchText = computed(() => {
 
 // ---------------- 钻取：岗位列表 → 岗位详情 ----------------
 const jobList = ref({ show: false, filter: null as JobFilter | null, title: '' });
+const jobListMounted = ref(false);
+let jobListSeq = 0;
+
 const detail = ref({ show: false, jobId: null as string | null });
+const detailMounted = ref(false);
+let detailSeq = 0;
 
 // ---------------- 技能画像（?skill= 可分享，顶栏搜索也跳这里） ----------------
 const skillId = computed(() => firstQuery(route.query.skill) || null);
+const skillMounted = ref(Boolean(skillId.value));
+const skillVisible = ref(Boolean(skillId.value));
+let skillSeq = 0;
+
+watch(skillId, (id) => {
+  const seq = ++skillSeq;
+  if (!id) {
+    skillVisible.value = false;
+    return;
+  }
+  if (skillMounted.value) {
+    skillVisible.value = true;
+    return;
+  }
+  void loadSkillProfileDrawer()
+    .then(async () => {
+      if (seq !== skillSeq || !skillId.value) return;
+      skillMounted.value = true;
+      await nextTick();
+      await nextTick();
+      if (seq === skillSeq && skillId.value) skillVisible.value = true;
+    })
+    .catch(() => undefined);
+});
+
 const skillShow = computed({
-  get: () => Boolean(skillId.value),
+  get: () => skillVisible.value,
   set: (v: boolean) => {
+    skillVisible.value = v;
     if (!v) void router.replace({ query: { ...route.query, skill: undefined } });
   },
 });
 
 const drill: DrillApi = {
   openJobs: (filter, title) => {
-    jobList.value = { show: true, filter: { ...filter }, title };
+    const seq = ++jobListSeq;
+    const nextFilter = { ...filter };
+    if (jobListMounted.value) {
+      jobList.value = { show: true, filter: nextFilter, title };
+      return;
+    }
+    jobList.value = { show: false, filter: nextFilter, title };
+    void loadJobListDrawer()
+      .then(async () => {
+        if (seq !== jobListSeq) return;
+        jobListMounted.value = true;
+        await nextTick();
+        await nextTick();
+        if (seq === jobListSeq) jobList.value.show = true;
+      })
+      .catch(() => undefined);
   },
   openSkill: (id) => {
     void router.replace({ query: { ...route.query, skill: id } });
   },
   goTab: (tab, extra) => {
+    jobListSeq++;
     jobList.value.show = false;
     setTab(tab, extra);
   },
@@ -135,7 +258,21 @@ const drill: DrillApi = {
 provide(drillKey, drill);
 
 function openJob(jobId: string) {
-  detail.value = { show: true, jobId };
+  const seq = ++detailSeq;
+  if (detailMounted.value) {
+    detail.value = { show: true, jobId };
+    return;
+  }
+  detail.value = { show: false, jobId };
+  void loadJobDetailDrawer()
+    .then(async () => {
+      if (seq !== detailSeq) return;
+      detailMounted.value = true;
+      await nextTick();
+      await nextTick();
+      if (seq === detailSeq) detail.value.show = true;
+    })
+    .catch(() => undefined);
 }
 </script>
 
@@ -186,6 +323,8 @@ function openJob(jobId: string) {
           :tabindex="activeTab === t.key ? 0 : -1"
           :title="`${t.code} ${t.label}：${t.desc}`"
           @click="setTab(t.key)"
+          @pointerenter="prefetchTab(t.key)"
+          @focus="prefetchTab(t.key)"
           @keydown="onTabKeydown($event, idx)"
         >
           <span class="seg-tab__code num">{{ t.code }}</span>
@@ -204,6 +343,7 @@ function openJob(jobId: string) {
     </div>
 
     <JobListDrawer
+      v-if="jobListMounted"
       v-model:show="jobList.show"
       :filter="jobList.filter"
       :title="jobList.title"
@@ -211,12 +351,13 @@ function openJob(jobId: string) {
       @go-skill-scope="(c: string) => drill.goTab('skill', { scope: c })"
     />
     <SkillProfileDrawer
+      v-if="skillMounted"
       v-model:show="skillShow"
       :skill-id="skillId"
       @open-skill="drill.openSkill"
       @open-jobs="(id: string, name: string) => drill.openJobs({ skillId: id }, `要求「${name}」的岗位`)"
     />
-    <JobDetailDrawer v-model:show="detail.show" :job-id="detail.jobId" />
+    <JobDetailDrawer v-if="detailMounted" v-model:show="detail.show" :job-id="detail.jobId" />
   </div>
 </template>
 

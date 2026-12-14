@@ -2,8 +2,10 @@
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 import * as authApi from '@/api/auth';
+import { invalidateCache } from '@/api/cache';
 import { clearStoredSession, getStoredUser, getToken, saveSession, saveUser } from '@/api/session';
 import type { LoginReq, LoginResult, RegisterReq, User } from '@/api/types';
+import { useCareerStore } from './career';
 
 export const useAuthStore = defineStore('auth', () => {
   const token = ref(getToken());
@@ -13,10 +15,20 @@ export const useAuthStore = defineStore('auth', () => {
   const isAdmin = computed(() => user.value?.role === 'admin');
   const displayName = computed(() => user.value?.displayName || user.value?.username || '');
 
+  function clearUserCaches() {
+    useCareerStore().reset();
+    invalidateCache('admin:');
+  }
+
   function setSession(result: LoginResult) {
+    const prevUserId = user.value?.id ?? null;
+    const switchedUser = prevUserId !== result.user.id;
     token.value = result.token;
     user.value = result.user;
     saveSession(result.token, result.user);
+    if (switchedUser) {
+      clearUserCaches();
+    }
     return result.user;
   }
 
@@ -24,6 +36,7 @@ export const useAuthStore = defineStore('auth', () => {
     token.value = '';
     user.value = null;
     clearStoredSession();
+    clearUserCaches();
   }
 
   const login = async (body: LoginReq) => setSession(await authApi.login(body));

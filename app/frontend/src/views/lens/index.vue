@@ -11,7 +11,6 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { NButton, NInput, useMessage } from 'naive-ui';
 import { ArrowLeft, ArrowRight, ArrowUpRight, CheckCircle2, Clock3, Cpu, Database, FileText, Gauge, Layers, PenLine, ScanSearch, Shuffle, Sparkles, Star } from 'lucide-vue-next';
-import { getProfile, saveProfile } from '@/api/career';
 import { parseJd } from '@/api/jd';
 import { getJob, searchJobs } from '@/api/jobs';
 import { ApiError } from '@/api/http';
@@ -26,6 +25,7 @@ import JobDetailDrawer from '@/components/job/JobDetailDrawer.vue';
 import LensSkillCard from './components/LensSkillCard.vue';
 import JdFitAdvicePanel from './components/JdFitAdvicePanel.vue';
 import { lensExamples } from './examples';
+import { useCareerStore } from '@/stores/career';
 import { useDimsStore } from '@/stores/dims';
 import { useShortlistStore } from '@/stores/shortlist';
 import { colorOfL1 } from '@/theme/skillColors';
@@ -35,6 +35,7 @@ import { prefersReducedMotion } from '@/utils/motion';
 const route = useRoute();
 const router = useRouter();
 const message = useMessage();
+const career = useCareerStore();
 const dims = useDimsStore();
 const shortlist = useShortlistStore();
 void dims.loadSkills().catch(() => undefined); // 共现技能着色用，失败不影响主流程
@@ -206,13 +207,12 @@ const keyOf = (s: LensSkill, i: number) => `${s.skillId ?? 'new'}:${s.name}:${i}
  * 高亮区间：后端 spans 是整句证据，多个技能常共用一句（如「基于 Hive、Spark 完成…」）。
  * 在证据句内再定位技能原写法 / 标准名，让每个技能各自点亮；找不到时退回整句证据。
  */
-function termSpans(body: string, s: LensSkill): [number, number][] {
+function termSpans(body: string, lowerBody: string, s: LensSkill): [number, number][] {
   const terms = [s.raw, s.name].filter((t): t is string => Boolean(t && t.trim()));
-  const lower = body.toLowerCase();
   const out: [number, number][] = [];
   const spans = s.spans?.length ? s.spans : [[0, body.length] as [number, number]];
   for (const [a, b] of spans) {
-    const seg = lower.slice(a, b);
+    const seg = lowerBody.slice(a, b);
     const hit = terms.map((t) => ({ t, i: seg.indexOf(t.toLowerCase()) })).find((x) => x.i >= 0);
     if (hit) out.push([a + hit.i, a + hit.i + hit.t.length]);
     else if (s.spans?.length) out.push([a, b]);
@@ -233,16 +233,35 @@ const split = computed(() => {
 const newCnt = computed(() => skills.value.filter((s) => !s.known).length);
 const penMax = computed(() => Math.max(0, ...skills.value.map((s) => s.market?.pen ?? 0)));
 
+let cachedMarksHash = '';
+let cachedMarksText = '';
+let cachedMarks: EvidenceMark[] = [];
+
 const marks = computed<EvidenceMark[]>(() => {
-  const body = result.value?.text ?? '';
-  return skills.value.map((s) => ({
-    id: s.key,
+  const r = result.value;
+  if (!r) {
+    cachedMarksHash = '';
+    cachedMarksText = '';
+    cachedMarks = [];
+    return cachedMarks;
+  }
+  const body = r.text ?? '';
+  if (r.hash && r.hash === cachedMarksHash && body === cachedMarksText) {
+    return cachedMarks;
+  }
+  const lowerBody = body.toLowerCase();
+  const next = r.skills.map((s, i) => ({
+    id: keyOf(s, i),
     label: s.name,
-    spans: termSpans(body, s),
+    spans: termSpans(body, lowerBody, s),
     l1: s.known ? s.categoryL1 : null,
     level: s.level,
     note: s.known ? [s.categoryL1Cn, s.market ? `全市场渗透率 ${formatPercent(s.market.pen, 1)}` : ''].filter(Boolean).join(' · ') : '新技能 · 已进入治理候选队列',
   }));
+  cachedMarksHash = r.hash;
+  cachedMarksText = body;
+  cachedMarks = next;
+  return next;
 });
 
 /** 技能大类构成条 */
@@ -349,7 +368,7 @@ async function onAddSkill(payload: AddSkillInput) {
   const targetHash = result.value?.hash;
   addingSkillId.value = skillId;
   try {
-    const profile = await getProfile();
+    const profile = await career.loadProfile();
     const existing = profile.skills.find((s) => s.skillId === skillId);
     if (existing) {
       if (result.value?.hash === targetHash) {
@@ -358,7 +377,7 @@ async function onAddSkill(payload: AddSkillInput) {
       message.info(`「${skillName}」已在你的技能档案中，已同步状态`);
       return;
     }
-    await saveProfile({
+    await career.saveProfileAndSync({
       skills: [
         ...profile.skills.map(({ skillId: id, level }) => ({ skillId: id, level })),
         { skillId, level: 'familiar' },

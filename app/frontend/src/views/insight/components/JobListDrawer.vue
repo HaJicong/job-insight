@@ -53,6 +53,7 @@ watch(
     void dims.loadDims().catch(() => undefined);
     void dims.loadSkills().catch(() => undefined);
   },
+  { immediate: true },
 );
 
 function onPage(p: number) {
@@ -60,7 +61,6 @@ function onPage(p: number) {
   void load();
 }
 
-const skillByName = computed(() => new Map(dims.skills.map((s) => [s.skillName, s])));
 const expLabel = computed(() => new Map((dims.dims?.buckets ?? []).filter((b) => b.type === 'exp').map((b) => [b.code, b.label])));
 
 /** 筛选条件摘要（标签） */
@@ -135,7 +135,7 @@ const salaryOf = (j: JobBrief) => j.salaryText || (j.salaryAvg ? formatSalary(j.
               <span class="job__cat">{{ j.categoryCn || dims.categoryName(j.jobCategory) }}</span>
               <span v-if="j.isFreshFriendly" class="job__flag is-ok">应届友好</span>
               <span v-if="j.isAiRelated" class="job__flag is-ai">AI 相关</span>
-              <SkillChip v-for="s in j.skillNames" :key="s" :name="s" :l1="skillByName.get(s)?.categoryL1" size="sm" />
+              <SkillChip v-for="s in j.skillNames" :key="s" :name="s" :l1="dims.skillByName.get(s)?.categoryL1" size="sm" />
             </div>
             <ChevronRight class="job__go" :size="16" />
           </button>

@@ -40,6 +40,7 @@ export const useDimsStore = defineStore('dims', () => {
   }
 
   const skillById = computed(() => new Map(skills.value.map((s) => [s.skillId, s])));
+  const skillByName = computed(() => new Map(skills.value.map((s) => [s.skillName, s])));
   const categoryMap = computed(() => new Map((dims.value?.categories ?? []).map((c) => [c.code, c.cn])));
   const l1Map = computed(() => new Map((dims.value?.skillL1 ?? []).map((x) => [x.code, x])));
 
@@ -50,5 +51,5 @@ export const useDimsStore = defineStore('dims', () => {
   /** 技能大类编码 → 颜色（统一用 tokens.css，与后端色板同值） */
   const l1Color = (code?: string | null) => colorOfL1(code);
 
-  return { dims, skills, error, loadDims, loadSkills, skillById, categoryName, l1Name, l1Color };
+  return { dims, skills, error, loadDims, loadSkills, skillById, skillByName, categoryName, l1Name, l1Color };
 });

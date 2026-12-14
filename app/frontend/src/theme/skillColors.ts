@@ -3,7 +3,7 @@
  * 颜色值只在 tokens.css 的 --l1-* / --salary-* 里定义，这里按编码读取；中文名取自 dims/skill_l1.csv，
  * 运行时以 /api/market/dims 返回的 skillL1[].cn 为准（见 stores/dims.ts）。
  */
-import { cssVar, mix } from './cssVar';
+import { cssVar, mix, themeEpoch } from './cssVar';
 
 export const skillL1List = [
   { code: 'lang', cn: '编程语言' },
@@ -51,9 +51,17 @@ export function skillL1Palette(): { code: string; cn: string; color: string }[] 
   return [...skillL1List.map((x) => ({ ...x, color: colorOfL1(x.code) })), { code: 'other', cn: '其他', color: colorOfL1() }];
 }
 
-/** 薪资色阶四个锚点：#1B3B8C → #2DD4E6 → #FFE066 → #FF7A45 */
+let stopsEpoch = -1;
+let stopsCache: string[] | null = null;
+
+/** 薪资色阶四个锚点：#1B3B8C → #2DD4E6 → #FFE066 → #FF7A45（按 themeEpoch 缓存） */
 export function salaryStops(): string[] {
-  return ['--salary-0', '--salary-1', '--salary-2', '--salary-3'].map(cssVar);
+  const epoch = themeEpoch.value;
+  if (!stopsCache || stopsEpoch !== epoch) {
+    stopsCache = [cssVar('--salary-0'), cssVar('--salary-1'), cssVar('--salary-2'), cssVar('--salary-3')];
+    stopsEpoch = epoch;
+  }
+  return stopsCache;
 }
 
 /** 把 0–1 映射到薪资色阶上的颜色（分段线性插值） */
