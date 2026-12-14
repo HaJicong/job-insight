@@ -5,6 +5,7 @@ COPY app/frontend/package.json app/frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY app/frontend/ ./
 RUN npm run build
+RUN find dist/assets -type f \( -name '*.js' -o -name '*.mjs' -o -name '*.css' -o -name '*.svg' \) -size +1024c -exec gzip -k -9 {} +
 
 FROM nginx:1.27-alpine
 # 确保 .mjs（如浏览器端 pdf.worker.min-*.mjs）始终按 application/javascript 返回，兼容 nginx 1.27 与 1.30+
