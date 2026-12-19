@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
@@ -75,5 +76,21 @@ public class CareerController {
     @PostMapping("/golden-stacks")
     public ApiResponse<Map<String, Object>> goldenStacks(@RequestBody(required = false) CareerService.GoldenStacksReq req) {
         return ApiResponse.ok(career.goldenStacks(AuthUser.current().id(), req));
+    }
+
+    @PostMapping("/profile/skills/{skillId}/promote")
+    public ApiResponse<Map<String, Object>> promoteSkill(@PathVariable String skillId) {
+        return ApiResponse.ok(career.promoteSkill(AuthUser.current().id(), skillId));
+    }
+
+    @GetMapping("/skills/{skillId}/guide")
+    public ApiResponse<Map<String, Object>> skillGuide(@PathVariable String skillId,
+                                                       @RequestParam(required = false) String category) {
+        return ApiResponse.ok(career.skillGuide(AuthUser.current().id(), skillId, category));
+    }
+
+    @GetMapping("/report")
+    public ApiResponse<Map<String, Object>> report(@RequestParam(required = false) Double theta) {
+        return ApiResponse.ok(career.report(AuthUser.current().id(), theta));
     }
 }

@@ -47,9 +47,10 @@ CREATE TABLE IF NOT EXISTS learning_plan (
   hours_per_week   INT         NOT NULL,
   baseline         INT         NOT NULL COMMENT '生成时的可投岗位数',
   total            INT         NOT NULL COMMENT '群内岗位数',
-  stages_json      TEXT        NOT NULL COMMENT '[{index, weekFrom, weekTo, hours, eligibleAfter, reason}]（技能条目在 learning_plan_item）',
-  curve_json       TEXT        NOT NULL COMMENT '[{week, eligible}]',
-  created_at       DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  stages_json       TEXT          NOT NULL COMMENT '[{index, weekFrom, weekTo, hours, eligibleAfter, reason}]（技能条目在 learning_plan_item）',
+  curve_json        TEXT          NOT NULL COMMENT '[{week, eligible}]',
+  focus_skills_json VARCHAR(1000) NULL COMMENT '定向冲刺技能 ID JSON 数组',
+  created_at        DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
   KEY idx_user (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='学习路线（每人只保留当前一条）';
 
@@ -206,6 +207,10 @@ ALTER TABLE skill_candidate_online
   ADD COLUMN IF NOT EXISTS created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   ADD COLUMN IF NOT EXISTS updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   ADD INDEX IF NOT EXISTS idx_source_key (source, norm_key);
+
+-- 学习路线：记录定向冲刺技能 ID 数组（v0.5 存量库可重入增量列）
+ALTER TABLE learning_plan
+  ADD COLUMN IF NOT EXISTS focus_skills_json VARCHAR(1000) NULL COMMENT '定向冲刺技能 ID JSON 数组' AFTER curve_json;
 
 CREATE TABLE IF NOT EXISTS student_job_bookmark (
   user_id     BIGINT       NOT NULL,

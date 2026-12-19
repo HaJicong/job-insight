@@ -46,13 +46,13 @@ class CareerAnalyticsTest {
     private JdbcTemplate jdbc;
     @Mock
     private LlmGateway llm;
-    @Mock
-    private RateLimiter rateLimiter;
 
+    private RateLimiter rateLimiter;
     private CareerService careerService;
 
     @BeforeEach
     void setUp() {
+        rateLimiter = new RateLimiter();
         careerService = new CareerService(index, jdbc, llm, rateLimiter);
     }
 

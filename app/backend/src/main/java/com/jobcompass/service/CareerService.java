@@ -11,6 +11,8 @@ import com.jobcompass.index.Snapshot;
 import com.jobcompass.llm.LlmGateway;
 import com.jobcompass.security.RateLimiter;
 import com.jobcompass.service.JobService.ProfileSkill;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.BadSqlGrammarException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.stereotype.Service;
@@ -18,6 +20,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.PreparedStatement;
 import java.sql.Statement;
+import java.time.LocalDateTime;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -45,6 +49,9 @@ public class CareerService {
     private static final int TOP_T = 40;
     private static final int MIN_GROUP = 30;
     private static final int HOURS_PER_COST = 15;
+    private static final String SKILL_GUIDE_PROMPT = "skill_sprint.v1";
+    private static final int GUIDE_CACHE_MAX = 200;
+    private static final Pattern WS = Pattern.compile("[ \\t\\u3000]+");
     private static final Pattern FAMILIAR_CUE = Pattern.compile("了解|接触|学过|课程|入门|初步|听说");
     private static final Pattern PROFICIENT_CUE = Pattern.compile("熟练|精通|掌握|项目|实习|竞赛|负责|实现|搭建|开发|设计|完成|使用|运用");
 
@@ -52,20 +59,38 @@ public class CareerService {
     private final JdbcTemplate jdbc;
     private final LlmGateway llm;
     private final RateLimiter rateLimiter;
+    private final BookmarkService bookmarks;
     private final Map<String, String> summaryCache = Collections.synchronizedMap(new LinkedHashMap<>(64, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<String, String> e) {
             return size() > 500;
         }
     });
+    private final Map<String, Map<String, Object>> guideCache = Collections.synchronizedMap(
+            new LinkedHashMap<>(64, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Map<String, Object>> e) {
+                    return size() > GUIDE_CACHE_MAX;
+                }
+            });
 
     public CareerService(IndexService index, JdbcTemplate jdbc, LlmGateway llm, RateLimiter rateLimiter) {
+        this(index, jdbc, llm, rateLimiter, null);
+    }
+
+    @Autowired
+    public CareerService(IndexService index, JdbcTemplate jdbc, LlmGateway llm, RateLimiter rateLimiter,
+                         BookmarkService bookmarks) {
         this.index = index;
         this.jdbc = jdbc;
         this.llm = llm;
         this.rateLimiter = rateLimiter;
+        this.bookmarks = bookmarks;
         if (index != null) {
-            index.onReload(s -> summaryCache.clear());
+            index.onReload(s -> {
+                summaryCache.clear();
+                guideCache.clear();
+            });
         }
     }
 
@@ -208,7 +233,11 @@ public class CareerService {
     // ---------------------------------------------------------------- 诊断
 
     public record DiagnoseReq(String category, String regionScope, String educationLevel, List<ProfileSkill> skills, Double theta,
-                              Integer weeks, Integer hoursPerWeek) {
+                              Integer weeks, Integer hoursPerWeek, List<String> focusSkillIds) {
+        public DiagnoseReq(String category, String regionScope, String educationLevel, List<ProfileSkill> skills, Double theta,
+                           Integer weeks, Integer hoursPerWeek) {
+            this(category, regionScope, educationLevel, skills, theta, weeks, hoursPerWeek, null);
+        }
     }
 
     /** 一次诊断的中间结果（路线规划复用）。 */
@@ -376,15 +405,18 @@ public class CareerService {
             if (cached != null) {
                 return Map.of("text", cached, "method", "llm");
             }
-            try {
-                String text = llm.callJson("diagnose_summary", "diagnosis_summary.v1", Map.of("diagnosis_json", json), userId)
-                        .path("text").asText("").strip();
-                if (!text.isEmpty()) {
-                    summaryCache.put(key, text);
-                    return Map.of("text", text, "method", "llm");
+            if (rateLimiter.tryAcquire("diagnose_summary:min:" + userId, 10, 60_000L)
+                    && rateLimiter.tryAcquire("diagnose_summary:day:" + userId, 60, 24L * 60 * 60_000L)) {
+                try {
+                    String text = llm.callJson("diagnose_summary", "diagnosis_summary.v1", Map.of("diagnosis_json", json), userId)
+                            .path("text").asText("").strip();
+                    if (!text.isEmpty()) {
+                        summaryCache.put(key, text);
+                        return Map.of("text", text, "method", "llm");
+                    }
+                } catch (LlmGateway.Unavailable ignored) {
+                    // 降级到模板
                 }
-            } catch (LlmGateway.Unavailable ignored) {
-                // 降级到模板
             }
         }
         return Map.of("text", template(c, d), "method", "template");
@@ -489,10 +521,16 @@ public class CareerService {
      */
     @Transactional
     public Map<String, Object> createPlan(long userId, DiagnoseReq req) {
+        if (req == null) {
+            throw ApiException.bad("参数错误");
+        }
         int weeks = req.weeks() == null ? 8 : req.weeks();
         int hpw = req.hoursPerWeek() == null ? 12 : req.hoursPerWeek();
         if (weeks < 2 || weeks > 24 || hpw < 4 || hpw > 40) {
             throw ApiException.bad("weeks 须在 2–24，hoursPerWeek 须在 4–40");
+        }
+        if (req.focusSkillIds() != null && req.focusSkillIds().size() > 20) {
+            throw ApiException.bad("定向冲刺技能不超过 20 项");
         }
         Ctx c = context(userId, req);
         Snapshot snap = c.snap;
@@ -501,6 +539,70 @@ public class CareerService {
         double[] scores = scores(c, have);
         Map<String, Snapshot.GroupSkill> cands = new LinkedHashMap<>();
         c.t.stream().filter(s -> !have.contains(s.skillId())).forEach(s -> cands.put(s.skillId(), s));
+        Set<String> targetTopIds = new HashSet<>(cands.keySet());
+
+        // 定向冲刺技能（最多取 10 项有效且未掌握的技能），并按 BFS 递归纳入 2 层内未掌握的前置技能
+        Set<String> focusSet = new LinkedHashSet<>();
+        if (req.focusSkillIds() != null) {
+            for (String rawId : req.focusSkillIds()) {
+                if (!notBlank(rawId)) {
+                    continue;
+                }
+                SkillDict.Skill sk = snap.dict.skill(rawId.strip());
+                if (sk == null || !sk.active() || have.contains(sk.id())) {
+                    continue;
+                }
+                focusSet.add(sk.id());
+                if (focusSet.size() >= 10) {
+                    break;
+                }
+            }
+        }
+        Set<String> focusWithPrereqs = new LinkedHashSet<>();
+        if (!focusSet.isEmpty()) {
+            ArrayDeque<Map.Entry<String, Integer>> q = new ArrayDeque<>();
+            for (String fid : focusSet) {
+                if (focusWithPrereqs.add(fid)) {
+                    q.addLast(Map.entry(fid, 0));
+                }
+            }
+            while (!q.isEmpty()) {
+                Map.Entry<String, Integer> cur = q.pollFirst();
+                if (cur.getValue() >= 2) {
+                    continue;
+                }
+                for (String pre : snap.prereqs.getOrDefault(cur.getKey(), List.of())) {
+                    SkillDict.Skill sk = snap.dict.skill(pre);
+                    if (sk != null && sk.active() && !have.contains(sk.id()) && focusWithPrereqs.add(sk.id())) {
+                        q.addLast(Map.entry(sk.id(), cur.getValue() + 1));
+                    }
+                }
+            }
+        }
+        for (String sid : focusWithPrereqs) {
+            if (cands.containsKey(sid)) {
+                continue;
+            }
+            SkillDict.Skill sk = snap.dict.skill(sid);
+            if (sk == null || !sk.active()) {
+                continue;
+            }
+            Snapshot.Market mk = snap.market.get(sid);
+            double pen = mk == null ? 0.0 : mk.pen();
+            double reqRatio = mk == null ? 0.5 : mk.reqRatio();
+            Double prem = mk == null ? null : mk.prem();
+            double weight = Math.max(0.05, mk == null ? 0.05 : mk.pen());
+            cands.put(sid, new Snapshot.GroupSkill(
+                    sk.id(),
+                    notBlank(sk.name()) ? sk.name() : sk.id(),
+                    sk.l1(),
+                    c.nGroup,
+                    pen,
+                    reqRatio,
+                    prem,
+                    weight,
+                    999));
+        }
 
         double capacity = weeks * (double) hpw;
         double clock = 0;
@@ -512,15 +614,27 @@ public class CareerService {
             if (avail.isEmpty()) {
                 avail = new ArrayList<>(cands.values());
             }
+            List<Snapshot.GroupSkill> fitting = new ArrayList<>();
+            List<Snapshot.GroupSkill> focusFitting = new ArrayList<>();
+            for (Snapshot.GroupSkill s : avail) {
+                int hours = learnCost(snap, s.skillId()) * HOURS_PER_COST;
+                if (clock + hours <= capacity + 1e-9) {
+                    fitting.add(s);
+                    if (focusWithPrereqs.contains(s.skillId())) {
+                        focusFitting.add(s);
+                    }
+                }
+            }
+            if (fitting.isEmpty()) {
+                break; // 剩余学时放不下任何一项
+            }
+            List<Snapshot.GroupSkill> pool = focusFitting.isEmpty() ? fitting : focusFitting;
             Pick best = null;
             double bestP = -1;
             double bestTie = -1;
-            for (Snapshot.GroupSkill s : avail) {
+            for (Snapshot.GroupSkill s : pool) {
                 int cost = learnCost(snap, s.skillId());
                 int hours = cost * HOURS_PER_COST;
-                if (clock + hours > capacity + 1e-9) {
-                    continue;
-                }
                 double p = unlock(c, scores, s.skillId()) * s.weight() / cost;
                 double tie = s.weight() / cost;
                 if (p > bestP + 1e-12 || (Math.abs(p - bestP) <= 1e-12 && tie > bestTie)) {
@@ -532,7 +646,7 @@ public class CareerService {
                 }
             }
             if (best == null) {
-                break; // 剩余学时放不下任何一项
+                break;
             }
             picks.add(best);
             cands.remove(best.skill().skillId());
@@ -570,8 +684,22 @@ public class CareerService {
             int wt = Math.max(wf, (int) Math.ceil(endH / hpw - 1e-9));
             Pick lead = st.stream().max(Comparator.comparingDouble(p -> p.skill().pen())).orElse(st.get(0));
             String names = String.join("、", st.stream().map(p -> p.skill().skillName()).toList());
-            String reason = "学完 " + names + " 后，可投岗位 " + before + " → " + after + "（+" + (after - before) + "）；"
-                    + lead.skill().skillName() + " 被 " + pct(lead.skill().pen()) + " 的目标岗位要求。";
+            boolean hasFocused = !focusWithPrereqs.isEmpty() && st.stream().anyMatch(p -> focusWithPrereqs.contains(p.skill().skillId()));
+            String focusTag = hasFocused ? "【定向冲刺】" : "";
+            String leadDetail;
+            if (lead.skill().pen() > 0) {
+                if (targetTopIds.contains(lead.skill().skillId())) {
+                    leadDetail = lead.skill().skillName() + " 被 " + pct(lead.skill().pen()) + " 的目标岗位要求。";
+                } else {
+                    leadDetail = lead.skill().skillName() + " 全市场渗透率为 " + pct(lead.skill().pen()) + "。";
+                }
+            } else if (focusWithPrereqs.contains(lead.skill().skillId())) {
+                leadDetail = lead.skill().skillName() + " 为本次定向冲刺技能。";
+            } else {
+                leadDetail = lead.skill().skillName() + " 为当前阶段推荐补齐技能。";
+            }
+            String reason = focusTag + "学完 " + names + " 后，可投岗位 " + before + " → " + after + "（+" + (after - before) + "）；"
+                    + leadDetail;
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("index", i + 1);
             m.put("weekFrom", wf);
@@ -590,36 +718,83 @@ public class CareerService {
             curve.add(Map.of("week", w, "eligible", c.eligible(s)));
         }
 
+        // 保留旧路线中已打卡完成且仍在技能档案中的技能进度（done / done_at）
+        Map<String, Object> prevDoneAt = new HashMap<>();
+        for (Map<String, Object> r : jdbc.queryForList(
+                "SELECT i.skill_id, i.done_at FROM learning_plan_item i "
+                        + "JOIN learning_plan p ON p.id = i.plan_id "
+                        + "JOIN student_skill_profile sp ON sp.user_id = p.user_id AND sp.skill_id = i.skill_id "
+                        + "WHERE p.user_id = ? AND i.done = 1",
+                userId)) {
+            String sid = Rows.str(r.get("skill_id"));
+            if (notBlank(sid)) {
+                prevDoneAt.put(sid, r.get("done_at"));
+            }
+        }
+
         jdbc.update("DELETE i FROM learning_plan_item i JOIN learning_plan p ON p.id = i.plan_id WHERE p.user_id = ?", userId);
         jdbc.update("DELETE FROM learning_plan WHERE user_id = ?", userId);
+        String stagesJson = Rows.toJson(stageMeta);
+        String curveJson = Rows.toJson(curve);
+        String focusJson = focusSet.isEmpty() ? null : Rows.toJson(List.copyOf(focusSet));
         GeneratedKeyHolder kh = new GeneratedKeyHolder();
-        jdbc.update(con -> {
-            PreparedStatement ps = con.prepareStatement("INSERT INTO learning_plan (user_id, category, region_scope, education_level, theta, "
-                    + "weeks, hours_per_week, baseline, total, stages_json, curve_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    Statement.RETURN_GENERATED_KEYS);
-            ps.setLong(1, userId);
-            ps.setString(2, c.target.category());
-            ps.setString(3, c.scopeUsed);
-            ps.setString(4, c.target.educationLevel());
-            ps.setDouble(5, c.theta);
-            ps.setInt(6, weeks);
-            ps.setInt(7, hpw);
-            ps.setInt(8, baseline);
-            ps.setInt(9, c.groupJobs.size());
-            ps.setString(10, Rows.toJson(stageMeta));
-            ps.setString(11, Rows.toJson(curve));
-            return ps;
-        }, kh);
+        try {
+            jdbc.update(con -> {
+                PreparedStatement ps = con.prepareStatement("INSERT INTO learning_plan (user_id, category, region_scope, education_level, theta, "
+                        + "weeks, hours_per_week, baseline, total, stages_json, curve_json, focus_skills_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        Statement.RETURN_GENERATED_KEYS);
+                ps.setLong(1, userId);
+                ps.setString(2, c.target.category());
+                ps.setString(3, c.scopeUsed);
+                ps.setString(4, c.target.educationLevel());
+                ps.setDouble(5, c.theta);
+                ps.setInt(6, weeks);
+                ps.setInt(7, hpw);
+                ps.setInt(8, baseline);
+                ps.setInt(9, c.groupJobs.size());
+                ps.setString(10, stagesJson);
+                ps.setString(11, curveJson);
+                ps.setString(12, focusJson);
+                return ps;
+            }, kh);
+        } catch (BadSqlGrammarException e) {
+            kh = new GeneratedKeyHolder();
+            jdbc.update(con -> {
+                PreparedStatement ps = con.prepareStatement("INSERT INTO learning_plan (user_id, category, region_scope, education_level, theta, "
+                        + "weeks, hours_per_week, baseline, total, stages_json, curve_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        Statement.RETURN_GENERATED_KEYS);
+                ps.setLong(1, userId);
+                ps.setString(2, c.target.category());
+                ps.setString(3, c.scopeUsed);
+                ps.setString(4, c.target.educationLevel());
+                ps.setDouble(5, c.theta);
+                ps.setInt(6, weeks);
+                ps.setInt(7, hpw);
+                ps.setInt(8, baseline);
+                ps.setInt(9, c.groupJobs.size());
+                ps.setString(10, stagesJson);
+                ps.setString(11, curveJson);
+                return ps;
+            }, kh);
+        }
         long planId = kh.getKey().longValue();
         for (int i = 0; i < stages.size(); i++) {
             int seq = 0;
             for (Pick p : stages.get(i)) {
-                jdbc.update("INSERT INTO learning_plan_item (plan_id, stage_index, seq, skill_id, skill_name, category_l1, learn_cost, hours, prereqs_json) "
-                                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", planId, i + 1, seq++, p.skill().skillId(), p.skill().skillName(),
-                        p.skill().l1(), p.cost(), p.hours(), Rows.toJson(p.prereqNames()));
+                String sid = p.skill().skillId();
+                boolean keepDone = prevDoneAt.containsKey(sid);
+                jdbc.update("INSERT INTO learning_plan_item (plan_id, stage_index, seq, skill_id, skill_name, category_l1, learn_cost, hours, prereqs_json, done, done_at) "
+                                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        planId, i + 1, seq++, sid, p.skill().skillName(),
+                        p.skill().l1(), p.cost(), p.hours(), Rows.toJson(p.prereqNames()),
+                        keepDone ? 1 : 0, keepDone ? prevDoneAt.get(sid) : null);
             }
         }
-        return currentPlan(userId);
+        Map<String, Object> out = currentPlan(userId);
+        if (out != null && (!(out.get("focusSkillIds") instanceof List<?> fl) || fl.isEmpty()) && !focusSet.isEmpty()) {
+            out.put("focusSkillIds", List.copyOf(focusSet));
+        }
+        return out;
     }
 
     public Map<String, Object> currentPlan(long userId) {
@@ -629,11 +804,21 @@ public class CareerService {
         }
         Map<String, Object> p = plans.get(0);
         long planId = ((Number) p.get("id")).longValue();
+        Map<String, String> myLevels = new HashMap<>();
+        for (Map<String, Object> r : jdbc.queryForList(
+                "SELECT skill_id, level FROM student_skill_profile WHERE user_id = ?", userId)) {
+            String sid = Rows.str(r.get("skill_id"));
+            String lv = Rows.str(r.get("level"));
+            if (notBlank(sid) && ("proficient".equals(lv) || "familiar".equals(lv))) {
+                myLevels.put(sid, lv);
+            }
+        }
         Map<Integer, List<Map<String, Object>>> items = new HashMap<>();
         for (Map<String, Object> r : jdbc.queryForList("SELECT * FROM learning_plan_item WHERE plan_id = ? ORDER BY stage_index, seq", planId)) {
+            String sid = Rows.str(r.get("skill_id"));
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("itemId", ((Number) r.get("id")).longValue());
-            m.put("skillId", r.get("skill_id"));
+            m.put("skillId", sid);
             m.put("skillName", r.get("skill_name"));
             m.put("categoryL1", r.get("category_l1"));
             m.put("learnCost", r.get("learn_cost"));
@@ -641,6 +826,7 @@ public class CareerService {
             m.put("prereqs", Rows.readJson((String) r.get("prereqs_json"), new TypeReference<List<String>>() {
             }, List.of()));
             m.put("done", Rows.truthy(r.get("done")));
+            m.put("profileLevel", sid == null ? null : myLevels.get(sid));
             items.computeIfAbsent(((Number) r.get("stage_index")).intValue(), k -> new ArrayList<>()).add(m);
         }
         List<Map<String, Object>> stages = Rows.readJson((String) p.get("stages_json"), new TypeReference<List<Map<String, Object>>>() {
@@ -660,6 +846,9 @@ public class CareerService {
         out.put("total", p.get("total"));
         out.put("stages", stages);
         out.put("curve", Rows.parseJson(p.get("curve_json")));
+        List<String> focusIds = Rows.readJson(Rows.str(p.get("focus_skills_json")), new TypeReference<List<String>>() {
+        }, List.of());
+        out.put("focusSkillIds", focusIds == null ? List.of() : focusIds);
         out.put("createdAt", Rows.value(p.get("created_at")));
         return out;
     }
@@ -679,6 +868,710 @@ public class CareerService {
                     userId, r.get(0).get("skill_id"));
         }
         return currentPlan(userId);
+    }
+
+    /** 将档案中某项技能直接提升（或写入）为熟练掌握 proficient。 */
+    @Transactional
+    public Map<String, Object> promoteSkill(long userId, String rawSkillId) {
+        if (!notBlank(rawSkillId)) {
+            throw ApiException.bad("skillId 不能为空");
+        }
+        String sid = rawSkillId.strip();
+        Snapshot snap = index.get();
+        SkillDict.Skill sk = snap == null ? null : snap.dict.skill(sid);
+        if (sk == null || !sk.active()) {
+            throw ApiException.notFound("技能不存在或已停用：" + sid);
+        }
+        Integer exists = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM student_skill_profile WHERE user_id = ? AND skill_id = ?",
+                Integer.class, userId, sk.id());
+        if (exists == null || exists == 0) {
+            Integer total = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM student_skill_profile WHERE user_id = ?",
+                    Integer.class, userId);
+            if (total != null && total >= 200) {
+                throw ApiException.bad("技能不超过 200 项");
+            }
+        }
+        jdbc.update("INSERT INTO student_skill_profile (user_id, skill_id, level, source) VALUES (?, ?, 'proficient', 'plan') "
+                + "ON DUPLICATE KEY UPDATE level = 'proficient'", userId, sk.id());
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("skillId", sk.id());
+        out.put("skillName", notBlank(sk.name()) ? sk.name() : sk.id());
+        out.put("level", "proficient");
+        out.put("profile", profile(userId));
+        return out;
+    }
+
+    // ---------------------------------------------------------------- 真实 JD 证据驱动技能速通指南（v0.5）
+
+    public Map<String, Object> skillGuide(long userId, String rawSkillId, String rawCategory) {
+        if (!notBlank(rawSkillId)) {
+            throw ApiException.bad("skillId 不能为空");
+        }
+        String sid = rawSkillId.strip();
+        Snapshot snap = index.get();
+        SkillDict.Skill sk = snap == null ? null : snap.dict.skill(sid);
+        if (sk == null || !sk.active()) {
+            throw ApiException.notFound("技能不存在或已停用：" + sid);
+        }
+
+        String catCode = "ALL";
+        String categoryCn = "全部方向";
+        if (notBlank(rawCategory)) {
+            String trimmedCat = rawCategory.strip();
+            if (snap.categoryCn.containsKey(trimmedCat)) {
+                catCode = trimmedCat;
+                String mapped = snap.categoryCn.get(trimmedCat);
+                categoryCn = notBlank(mapped) ? mapped : trimmedCat;
+            }
+        }
+
+        if (!rateLimiter.tryAcquire("skill_guide:min:" + userId, 15, 60_000L)) {
+            throw ApiException.tooMany("技能速通指南请求过于频繁，请稍后再试");
+        }
+
+        String rawBatchKey = snap.batchKey();
+        String batchKey = rawBatchKey == null ? "" : rawBatchKey;
+        boolean cacheable = snap.ok && !batchKey.isEmpty();
+        String cacheKey = cacheable ? Rows.sha256(Rows.toJson(List.of(
+                batchKey,
+                llm.enabled() ? String.valueOf(llm.model()) : "template",
+                SKILL_GUIDE_PROMPT,
+                sk.id(),
+                catCode))) : null;
+        Map<String, Object> hit = cacheKey == null ? null : guideCache.get(cacheKey);
+        if (hit != null) {
+            return new LinkedHashMap<>(hit);
+        }
+        if (llm.enabled() && !rateLimiter.tryAcquire("skill_guide:day:" + userId, 60, 24L * 60 * 60_000L)) {
+            throw ApiException.tooMany("今日技能速通指南生成次数已达上限，请明日再试");
+        }
+
+        String skillName = notBlank(sk.name()) ? sk.name().strip() : sk.id();
+        String l1Cn = notBlank(sk.l1Cn()) ? sk.l1Cn() : l1Cn(snap, sk.l1());
+        int cost = learnCost(snap, sk.id());
+        int hours = cost * HOURS_PER_COST;
+
+        List<String> evidences = fetchSkillEvidences(sk.id(), catCode);
+
+        List<String> prereqs = new ArrayList<>();
+        Set<String> seenPre = new LinkedHashSet<>();
+        for (String preId : snap.prereqs.getOrDefault(sk.id(), List.of())) {
+            SkillDict.Skill preSk = snap.dict.skill(preId);
+            if (preSk != null && !preSk.active()) {
+                continue;
+            }
+            String pname = preSk != null && notBlank(preSk.name()) ? preSk.name().strip() : preId;
+            if (notBlank(pname) && seenPre.add(pname)) {
+                prereqs.add(pname);
+            }
+        }
+        List<String> frozenPrereqs = List.copyOf(prereqs);
+
+        Snapshot.Market mk = snap.market.get(sk.id());
+        Map<String, Object> marketMap = null;
+        if (mk != null) {
+            Map<String, Object> mm = new LinkedHashMap<>();
+            mm.put("jobCnt", mk.jobCnt());
+            mm.put("pen", Rows.round(mk.pen(), 4));
+            mm.put("reqRatio", Rows.round(mk.reqRatio(), 4));
+            mm.put("prem", mk.prem() == null ? null : Rows.round(mk.prem(), 4));
+            marketMap = Collections.unmodifiableMap(mm);
+        }
+
+        List<Snapshot.CooccurEdge> edges = snap.cooccurs(catCode).getOrDefault(sk.id(), List.of());
+        if (edges.isEmpty() && !"ALL".equals(catCode)) {
+            edges = snap.cooccurs("ALL").getOrDefault(sk.id(), List.of());
+        }
+        List<String> cooccurs = new ArrayList<>(4);
+        Set<String> seenCo = new LinkedHashSet<>();
+        for (Snapshot.CooccurEdge e : edges) {
+            if (cooccurs.size() >= 4) {
+                break;
+            }
+            if (e == null || !notBlank(e.peerId()) || e.peerId().equals(sk.id())) {
+                continue;
+            }
+            SkillDict.Skill peer = snap.dict.skill(e.peerId());
+            if (peer != null && !peer.active()) {
+                continue;
+            }
+            String pname = notBlank(e.peerName()) ? e.peerName().strip()
+                    : (peer != null && notBlank(peer.name()) ? peer.name().strip() : e.peerId());
+            if (notBlank(pname) && seenCo.add(pname)) {
+                cooccurs.add(pname);
+            }
+        }
+        if (cooccurs.isEmpty() && mk != null && mk.topCooccur() != null) {
+            for (Map<String, Object> co : mk.topCooccur()) {
+                if (cooccurs.size() >= 4) {
+                    break;
+                }
+                String pname = Rows.str(co.get("name"));
+                if (notBlank(pname) && seenCo.add(pname.strip())) {
+                    cooccurs.add(pname.strip());
+                }
+            }
+        }
+        List<String> frozenCooccurs = List.copyOf(cooccurs);
+
+        if (llm.enabled()) {
+            Map<String, Object> ctx = new LinkedHashMap<>();
+            ctx.put("skillName", skillName);
+            ctx.put("categoryL1Cn", l1Cn);
+            ctx.put("targetCategory", categoryCn);
+            ctx.put("learnCost", cost);
+            ctx.put("hours", hours);
+            ctx.put("prereqs", frozenPrereqs);
+            ctx.put("cooccurs", frozenCooccurs);
+            ctx.put("market", marketMap);
+            ctx.put("evidences", evidences);
+            try {
+                JsonNode obj = llm.callJson("skill_sprint", SKILL_GUIDE_PROMPT, Map.of(
+                        "skill_name", sanitizeInline(skillName, 64),
+                        "category_cn", sanitizeInline(categoryCn, 64),
+                        "context_json", Rows.toJson(ctx)), userId);
+                Map<String, Object> parsed = parseSkillGuide(obj);
+                if (parsed != null) {
+                    Map<String, Object> res = buildGuideResult("llm", sk, skillName, l1Cn, catCode, categoryCn,
+                            cost, hours, marketMap, frozenPrereqs, frozenCooccurs, evidences, parsed);
+                    if (cacheable && cacheKey != null && index.get() == snap) {
+                        guideCache.put(cacheKey, Collections.unmodifiableMap(new LinkedHashMap<>(res)));
+                    }
+                    return res;
+                }
+            } catch (LlmGateway.Unavailable ignored) {
+                // 降级到模板指南
+            }
+        }
+
+        Map<String, Object> tpl = templateSkillGuide(skillName, l1Cn, categoryCn, hours, marketMap,
+                frozenPrereqs, frozenCooccurs, evidences);
+        return buildGuideResult("template", sk, skillName, l1Cn, catCode, categoryCn,
+                cost, hours, marketMap, frozenPrereqs, frozenCooccurs, evidences, tpl);
+    }
+
+    private List<String> fetchSkillEvidences(String skillId, String catCode) {
+        LinkedHashSet<String> out = new LinkedHashSet<>();
+        if (!"ALL".equals(catCode)) {
+            try {
+                List<String> rows = jdbc.queryForList(
+                        "SELECT s.evidence FROM ji_ads.srv_job_skill s "
+                                + "JOIN ji_ads.srv_job_detail d ON d.job_id = s.job_id "
+                                + "WHERE s.skill_id = ? AND s.is_effective = 1 AND d.job_category = ? "
+                                + "AND s.evidence IS NOT NULL AND CHAR_LENGTH(s.evidence) >= 6 LIMIT 40",
+                        String.class, skillId, catCode);
+                collectEvidences(rows, out);
+            } catch (BadSqlGrammarException ignored) {
+                // 降级到全量表或空证据
+            }
+        }
+        if (out.size() < 4) {
+            try {
+                List<String> rows = jdbc.queryForList(
+                        "SELECT evidence FROM ji_ads.srv_job_skill "
+                                + "WHERE skill_id = ? AND is_effective = 1 "
+                                + "AND evidence IS NOT NULL AND CHAR_LENGTH(evidence) >= 6 LIMIT 40",
+                        String.class, skillId);
+                collectEvidences(rows, out);
+            } catch (BadSqlGrammarException ignored) {
+                // 表尚未就绪时降级为空
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    private static void collectEvidences(List<String> rows, Set<String> out) {
+        if (rows == null) {
+            return;
+        }
+        for (String raw : rows) {
+            if (out.size() >= 8) {
+                break;
+            }
+            String cleaned = sanitizeInline(raw, 80);
+            if (cleaned.length() >= 6) {
+                out.add(cleaned);
+            }
+        }
+    }
+
+    private static String sanitizeInline(String s, int maxLen) {
+        if (s == null) {
+            return "";
+        }
+        String cleaned = WS.matcher(s.replace('\r', ' ').replace('\n', ' ')).replaceAll(" ").strip();
+        return cleaned.length() > maxLen ? cleaned.substring(0, maxLen).strip() : cleaned;
+    }
+
+    private static Map<String, Object> parseSkillGuide(JsonNode obj) {
+        if (obj == null || !obj.isObject()) {
+            return null;
+        }
+        List<String> keyTopics = new ArrayList<>(4);
+        JsonNode topicsNode = obj.path("keyTopics");
+        if (topicsNode.isArray()) {
+            for (JsonNode n : topicsNode) {
+                String t = n.asText("").strip();
+                if (!t.isEmpty() && keyTopics.size() < 4) {
+                    keyTopics.add(t);
+                }
+            }
+        }
+        if (keyTopics.isEmpty()) {
+            return null;
+        }
+
+        JsonNode projNode = obj.path("miniProject");
+        if (!projNode.isObject()) {
+            return null;
+        }
+        String title = projNode.path("title").asText("").strip();
+        String goal = projNode.path("goal").asText("").strip();
+        String resumeBullet = projNode.path("resumeBullet").asText("").strip();
+        List<String> deliverables = new ArrayList<>(4);
+        JsonNode delivNode = projNode.path("deliverables");
+        if (delivNode.isArray()) {
+            for (JsonNode n : delivNode) {
+                String d = n.asText("").strip();
+                if (!d.isEmpty() && deliverables.size() < 4) {
+                    deliverables.add(d);
+                }
+            }
+        }
+        if (title.isEmpty() || goal.isEmpty() || resumeBullet.isEmpty() || deliverables.isEmpty()) {
+            return null;
+        }
+        Map<String, Object> miniProject = new LinkedHashMap<>();
+        miniProject.put("title", title);
+        miniProject.put("goal", goal);
+        miniProject.put("deliverables", List.copyOf(deliverables));
+        miniProject.put("resumeBullet", resumeBullet);
+
+        List<Map<String, String>> selfCheck = new ArrayList<>(4);
+        JsonNode checkNode = obj.path("selfCheck");
+        if (checkNode.isArray()) {
+            for (JsonNode n : checkNode) {
+                String q = n.path("question").asText("").strip();
+                String h = n.path("hint").asText("").strip();
+                if (!q.isEmpty() && !h.isEmpty() && selfCheck.size() < 4) {
+                    Map<String, String> item = new LinkedHashMap<>();
+                    item.put("question", q);
+                    item.put("hint", h);
+                    selfCheck.add(Collections.unmodifiableMap(item));
+                }
+            }
+        }
+        if (selfCheck.isEmpty()) {
+            return null;
+        }
+
+        Map<String, Object> parsed = new LinkedHashMap<>();
+        parsed.put("keyTopics", List.copyOf(keyTopics));
+        parsed.put("miniProject", Collections.unmodifiableMap(miniProject));
+        parsed.put("selfCheck", List.copyOf(selfCheck));
+        return parsed;
+    }
+
+    private static Map<String, Object> templateSkillGuide(String skillName, String l1Cn, String categoryCn, int hours,
+                                                          Map<String, Object> marketMap, List<String> prereqs,
+                                                          List<String> cooccurs, List<String> evidences) {
+        List<String> keyTopics = new ArrayList<>(4);
+        if (!evidences.isEmpty()) {
+            keyTopics.add("围绕真实岗位高频要求「" + evidences.get(0) + "」打牢 " + skillName + " 核心原理与常用 API");
+        } else {
+            keyTopics.add("系统掌握 " + skillName + " 在" + (notBlank(l1Cn) ? l1Cn : "工程") + "中的核心机制与常见开发范式");
+        }
+        if (evidences.size() >= 2) {
+            keyTopics.add("工程落地与调优实战：重点攻克「" + evidences.get(1) + "」所涉及的生产级问题");
+        } else if (marketMap != null && marketMap.get("reqRatio") instanceof Number reqN) {
+            keyTopics.add("面向" + categoryCn + "招聘要求（必备占比 " + pct(reqN.doubleValue())
+                    + "），梳理 " + skillName + " 常见性能瓶颈与排查方法");
+        } else {
+            keyTopics.add("面向" + categoryCn + "场景完成 " + skillName + " 常见性能调优与异常排查练习");
+        }
+        if (!cooccurs.isEmpty()) {
+            keyTopics.add("高频协同技术联动：掌握 " + skillName + " 与 " + String.join("、", cooccurs) + " 的数据流转与集成方式");
+        } else {
+            keyTopics.add("端到端工程规范：完成 " + skillName + " 单元测试、日志监控与自动化部署实践");
+        }
+        if (!prereqs.isEmpty()) {
+            keyTopics.add("前置知识复盘：结合 " + String.join("、", prereqs) + " 补齐底层依赖，避免面试基础追问失分");
+        } else if (evidences.size() >= 3) {
+            keyTopics.add("高频场景拓展：针对「" + evidences.get(2) + "」整理可复用的设计模板与故障案例");
+        }
+
+        String partner = cooccurs.isEmpty() ? "" : " + " + cooccurs.get(0);
+        int sprintWeeks = Math.max(1, Math.min(4, (int) Math.ceil(hours / 15.0)));
+        String projTitle = skillName + partner + " 核心能力实战项目（约 " + sprintWeeks + " 周 / " + hours + " 学时）";
+        String projGoal = !evidences.isEmpty()
+                ? "围绕" + categoryCn + "真实业务需求（参考「" + evidences.get(0) + "」），基于 " + skillName + partner + " 构建可运行的端到端最小闭环系统。"
+                : "面向" + categoryCn + "高频岗位场景，基于 " + skillName + partner + " 实现一个可复现、可压测的端到端工程模块。";
+        List<String> deliverables = List.of(
+                "完整代码仓库与架构说明文档，覆盖 " + skillName + " 核心模块设计与关键配置说明",
+                "自动化测试与性能基准报告（含关键吞吐/耗时指标对比及 1 项以上的调优前后数据）",
+                "复盘笔记与 3 分钟演示脚本，总结 3 个典型报错或边界场景的定位与解决过程");
+        String resumeBullet = "基于 " + skillName + (cooccurs.isEmpty() ? "" : " 与 " + cooccurs.get(0))
+                + " 设计并实现面向" + categoryCn + "场景的核心模块，完成关键链路优化与自动化验证，将核心处理耗时降低 [X%] / 吞吐提升 [Y%]。";
+        Map<String, Object> miniProject = new LinkedHashMap<>();
+        miniProject.put("title", projTitle);
+        miniProject.put("goal", projGoal);
+        miniProject.put("deliverables", deliverables);
+        miniProject.put("resumeBullet", resumeBullet);
+
+        List<Map<String, String>> selfCheck = new ArrayList<>(3);
+        selfCheck.add(selfCheckItem(
+                !evidences.isEmpty()
+                        ? "结合真实岗位要求「" + evidences.get(0) + "」，请阐述 " + skillName + " 的核心工作机制及你如何完成落地？"
+                        : "在" + categoryCn + "项目中，" + skillName + " 的核心工作机制是什么？常见选型权衡有哪些？",
+                "先交代底层原理与核心组件，再结合项目中的配置参数、数据流或代码结构给出量化结果。"));
+        selfCheck.add(selfCheckItem(
+                !cooccurs.isEmpty()
+                        ? "当 " + skillName + " 需要与 " + cooccurs.get(0) + " 协同工作时，你会如何设计接口、容错或数据一致性方案？"
+                        : "使用 " + skillName + " 处理高并发或大数据量场景时，常见的性能瓶颈在哪里？如何定位与优化？",
+                "说明边界职责、失败重试或降级策略，并给出压测或监控指标作为验证手段。"));
+        selfCheck.add(selfCheckItem(
+                !prereqs.isEmpty()
+                        ? "相比前置基础（" + String.join("、", prereqs) + "），" + skillName + " 解决了什么痛点？你在实践中踩过哪些典型坑？"
+                        : (evidences.size() >= 2
+                        ? "针对「" + evidences.get(1) + "」类生产需求，如果线上出现延迟飙升或异常，你的排查顺序是什么？"
+                        : "如果线上 " + skillName + " 模块出现异常或性能退化，你会按什么顺序排查并复盘？"),
+                "按「现象观测 → 日志/指标定位 → 根因验证 → 长期防呆」四步作答，突出可复现证据。"));
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("keyTopics", List.copyOf(keyTopics));
+        out.put("miniProject", Collections.unmodifiableMap(miniProject));
+        out.put("selfCheck", List.copyOf(selfCheck));
+        return out;
+    }
+
+    private static Map<String, String> selfCheckItem(String question, String hint) {
+        Map<String, String> m = new LinkedHashMap<>();
+        m.put("question", question);
+        m.put("hint", hint);
+        return Collections.unmodifiableMap(m);
+    }
+
+    private static Map<String, Object> buildGuideResult(String method, SkillDict.Skill sk, String skillName, String l1Cn,
+                                                        String catCode, String categoryCn, int cost, int hours,
+                                                        Map<String, Object> marketMap, List<String> prereqs,
+                                                        List<String> cooccurs, List<String> evidences,
+                                                        Map<String, Object> body) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("method", method);
+        out.put("skillId", sk.id());
+        out.put("skillName", skillName);
+        out.put("categoryL1", sk.l1());
+        out.put("categoryL1Cn", l1Cn);
+        out.put("category", catCode);
+        out.put("categoryCn", categoryCn);
+        out.put("learnCost", cost);
+        out.put("hours", hours);
+        out.put("market", marketMap);
+        out.put("prereqs", prereqs);
+        out.put("cooccurs", cooccurs);
+        out.put("evidences", evidences);
+        out.put("keyTopics", body.get("keyTopics"));
+        out.put("miniProject", body.get("miniProject"));
+        out.put("selfCheck", body.get("selfCheck"));
+        return out;
+    }
+
+    // ---------------------------------------------------------------- 个人职业诊断综合报告（v0.5）
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> report(long userId, Double thetaReq) {
+        double theta = validTheta(thetaReq);
+        if (!rateLimiter.tryAcquire("career_report:min:" + userId, 15, 60_000L)) {
+            throw ApiException.tooMany("综合报告生成过于频繁，请稍后再试");
+        }
+        Snapshot snap = index.get();
+        Map<String, Object> prof = profile(userId);
+        Target t = prof.get("target") instanceof Target tg ? tg : target(userId);
+
+        Map<String, Object> diagnosis = diagnose(userId, new DiagnoseReq(
+                t.category(), t.regionScope(), t.educationLevel(), null, theta, null, null, null));
+        Map<String, Object> tracksRes = compareTracks(userId, new CompareTracksReq(
+                t.regionScope(), t.educationLevel(), theta, null));
+        List<Map<String, Object>> allTracks = (List<Map<String, Object>>) tracksRes.get("tracks");
+        List<Map<String, Object>> topTracks = allTracks == null ? List.of()
+                : new ArrayList<>(allTracks.subList(0, Math.min(3, allTracks.size())));
+
+        Map<String, Object> stacksRes = goldenStacks(userId, new GoldenStacksReq(
+                t.category(), t.regionScope(), t.educationLevel(), theta, null));
+        List<Map<String, Object>> allStacks = (List<Map<String, Object>>) stacksRes.get("stacks");
+        List<Map<String, Object>> topStacks = allStacks == null ? List.of()
+                : new ArrayList<>(allStacks.subList(0, Math.min(2, allStacks.size())));
+
+        Map<String, Object> plan = currentPlan(userId);
+        Map<String, Object> bms = bookmarks == null ? defaultEmptyBookmarks() : bookmarks.list(userId, null);
+
+        String generatedAt = Rows.iso(LocalDateTime.now());
+        String batchId = snap != null && snap.batch != null ? snap.batch.batchId() : null;
+        String dt = snap != null && snap.batch != null ? snap.batch.dt() : null;
+        String markdown = buildReportMarkdown(generatedAt, batchId, dt, theta, t, snap, prof, diagnosis,
+                topTracks, topStacks, plan, bms);
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("generatedAt", generatedAt);
+        out.put("batchId", batchId);
+        out.put("dt", dt);
+        out.put("theta", theta);
+        out.put("profile", prof);
+        out.put("diagnosis", diagnosis);
+        out.put("topTracks", topTracks);
+        out.put("goldenStacks", topStacks);
+        out.put("plan", plan);
+        out.put("bookmarks", bms);
+        out.put("markdown", markdown);
+        return out;
+    }
+
+    private static Map<String, Object> defaultEmptyBookmarks() {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("tableReady", false);
+        out.put("items", List.of());
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        counts.put("all", 0);
+        counts.put("saved", 0);
+        counts.put("applied", 0);
+        counts.put("interview", 0);
+        counts.put("offer", 0);
+        out.put("counts", counts);
+        return out;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static String buildReportMarkdown(String generatedAt, String batchId, String dt, double theta,
+                                              Target t, Snapshot snap, Map<String, Object> prof,
+                                              Map<String, Object> diagnosis, List<Map<String, Object>> topTracks,
+                                              List<Map<String, Object>> topStacks, Map<String, Object> plan,
+                                              Map<String, Object> bms) {
+        String catCn = snap != null && notBlank(snap.categoryCn.get(t.category()))
+                ? snap.categoryCn.get(t.category()) : t.category();
+        String scopeCn = "ALL".equals(t.regionScope()) ? "全国" : t.regionScope() + "城市";
+        List<Map<String, Object>> profSkills = (List<Map<String, Object>>) prof.get("skills");
+        int skillCount = profSkills == null ? 0 : profSkills.size();
+
+        StringBuilder sb = new StringBuilder(1024);
+        sb.append("# 个人职业竞争力诊断报告\n\n");
+        sb.append("- **生成时间**：").append(generatedAt == null ? "—" : generatedAt).append('\n');
+        sb.append("- **数据批次**：").append(notBlank(batchId) ? batchId : "—")
+                .append("（数据日期：").append(notBlank(dt) ? dt : "—").append("）\n");
+        sb.append("- **求职目标**：").append(catCn).append(" · ").append(scopeCn)
+                .append(" ｜ **学历**：").append(t.educationLevel())
+                .append(" ｜ **匹配阈值 θ**：").append(pct(theta))
+                .append(" ｜ **已登记技能**：").append(skillCount).append(" 项\n\n");
+
+        // 1. 核心匹配度与诊断摘要
+        sb.append("## 1. 核心匹配度与诊断摘要\n\n");
+        double match = diagnosis.get("match") instanceof Number n ? n.doubleValue() : 0.0;
+        int eligible = Rows.intOr(diagnosis.get("eligible"), 0);
+        int totalInGroup = Rows.intOr(diagnosis.get("totalInGroup"), 0);
+        Map<String, Object> group = (Map<String, Object>) diagnosis.get("group");
+        long nGroup = group != null && group.get("nGroup") instanceof Number n ? n.longValue() : 0L;
+        sb.append("- **群体匹配度**：").append(pct(match))
+                .append(" ｜ **当前可投岗位**：").append(eligible).append(" / ").append(totalInGroup)
+                .append("（目标方向样本 ").append(nGroup).append(" 个）\n");
+        Map<String, Object> sum = (Map<String, Object>) diagnosis.get("summary");
+        if (sum != null && notBlank(Rows.str(sum.get("text")))) {
+            sb.append("\n> ").append(sanitizeInline(Rows.str(sum.get("text")), 400)).append("\n");
+        }
+        sb.append('\n');
+
+        // 2. 优势技能与 Top 5 高优先级缺口
+        sb.append("## 2. 优势技能与 Top 5 高优先级缺口\n\n");
+        List<Map<String, Object>> strengths = (List<Map<String, Object>>) diagnosis.get("strengths");
+        if (strengths != null && !strengths.isEmpty()) {
+            List<String> stNames = strengths.stream().map(m -> Rows.str(m.get("skillName"))).filter(CareerService::notBlank).toList();
+            sb.append("- **已覆盖核心优势技能**：").append(String.join("、", stNames)).append("\n\n");
+        } else {
+            sb.append("- **已覆盖核心优势技能**：暂无命中目标核心技能，建议先完善技能档案。\n\n");
+        }
+        List<Map<String, Object>> gaps = (List<Map<String, Object>>) diagnosis.get("gaps");
+        if (gaps != null && !gaps.isEmpty()) {
+            sb.append("| 优先级 | 缺口技能 | 岗位渗透率 | 预计解锁岗位 | 学习成本/学时 | 综合优先级 |\n");
+            sb.append("| --- | --- | --- | --- | --- | --- |\n");
+            int lim = Math.min(5, gaps.size());
+            for (int i = 0; i < lim; i++) {
+                Map<String, Object> g = gaps.get(i);
+                int cost = Rows.intOr(g.get("learnCost"), 3);
+                double pen = g.get("pen") instanceof Number n ? n.doubleValue() : 0.0;
+                double prio = g.get("priority") instanceof Number n ? n.doubleValue() : 0.0;
+                sb.append("| ").append(i + 1)
+                        .append(" | ").append(mdCell(Rows.str(g.get("skillName"))))
+                        .append(" | ").append(pct(pen))
+                        .append(" | +").append(Rows.intOr(g.get("unlock"), 0))
+                        .append(" | ").append(cost).append(" 级（").append(cost * HOURS_PER_COST).append("h）")
+                        .append(" | ").append(String.format(Locale.ROOT, "%.2f", prio)).append(" |\n");
+            }
+            sb.append('\n');
+        } else {
+            sb.append("当前目标方向暂无待补齐的高优先级技能缺口。\n\n");
+        }
+
+        // 3. 全赛道适配 Top 3 建议
+        sb.append("## 3. 全赛道适配 Top 3 建议\n\n");
+        if (!topTracks.isEmpty()) {
+            sb.append("| 排名 | 方向赛道 | 匹配度 | 当前可投 | 赛道中位月薪 | 补齐前 3 缺口后可投 |\n");
+            sb.append("| --- | --- | --- | --- | --- | --- |\n");
+            for (int i = 0; i < topTracks.size(); i++) {
+                Map<String, Object> tr = topTracks.get(i);
+                String name = notBlank(Rows.str(tr.get("categoryCn"))) ? Rows.str(tr.get("categoryCn")) : Rows.str(tr.get("category"));
+                if (Boolean.TRUE.equals(tr.get("recommended"))) {
+                    name = name + "（推荐）";
+                }
+                double m = tr.get("match") instanceof Number n ? n.doubleValue() : 0.0;
+                sb.append("| ").append(i + 1)
+                        .append(" | ").append(mdCell(name))
+                        .append(" | ").append(pct(m))
+                        .append(" | ").append(Rows.intOr(tr.get("eligible"), 0)).append(" / ").append(Rows.intOr(tr.get("totalInGroup"), 0))
+                        .append(" | ").append(formatSalary(Rows.lng(tr.get("trackMedianSalary"))))
+                        .append(" | ").append(Rows.intOr(tr.get("eligibleAfterSprint"), 0))
+                        .append("（需 ").append(Rows.intOr(tr.get("sprintHours"), 0)).append("h） |\n");
+            }
+            sb.append('\n');
+        } else {
+            sb.append("暂无全赛道横评数据。\n\n");
+        }
+
+        // 4. 黄金技术栈组合推荐
+        sb.append("## 4. 黄金技术栈组合推荐\n\n");
+        if (!topStacks.isEmpty()) {
+            for (int i = 0; i < topStacks.size(); i++) {
+                Map<String, Object> st = topStacks.get(i);
+                String label = mdCell(Rows.str(st.get("communityLabel")));
+                double comp = st.get("completion") instanceof Number n ? n.doubleValue() : 0.0;
+                List<Map<String, Object>> owned = (List<Map<String, Object>>) st.get("ownedSkills");
+                List<Map<String, Object>> missing = (List<Map<String, Object>>) st.get("missingSkills");
+                String ownedStr = owned == null || owned.isEmpty() ? "无"
+                        : String.join("、", owned.stream().map(x -> Rows.str(x.get("skillName"))).filter(CareerService::notBlank).toList());
+                String missStr = missing == null || missing.isEmpty() ? "已全部掌握"
+                        : String.join("、", missing.stream().map(x -> Rows.str(x.get("skillName"))).filter(CareerService::notBlank).toList());
+                Double prem = Rows.dbl(st.get("bundlePremium"));
+                String premStr = prem == null ? "—" : String.format(Locale.ROOT, "%+.1f%%", prem * 100);
+                sb.append(i + 1).append(". **").append(label).append("**（完成度 ").append(pct(comp))
+                        .append("，补齐可再解锁 ").append(Rows.intOr(st.get("unlockJobs"), 0))
+                        .append(" 个岗位，预计 ").append(Rows.intOr(st.get("missingHours"), 0)).append("h）\n");
+                sb.append("   - 已掌握：").append(ownedStr).append(" ｜ 待补齐：").append(missStr).append('\n');
+                sb.append("   - 组合栈中位月薪：").append(formatSalary(Rows.lng(st.get("stackMedianSalary"))))
+                        .append(" ｜ 组合薪资溢价：").append(premStr).append('\n');
+            }
+            sb.append('\n');
+        } else {
+            sb.append("当前方向暂无足够的共现社区数据生成黄金技术栈。\n\n");
+        }
+
+        // 5. 当前冲刺学习路线与进度
+        sb.append("## 5. 当前冲刺学习路线与进度\n\n");
+        if (plan != null) {
+            List<Map<String, Object>> stages = (List<Map<String, Object>>) plan.get("stages");
+            int totalItems = 0;
+            int doneItems = 0;
+            if (stages != null) {
+                for (Map<String, Object> st : stages) {
+                    List<Map<String, Object>> items = (List<Map<String, Object>>) st.get("items");
+                    if (items != null) {
+                        for (Map<String, Object> it : items) {
+                            totalItems++;
+                            if (Boolean.TRUE.equals(it.get("done"))) {
+                                doneItems++;
+                            }
+                        }
+                    }
+                }
+            }
+            sb.append("- **周期设置**：").append(Rows.intOr(plan.get("weeks"), 8)).append(" 周 × ")
+                    .append(Rows.intOr(plan.get("hoursPerWeek"), 12)).append(" 学时/周 ｜ **完成进度**：")
+                    .append(doneItems).append(" / ").append(totalItems).append(" 项\n");
+            if (stages != null) {
+                for (Map<String, Object> st : stages) {
+                    sb.append("- **第 ").append(Rows.intOr(st.get("index"), 1)).append(" 阶段（第 ")
+                            .append(Rows.intOr(st.get("weekFrom"), 1)).append("–").append(Rows.intOr(st.get("weekTo"), 2))
+                            .append(" 周，").append(Rows.intOr(st.get("hours"), 0)).append("h，阶段末可投 ")
+                            .append(Rows.intOr(st.get("eligibleAfter"), 0)).append(" 岗）**：");
+                    List<Map<String, Object>> items = (List<Map<String, Object>>) st.get("items");
+                    if (items != null && !items.isEmpty()) {
+                        List<String> tags = new ArrayList<>();
+                        for (Map<String, Object> it : items) {
+                            String mark = Boolean.TRUE.equals(it.get("done")) ? "[已完成] " : "[待学习] ";
+                            tags.add(mark + Rows.str(it.get("skillName")));
+                        }
+                        sb.append(String.join("、", tags));
+                    }
+                    sb.append('\n');
+                }
+            }
+            sb.append('\n');
+        } else {
+            sb.append("尚未生成个人学习路线，可在「冲刺学习路线」页一键生成专属周计划。\n\n");
+        }
+
+        // 6. 意向岗位备选池与投递统计
+        sb.append("## 6. 意向岗位备选池与投递统计\n\n");
+        Map<String, Object> counts = (Map<String, Object>) bms.get("counts");
+        int allCnt = counts == null ? 0 : Rows.intOr(counts.get("all"), 0);
+        int savedCnt = counts == null ? 0 : Rows.intOr(counts.get("saved"), 0);
+        int appliedCnt = counts == null ? 0 : Rows.intOr(counts.get("applied"), 0);
+        int interviewCnt = counts == null ? 0 : Rows.intOr(counts.get("interview"), 0);
+        int offerCnt = counts == null ? 0 : Rows.intOr(counts.get("offer"), 0);
+        sb.append("- **投递漏斗**：共收藏 ").append(allCnt).append(" 个岗位（待投递 ").append(savedCnt)
+                .append(" ｜ 已投递 ").append(appliedCnt).append(" ｜ 面试中 ").append(interviewCnt)
+                .append(" ｜ 已获 Offer ").append(offerCnt).append("）\n\n");
+        List<Map<String, Object>> bmItems = (List<Map<String, Object>>) bms.get("items");
+        if (bmItems != null && !bmItems.isEmpty()) {
+            sb.append("| 岗位名称 | 公司 | 城市 | 月薪 | 匹配度 | 投递状态 |\n");
+            sb.append("| --- | --- | --- | --- | --- | --- |\n");
+            int lim = Math.min(10, bmItems.size());
+            for (int i = 0; i < lim; i++) {
+                Map<String, Object> it = bmItems.get(i);
+                String title = notBlank(Rows.str(it.get("jobTitle"))) ? Rows.str(it.get("jobTitle")) : Rows.str(it.get("jobId"));
+                String company = notBlank(Rows.str(it.get("companyName"))) ? Rows.str(it.get("companyName")) : "—";
+                String city = notBlank(Rows.str(it.get("city"))) ? Rows.str(it.get("city")) : "—";
+                String sal = notBlank(Rows.str(it.get("salaryText")))
+                        ? Rows.str(it.get("salaryText"))
+                        : formatSalary(Rows.lng(it.get("salaryAvg")));
+                Double ms = Rows.dbl(it.get("matchScore"));
+                String msStr = ms == null ? "—" : pct(ms);
+                sb.append("| ").append(mdCell(title))
+                        .append(" | ").append(mdCell(company))
+                        .append(" | ").append(mdCell(city))
+                        .append(" | ").append(mdCell(sal))
+                        .append(" | ").append(msStr)
+                        .append(" | ").append(bookmarkStatusCn(Rows.str(it.get("status")))).append(" |\n");
+            }
+            sb.append('\n');
+        } else {
+            sb.append("当前备选池暂无收藏岗位，可在岗位列表页收藏心仪职位并跟踪投递进度。\n");
+        }
+        return sb.toString();
+    }
+
+    private static String mdCell(String s) {
+        if (!notBlank(s)) {
+            return "—";
+        }
+        return sanitizeInline(s, 100).replace("|", "\\|");
+    }
+
+    private static String formatSalary(Long salary) {
+        if (salary == null || salary <= 0) {
+            return "—";
+        }
+        return String.format(Locale.ROOT, "%.1fk/月", salary / 1000.0);
+    }
+
+    private static String bookmarkStatusCn(String status) {
+        if (status == null) {
+            return "已收藏";
+        }
+        return switch (status) {
+            case "applied" -> "已投递";
+            case "interview" -> "面试中";
+            case "offer" -> "已获 Offer";
+            default -> "已收藏";
+        };
     }
 
     // ---------------------------------------------------------------- 全赛道罗盘横评（Feature 3A）
@@ -1615,7 +2508,7 @@ public class CareerService {
         if (Double.isNaN(t) || Double.isInfinite(t) || t < 0.01 || t > 1.0) {
             throw ApiException.bad("theta 须在 [0.01, 1]");
         }
-        return t;
+        return Rows.round(t, 2);
     }
 
     private static String resolveCategory(Snapshot snap, String requested, String saved) {
