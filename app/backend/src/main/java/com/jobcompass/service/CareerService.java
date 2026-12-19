@@ -393,11 +393,54 @@ public class CareerService {
     }
 
     /** 解读：有大模型时按 diagnosis_summary.v1 生成（只许引用结果里的数字），否则用模板句子。 */
+    @SuppressWarnings("unchecked")
     private Map<String, Object> summary(long userId, Ctx c, Map<String, Object> d) {
-        Map<String, Object> facts = new LinkedHashMap<>(d);
-        facts.remove("radar");
+        Map<String, Object> facts = new LinkedHashMap<>();
+        facts.put("group", d.get("group"));
         facts.put("requestedRegionScope", c.target.regionScope());
         facts.put("educationLevel", c.target.educationLevel());
+        facts.put("matchPct", d.get("match") instanceof Number mn ? pct(mn.doubleValue()) : "0.0%");
+        facts.put("thetaPct", pct(c.theta));
+        facts.put("eligible", d.get("eligible"));
+        facts.put("totalInGroup", d.get("totalInGroup"));
+
+        List<Map<String, Object>> rawStrengths = (List<Map<String, Object>>) d.get("strengths");
+        List<Map<String, Object>> stFacts = new ArrayList<>();
+        if (rawStrengths != null) {
+            for (Map<String, Object> s : rawStrengths) {
+                if (stFacts.size() >= 5) {
+                    break;
+                }
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("skillName", s.get("skillName"));
+                if (s.get("pen") instanceof Number penNum) {
+                    item.put("jobPenetrationPct", pct(penNum.doubleValue()));
+                }
+                stFacts.add(item);
+            }
+        }
+        facts.put("strengths", stFacts);
+
+        // 仅传目标岗位真实渗透率（pen -> jobPenetrationPct）与可解锁岗位数，刻意剔除 reqRatio
+        // （提及该技能的 JD 中标为必备的条件占比，通常 98%+），防止大模型将 reqRatio 误写为全岗位要求比例。
+        List<Map<String, Object>> rawGaps = (List<Map<String, Object>>) d.get("gaps");
+        List<Map<String, Object>> gapFacts = new ArrayList<>();
+        if (rawGaps != null) {
+            for (Map<String, Object> g : rawGaps) {
+                if (gapFacts.size() >= 5) {
+                    break;
+                }
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("skillName", g.get("skillName"));
+                if (g.get("pen") instanceof Number penNum) {
+                    item.put("jobPenetrationPct", pct(penNum.doubleValue()));
+                }
+                item.put("unlockJobs", g.get("unlock"));
+                item.put("learnCost", g.get("learnCost"));
+                gapFacts.add(item);
+            }
+        }
+        facts.put("gaps", gapFacts);
         if (llm.enabled() && c.nGroup > 0) {
             String json = Rows.toJson(facts);
             String key = Rows.sha256(llm.model() + "|" + c.snap.batchKey() + "|" + json);
@@ -1025,7 +1068,16 @@ public class CareerService {
             ctx.put("hours", hours);
             ctx.put("prereqs", frozenPrereqs);
             ctx.put("cooccurs", frozenCooccurs);
-            ctx.put("market", marketMap);
+            Map<String, Object> llmMarket = null;
+            if (mk != null) {
+                llmMarket = new LinkedHashMap<>();
+                llmMarket.put("jobCnt", mk.jobCnt());
+                llmMarket.put("marketPenetrationPct", pct(mk.pen()));
+                if (mk.prem() != null) {
+                    llmMarket.put("salaryPremiumPct", pct(mk.prem()));
+                }
+            }
+            ctx.put("market", llmMarket);
             ctx.put("evidences", evidences);
             try {
                 JsonNode obj = llm.callJson("skill_sprint", SKILL_GUIDE_PROMPT, Map.of(

@@ -813,7 +813,13 @@ class CareerV05UpgradeTest {
         assertEquals(0.6, d2.get("theta"));
         assertEquals("llm", ((Map<String, Object>) d1.get("summary")).get("method"));
         assertEquals("llm", ((Map<String, Object>) d2.get("summary")).get("method"));
-        verify(llm, times(1)).callJson(eq("diagnose_summary"), eq("diagnosis_summary.v1"), anyMap(), eq(51L));
+        ArgumentCaptor<Map<String, String>> summaryVars = ArgumentCaptor.forClass(Map.class);
+        verify(llm, times(1)).callJson(eq("diagnose_summary"), eq("diagnosis_summary.v1"), summaryVars.capture(), eq(51L));
+        String diagJson = summaryVars.getValue().get("diagnosis_json");
+        assertNotNull(diagJson);
+        assertFalse(diagJson.contains("reqRatio"), "LLM summary input must omit reqRatio to prevent penetration confusion: " + diagJson);
+        assertTrue(diagJson.contains("\"jobPenetrationPct\":\"78.0%\""), "should pass formatted SQL penetration: " + diagJson);
+        assertTrue(diagJson.contains("\"jobPenetrationPct\":\"60.0%\""), "should pass formatted Spark penetration: " + diagJson);
 
         // 2) Exhaust 10/min diagnose_summary limit across 9 more distinct thetas -> 11th gracefully falls back to template (no 429)
         for (int i = 1; i <= 9; i++) {
