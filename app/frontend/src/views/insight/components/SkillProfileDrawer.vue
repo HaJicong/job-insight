@@ -361,6 +361,35 @@ function openJobs() {
   color: var(--text-1);
   word-break: break-word;
 }
+
+/* ========== Obsidian: 统一抽屉头部语法（保留 ?theme=r3 原样） ========== */
+html[data-theme='obsidian'] .skill-hero {
+  padding: 0;
+}
+html[data-theme='obsidian'] .skill-hero__glow,
+html[data-theme='obsidian'] .skill-hero__dot {
+  display: none;
+}
+html[data-theme='obsidian'] .skill-hero__eyebrow-row {
+  margin-bottom: 4px;
+}
+html[data-theme='obsidian'] .skill-hero__pill {
+  gap: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+html[data-theme='obsidian'] .skill-hero__pill .eyebrow {
+  font-size: 11px;
+  line-height: 1.3;
+  letter-spacing: 0.16em;
+  color: var(--text-3);
+}
+html[data-theme='obsidian'] .skill-title {
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
 .profile__tags {
   display: flex;
   flex-wrap: wrap;
@@ -784,13 +813,17 @@ function openJobs() {
   white-space: nowrap;
 }
 .co-row__lift {
-  padding: 1px 6px;
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
   border-radius: 999px;
   font-size: 11px;
   font-weight: 700;
+  line-height: 1;
   color: var(--ok);
-  background: color-mix(in srgb, var(--ok) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--ok) 28%, transparent);
+  background: color-mix(in srgb, var(--ok) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ok) 34%, transparent);
 }
 .co-row__pair {
   font-style: normal;

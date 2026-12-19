@@ -60,4 +60,9 @@ const gid = `brand-g-${Math.random().toString(36).slice(2, 8)}`;
   text-transform: uppercase;
   color: var(--text-3);
 }
+
+/* ========== Round 4: Obsidian Precision Instrument Overrides ========== */
+html[data-theme='obsidian'] .brand__icon {
+  filter: none;
+}
 </style>

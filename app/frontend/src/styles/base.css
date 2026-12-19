@@ -222,18 +222,42 @@
 
 /* ========== Round 4: Obsidian Global Overrides (Scoped strictly to data-theme='obsidian') ========== */
 
-/* 中性细滚动条 */
+/* 中性悬浮细滚动条（macOS 内嵌样式） */
 html[data-theme='obsidian'],
 html[data-theme='obsidian'] * {
   scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
 }
+html[data-theme='obsidian']::-webkit-scrollbar,
+html[data-theme='obsidian'] *::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
 html[data-theme='obsidian']::-webkit-scrollbar-thumb,
 html[data-theme='obsidian'] *::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  background-color: rgba(255, 255, 255, 0.16);
 }
 html[data-theme='obsidian']::-webkit-scrollbar-thumb:hover,
 html[data-theme='obsidian'] *::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.28);
+  background-color: rgba(255, 255, 255, 0.28);
+}
+
+/* 克制焦点外轮廓 */
+html[data-theme='obsidian'] a:focus-visible,
+html[data-theme='obsidian'] button:focus-visible,
+html[data-theme='obsidian'] [role='tab']:focus-visible {
+  outline: 2px solid rgba(45, 212, 230, 0.72);
+  outline-offset: 2px;
+}
+
+/* 钛银白文字渐变（替代 R3 青靛渐变） */
+html[data-theme='obsidian'] .text-gradient {
+  background: linear-gradient(180deg, #ffffff 0%, #c8d0dc 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 /* 实底卡片表面（去除 R3 毛玻璃滤镜） */
@@ -243,15 +267,16 @@ html[data-theme='obsidian'] .glass {
   backdrop-filter: none;
 }
 
-/* 扁平主按钮（去渐变与强辉光） */
+/* 扁平精密主按钮（1px 顶部高光倒角，悬停实色提亮无滤镜） */
 html[data-theme='obsidian'] .n-button--primary-type:not(.n-button--ghost):not(.n-button--text-type):not(.n-button--quaternary):not(.n-button--tertiary):not(.n-button--secondary) {
   background-image: none;
   background-color: var(--brand);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 1px 2px rgba(0, 0, 0, 0.35);
 }
 html[data-theme='obsidian'] .n-button--primary-type:not(.n-button--ghost):not(.n-button--text-type):not(.n-button--quaternary):not(.n-button--tertiary):not(.n-button--secondary):not(.n-button--disabled):hover {
-  filter: brightness(1.06);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  background-color: #3ddceb;
+  filter: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 2px 8px rgba(0, 0, 0, 0.45);
 }
 
 /* 清除 R3 输入框与选择器聚焦渐变遮罩，改用克制青色细描边 */
@@ -281,4 +306,9 @@ html[data-theme='obsidian'] .n-drawer {
 }
 html[data-theme='obsidian'] .n-drawer.n-drawer--right-placement {
   border-left: 1px solid var(--line);
+}
+
+/* 表格悬停行去除左侧青色发光条，保留中性行高亮 */
+html[data-theme='obsidian'] .n-data-table .n-data-table-tr:not(.n-data-table-tr--summary):hover > .n-data-table-td:first-child {
+  box-shadow: none;
 }

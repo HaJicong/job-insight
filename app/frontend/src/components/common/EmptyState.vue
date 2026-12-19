@@ -76,4 +76,24 @@ withDefaults(defineProps<{ title?: string; description?: string; icon?: Componen
 @keyframes orbit {
   to { transform: rotate(360deg); }
 }
+
+/* ========== Round 4: Obsidian Precision Instrument Overrides ========== */
+html[data-theme='obsidian'] .empty__icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  box-shadow: var(--specular-top);
+  color: var(--text-2);
+}
+html[data-theme='obsidian'] .is-compact .empty__icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+}
+html[data-theme='obsidian'] .empty__orbit {
+  display: none;
+  animation: none;
+}
 </style>

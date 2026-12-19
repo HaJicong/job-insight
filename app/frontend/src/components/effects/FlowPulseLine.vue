@@ -150,4 +150,45 @@ const progress = computed(() => {
 @keyframes flow-pulse {
   50% { transform: scale(1.25); }
 }
+
+/* ========== Round 4: Obsidian FlowPulseLine Overrides ========== */
+html[data-theme='obsidian'] .flow {
+  --dot: 10px;
+}
+html[data-theme='obsidian'] .flow__rail {
+  top: calc(4px + var(--dot) / 2 - 0.5px);
+  height: 1px;
+  border-radius: 0;
+  background: var(--line-strong);
+}
+html[data-theme='obsidian'] .flow.is-vertical .flow__rail {
+  left: calc(var(--dot) / 2 - 0.5px);
+  width: 1px;
+  height: auto;
+}
+html[data-theme='obsidian'] .flow__fill {
+  background: var(--brand);
+  box-shadow: none;
+}
+html[data-theme='obsidian'] .flow__fill::after {
+  display: none;
+  animation: none;
+}
+html[data-theme='obsidian'] .flow__dot {
+  border: 2px solid var(--bg-0);
+  background: var(--c, var(--text-3));
+  box-shadow: none;
+}
+html[data-theme='obsidian'] .flow__node[data-status='done'],
+html[data-theme='obsidian'] .flow__node[data-status='active'] {
+  --c: var(--brand);
+}
+html[data-theme='obsidian'] .flow__node[data-status='pending'] .flow__dot {
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+html[data-theme='obsidian'] .flow__node[data-status='active'] .flow__dot {
+  animation: none;
+  box-shadow: 0 0 0 2px rgba(45, 212, 230, 0.24);
+}
 </style>

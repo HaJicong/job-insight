@@ -1,9 +1,11 @@
 /** 入口：先加载字体与令牌 CSS（主题在运行时读取令牌），再挂 Pinia、路由与 401 处理。 */
+import '@fontsource/barlow/latin-400.css';
 import '@fontsource/barlow/latin-500.css';
 import '@fontsource/barlow/latin-600.css';
 import '@fontsource/barlow/latin-700.css';
 import '@fontsource/barlow-condensed/latin-500.css';
 import '@fontsource/barlow-condensed/latin-600.css';
+import '@fontsource/barlow-condensed/latin-700.css';
 import '@/styles/tokens.css';
 import '@/styles/base.css';
 import { initThemeFromLocation } from '@/theme/mode';

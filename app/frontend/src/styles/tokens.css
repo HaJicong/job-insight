@@ -71,7 +71,7 @@
   --l1-other: #64748b; /* 其他 / 空 */
 
   /* ---------- 字体 ---------- */
-  --font-sans: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', 'Hiragino Sans GB', 'Source Han Sans SC', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
   --font-num: 'Barlow', 'DIN Alternate', 'Roboto', var(--font-sans);
   --font-num-cond: 'Barlow Condensed', 'Barlow', 'DIN Condensed', var(--font-sans);
   --font-mono: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace;
@@ -143,13 +143,18 @@ html[data-theme='obsidian'] {
   /* Elevation ramp (projector-safe ΔL* >= 4.2 per primary tier) */
   --bg-0: #0a0b0e;
   --bg-1: #0f1115;
-  --bg-2: #242830;
+  --bg-2: #1d2028;
   --surface: #14161b;
   --surface-1: #14161b;
   --surface-2: #1c1f26;
   --surface-strong: rgba(20, 22, 27, 0.94);
   --surface-hover: #262b34;
   --surface-sunken: #08090c;
+
+  /* Tightened geometric radii */
+  --radius-card: 12px;
+  --radius-ctl: 8px;
+  --radius-sm: 6px;
 
   /* Neutral projector-visible hairlines */
   --line: rgba(255, 255, 255, 0.11);
@@ -165,9 +170,41 @@ html[data-theme='obsidian'] {
   --brand-soft: rgba(45, 212, 230, 0.12);
   --gap-soft: rgba(255, 181, 71, 0.12);
 
+  /* Unified Obsidian salary scale */
+  --salary-0: #1d4b73;
+  --salary-1: #26bfd2;
+  --salary-2: #e5b94c;
+  --salary-3: #e67c47;
+
+  /* Tempered L1 23-color ramp (~10–12% softer chroma on #14161b, disambiguated pairs) */
+  --l1-lang: #38c4d4;
+  --l1-bigdata: #808ee8;
+  --l1-ai_ml: #b484e5;
+  --l1-llm: #df76ac;
+  --l1-backend: #4ab0de;
+  --l1-frontend: #3fc091;
+  --l1-database: #689ee0;
+  --l1-devops: #e5a336;
+  --l1-analysis: #2dd4bf;
+  --l1-embedded: #e58b47;
+  --l1-chip: #e37474;
+  --l1-robotics: #8fd14f;
+  --l1-network: #6b8afd;
+  --l1-security: #e55b5b;
+  --l1-testing: #919fb2;
+  --l1-design_tool: #d57ae8;
+  --l1-desktop: #62d1c1;
+  --l1-enterprise: #e5be58;
+  --l1-crawler: #9d86e0;
+  --l1-office: #bcc5d1;
+  --l1-product_design: #e599a4;
+  --l1-marketing_ops: #e3aa6e;
+  --l1-domain: #7ed69f;
+  --l1-other: #6e7a8c;
+
   /* Restrained shadows & effects */
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.36), 0 10px 28px -12px rgba(0, 0, 0, 0.45);
-  --shadow-pop: 0 18px 48px -12px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 2px rgba(0, 0, 0, 0.36), 0 10px 28px -12px rgba(0, 0, 0, 0.45);
+  --shadow-pop: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 18px 48px -12px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.11);
   --glass-blur: blur(12px);
   --aurora-cyan: rgba(45, 212, 230, 0.04);
   --aurora-indigo: rgba(124, 140, 255, 0.04);

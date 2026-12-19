@@ -15,6 +15,7 @@ import BaseChart from '@/components/charts/BaseChart.vue';
 import { getPipeline, getQuality } from '@/api/admin';
 import type { PipelineResult, QualityResult } from '@/api/types';
 import { alpha, readTokens } from '@/theme/cssVar';
+import { isObsidian } from '@/theme/mode';
 import { formatDateTime, formatNumber } from '@/utils/format';
 import { escapeHtml } from '@/utils/escape';
 import FlowDag from './FlowDag.vue';
@@ -74,6 +75,7 @@ const modeType = (m?: string) => (m === 'demo' ? 'warning' : m === 'empty' ? 'de
 const ganttDts = computed(() => dts.value.slice(0, 3));
 const ganttOption = computed<EChartsOption>(() => {
   const t = readTokens();
+  const obsidian = isObsidian.value;
   const cats = [...topoOrder].reverse();
   const colors = [t.brand, t.brand2, t.text3];
   const n = ganttDts.value.length;
@@ -114,7 +116,7 @@ const ganttOption = computed<EChartsOption>(() => {
           return {
             type: 'rect',
             shape: { x: a[0], y: top, width: Math.max(b[0] - a[0], 2), height: h, r: 2 },
-            style: { fill: alpha(c, si === 0 ? 0.95 : 0.55), shadowBlur: si === 0 ? 8 : 0, shadowColor: alpha(c, 0.5) },
+            style: { fill: alpha(c, si === 0 ? 0.95 : 0.55), shadowBlur: obsidian ? 0 : si === 0 ? 8 : 0, shadowColor: alpha(c, 0.5) },
           };
         },
       };
@@ -133,8 +135,11 @@ const maxRows = computed(() => Math.max(1, ...tablesSorted.value.map((x) => x.ro
       <div class="pipe__kpis">
         <div class="dtkpi">
           <span class="dtkpi__label"><i><CalendarClock :size="16" :stroke-width="1.8" /></i>调度批次 dt</span>
-          <SkeletonBlock v-if="loading" :width="120" :height="26" />
-          <span v-else class="dtkpi__val num-cond">{{ dt || '—' }}</span>
+          <div class="dtkpi__value">
+            <SkeletonBlock v-if="loading" :width="120" :height="36" />
+            <span v-else class="dtkpi__val num-cond">{{ dt || '—' }}</span>
+          </div>
+          <div class="dtkpi__bar" aria-hidden="true"><i /></div>
           <span class="dtkpi__sub">最近 7 天共 {{ dts.length }} 个 dt</span>
         </div>
         <KpiTile label="主 Flow 节点完成" :icon="CheckCircle2" tone="ok" :value="loading ? null : counts.done" :unit="`/ ${mainFlow.length}`" :loading="loading" hint="按所选 dt 的 pipeline_run_log 最后一个事件判定" />
@@ -185,20 +190,22 @@ const maxRows = computed(() => Math.max(1, ...tablesSorted.value.map((x) => x.ro
         <GlassCard padding="md" title="回流批次" subtitle="ads_sync_batch：export_mariadb 写入">
           <SkeletonBlock v-if="loading" :height="80" />
           <EmptyState v-else-if="!pipeline?.batches.length" compact title="暂无回流批次" />
-          <table v-else class="mini">
-            <thead>
-              <tr><th>批次</th><th>dt</th><th>模式</th><th class="r">表数</th><th class="r">完成时间</th></tr>
-            </thead>
-            <tbody>
-              <tr v-for="b in pipeline.batches" :key="b.batchId">
-                <td><code>{{ b.batchId }}</code></td>
-                <td class="num">{{ b.dt }}</td>
-                <td><n-tag size="small" :type="modeType(b.exportMode)" :bordered="false">{{ b.exportMode }}</n-tag></td>
-                <td class="r num">{{ b.tables }}</td>
-                <td class="r num">{{ formatDateTime(b.finishedAt) }}</td>
-              </tr>
-            </tbody>
-          </table>
+          <div v-else class="mini-wrap">
+            <table class="mini">
+              <thead>
+                <tr><th>批次</th><th>dt</th><th>模式</th><th class="r">表数</th><th class="r">完成时间</th></tr>
+              </thead>
+              <tbody>
+                <tr v-for="b in pipeline.batches" :key="b.batchId">
+                  <td><code>{{ b.batchId }}</code></td>
+                  <td class="num">{{ b.dt }}</td>
+                  <td><n-tag size="small" :type="modeType(b.exportMode)" :bordered="false">{{ b.exportMode }}</n-tag></td>
+                  <td class="r num">{{ b.tables }}</td>
+                  <td class="r num">{{ formatDateTime(b.finishedAt) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </GlassCard>
 
         <GlassCard padding="md" title="最新批次各表行数" :subtitle="`${tablesSorted.length} 张回流表`" class="pipe__tables">
@@ -267,12 +274,35 @@ const maxRows = computed(() => Math.max(1, ...tablesSorted.value.map((x) => x.ro
   background: color-mix(in srgb, var(--brand) 14%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 30%, transparent);
 }
+.dtkpi__value {
+  display: flex;
+  align-items: baseline;
+  min-height: 36px;
+}
 .dtkpi__val {
-  font-size: var(--fs-28);
-  font-weight: 600;
-  line-height: 1.3;
+  font-family: var(--font-num-cond);
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.1;
   color: var(--text-1);
+  white-space: nowrap;
   text-shadow: 0 0 18px color-mix(in srgb, var(--brand) 35%, transparent);
+}
+.dtkpi__bar {
+  height: 2px;
+  width: 100%;
+  max-width: 96px;
+  border-radius: 999px;
+  background: rgba(130, 175, 255, 0.14);
+  overflow: hidden;
+}
+.dtkpi__bar i {
+  display: block;
+  width: 56%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--brand), transparent);
 }
 .dtkpi__sub {
   font-size: var(--fs-12);
@@ -350,10 +380,17 @@ code {
   font-size: 12px;
   color: var(--text-1);
 }
+.mini-wrap {
+  overflow-x: auto;
+}
 .mini {
   width: 100%;
   border-collapse: collapse;
   font-size: var(--fs-12);
+}
+.mini th,
+.mini td {
+  white-space: nowrap;
 }
 .mini th {
   padding: 6px 8px;
@@ -406,5 +443,39 @@ code {
   font-weight: 600;
   text-align: right;
   color: var(--text-1);
+}
+
+/* ========== Round 4: Obsidian Pipeline Overrides ========== */
+html[data-theme='obsidian'] .dtkpi__label i {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+}
+html[data-theme='obsidian'] .dtkpi__val {
+  font-size: 36px;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  text-shadow: none;
+}
+html[data-theme='obsidian'] .dtkpi__bar {
+  max-width: 100%;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.07);
+}
+html[data-theme='obsidian'] .dtkpi__bar i {
+  width: 28px;
+  background: color-mix(in srgb, var(--brand) 75%, transparent);
+}
+html[data-theme='obsidian'] .dt-chip.is-on {
+  background: var(--brand-soft);
+  box-shadow: none;
+}
+html[data-theme='obsidian'] .tbls__bar {
+  background: var(--surface-sunken);
+}
+html[data-theme='obsidian'] .tbls__bar i {
+  background: var(--brand);
 }
 </style>

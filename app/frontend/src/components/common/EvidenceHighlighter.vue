@@ -211,6 +211,13 @@ function onLeave() {
     box-shadow: inset 0 0 0 transparent;
   }
 }
+
+/* ========== Round 4: Obsidian Precision Instrument Overrides ========== */
+html[data-theme='obsidian'] .evidence__mark:hover,
+html[data-theme='obsidian'] .evidence__mark:focus-visible,
+html[data-theme='obsidian'] .evidence__mark.is-active {
+  box-shadow: inset 0 -2px 0 var(--c), 0 0 0 1px color-mix(in srgb, var(--c) 48%, transparent);
+}
 </style>
 
 <style>
@@ -250,5 +257,12 @@ function onLeave() {
   white-space: normal;
   line-height: 1.5;
   word-break: break-word;
+}
+html[data-theme='obsidian'] .evidence-tip {
+  background: var(--bg-2);
+  border-color: var(--line-strong);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: var(--shadow-pop);
 }
 </style>

@@ -28,6 +28,7 @@ import CompassDial from '@/components/effects/CompassDial.vue';
 import { useAuthStore } from '@/stores/auth';
 import { useSystemStore } from '@/stores/system';
 import { safeRedirect } from '@/utils/route';
+import { isObsidian } from '@/theme/mode';
 
 const route = useRoute();
 const router = useRouter();
@@ -147,10 +148,10 @@ const telemetryItems = [
 
 <template>
   <div class="login">
-    <ClickSpark />
+    <ClickSpark v-if="!isObsidian" />
     <div class="login__bg" aria-hidden="true">
       <GalaxyBackground :density="0.82" :brightness="0.88" :focal="[0.28, 0.45]" />
-      <div class="login__aurora" />
+      <div v-if="!isObsidian" class="login__aurora" />
       <StarfieldGrid :stars="0" :grid="false" floor />
     </div>
 
@@ -633,5 +634,33 @@ html[data-theme='obsidian'] .login__card-shell {
 }
 @media (max-width: 480px) {
   .card { padding: 22px 18px 18px; }
+}
+
+/* ========== Round 4: Obsidian Login Overrides ========== */
+html[data-theme='obsidian'] .login__headline {
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+html[data-theme='obsidian'] .login__feature-card {
+  border-radius: var(--radius-ctl);
+}
+html[data-theme='obsidian'] .login__feature-icon {
+  border-radius: var(--radius-sm);
+}
+html[data-theme='obsidian'] .login__card-shell {
+  border-radius: var(--radius-card);
+}
+html[data-theme='obsidian'] .card {
+  background: transparent;
+  box-shadow: var(--specular-top);
+}
+html[data-theme='obsidian'] .card__specular {
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.12), transparent);
+  opacity: 1;
+}
+@media (max-width: 1080px) {
+  html[data-theme='obsidian'] .login__telemetry {
+    border-radius: var(--radius-ctl);
+  }
 }
 </style>

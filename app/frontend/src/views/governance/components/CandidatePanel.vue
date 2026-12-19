@@ -10,6 +10,7 @@ import GlassCard from '@/components/common/GlassCard.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
 import SkeletonBlock from '@/components/common/SkeletonBlock.vue';
 import SkillChip from '@/components/common/SkillChip.vue';
+import SegmentedRail, { type SegmentedTabItem } from '@/components/common/SegmentedRail.vue';
 import FlowPulseLine, { type FlowStage } from '@/components/effects/FlowPulseLine.vue';
 import { decideCandidate, listCandidates } from '@/api/admin';
 import type { Candidate, CandidateAction, CandidateSource, CandidateStatus } from '@/api/types';
@@ -28,6 +29,11 @@ const lists = ref<Record<CandidateSource, Row[]>>({ batch: [], online: [] });
 const errors = ref<Record<CandidateSource, string>>({ batch: '', online: '' });
 const loading = ref(true);
 const view = ref<'pending' | 'done' | 'all'>('pending');
+const filterTabs: SegmentedTabItem[] = [
+  { key: 'pending', label: '待处理' },
+  { key: 'done', label: '已处理' },
+  { key: 'all', label: '全部' },
+];
 const busyKey = ref('');
 const decidedCount = ref(0);
 
@@ -120,11 +126,14 @@ function onDecided(key: string, summary: string) {
       <FlowPulseLine :stages="flow" class="mt-4" />
     </GlassCard>
 
-    <div class="cand__filter" role="tablist" aria-label="候选状态">
-      <button v-for="v in [{ k: 'pending', t: '待处理' }, { k: 'done', t: '已处理' }, { k: 'all', t: '全部' }] as const" :key="v.k" type="button" role="tab" :aria-selected="view === v.k" :class="{ 'is-on': view === v.k }" @click="view = v.k">
-        {{ v.t }}
-      </button>
-    </div>
+    <SegmentedRail
+      class="cand__filter"
+      :model-value="view"
+      :items="filterTabs"
+      size="sm"
+      aria-label="候选状态"
+      @update:model-value="(k) => (view = k as 'pending' | 'done' | 'all')"
+    />
 
     <div class="cand__grid">
       <!-- 批处理候选 -->
@@ -274,26 +283,7 @@ code {
 }
 .cand__stats b.text-ok { color: var(--ok); }
 .cand__filter {
-  display: inline-flex;
   align-self: flex-start;
-  padding: 3px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--surface-sunken);
-}
-.cand__filter button {
-  height: 28px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 999px;
-  background: none;
-  color: var(--text-3);
-  font-size: var(--fs-12);
-  cursor: pointer;
-}
-.cand__filter button.is-on {
-  color: var(--text-on-brand);
-  background: var(--grad-brand);
 }
 .cand__grid {
   display: grid;
@@ -436,4 +426,9 @@ code {
   transform: translateX(40px);
 }
 .card-move { transition: transform var(--dur-3) var(--ease); }
+
+html[data-theme='obsidian'] .cc__freq i {
+  background: var(--brand);
+  box-shadow: none;
+}
 </style>

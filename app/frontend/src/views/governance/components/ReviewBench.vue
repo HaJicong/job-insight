@@ -6,7 +6,7 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { NButton, NInputNumber, NInput, NPopover, NSelect, NTooltip, useMessage } from 'naive-ui';
-import { ArrowRight, Check, ClipboardCheck, Download, FileText, Keyboard, PartyPopper, Pencil, Plus, RefreshCw, Sparkles, Trash2, X } from 'lucide-vue-next';
+import { ArrowRight, Check, ChevronDown, ClipboardCheck, Download, FileText, Keyboard, PartyPopper, Pencil, Plus, RefreshCw, Sparkles, Trash2, X } from 'lucide-vue-next';
 import GlassCard from '@/components/common/GlassCard.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
 import SkeletonBlock from '@/components/common/SkeletonBlock.vue';
@@ -53,6 +53,7 @@ const added = ref<Added[]>([]);
 const addValue = ref<string | null>(null);
 const submitting = ref(false);
 const exporting = ref(false);
+const loopOpen = ref(false);
 /** 刚刚在本页做完这一轮：播放收尾动画 */
 const justFinished = ref(false);
 
@@ -372,15 +373,29 @@ const levelOptions = [
             </div>
           </n-popover>
         </div>
-        <n-tooltip placement="bottom" :style="{ maxWidth: '320px' }">
-          <template #trigger>
-            <n-button secondary :loading="exporting" @click="doExport">
-              <template #icon><Download :size="16" /></template>
-              导出校验结果
-            </n-button>
-          </template>
-          下载 zip（review_record / gov_alias / gov_skill 三个 JSON Lines），是数仓 pull_review 节点读不到云端库时的降级输入。
-        </n-tooltip>
+        <div class="bench__actions">
+          <button
+            type="button"
+            class="loop-toggle"
+            :class="{ 'is-open': loopOpen }"
+            :aria-expanded="loopOpen"
+            aria-controls="review-loop-strip"
+            @click="loopOpen = !loopOpen"
+          >
+            <RefreshCw :size="13" />
+            <span>闭环流程说明</span>
+            <ChevronDown :size="13" class="loop-toggle__chev" />
+          </button>
+          <n-tooltip placement="bottom" :style="{ maxWidth: '320px' }">
+            <template #trigger>
+              <n-button secondary :loading="exporting" @click="doExport">
+                <template #icon><Download :size="16" /></template>
+                导出校验结果
+              </n-button>
+            </template>
+            下载 zip（review_record / gov_alias / gov_skill 三个 JSON Lines），是数仓 pull_review 节点读不到云端库时的降级输入。
+          </n-tooltip>
+        </div>
       </div>
       <PrecisionMeter
         v-if="roundId"
@@ -393,8 +408,8 @@ const levelOptions = [
         :recall="stats.recall"
         :pulse="pulse"
       />
-      <!-- 治理回流闭环状态带 -->
-      <div class="loop-strip" aria-label="治理回流闭环流水线">
+      <!-- 治理回流闭环状态带（默认折叠，让出首屏工作区高度） -->
+      <div v-if="loopOpen" id="review-loop-strip" class="loop-strip" aria-label="治理回流闭环流水线">
         <span class="loop-strip__badge"><RefreshCw :size="12" />治理回流闭环</span>
         <ol class="loop-strip__steps">
           <li class="loop-step is-live">
@@ -501,23 +516,46 @@ const levelOptions = [
             @click="focus = i"
           >
             <div class="sk__row">
-              <span class="sk__idx num">{{ i + 1 }}</span>
-              <SkillChip :name="s.skillName" :l1="s.categoryL1" :level="s.level" size="sm" />
-              <span class="sk__level">{{ s.level === 'required' ? '必备' : '加分' }}</span>
-              <span v-if="!s.grounded" class="sk__warn">证据未对齐</span>
-              <span v-if="verdicts[i]?.verdict === 'confirmed'" class="sk__verdict is-ok">✓ 已判正确</span>
-              <span v-else-if="verdicts[i]?.verdict === 'rejected'" class="sk__verdict is-bad">✗ 已判错误</span>
-              <span v-else-if="verdicts[i]?.verdict === 'corrected'" class="sk__verdict is-fix">✎ 已改名</span>
-              <span v-else-if="focus === i" class="sk__verdict is-focus">当前聚焦</span>
+              <div class="sk__info">
+                <span class="sk__idx num">{{ i + 1 }}</span>
+                <SkillChip :name="s.skillName" :l1="s.categoryL1" :level="s.level" size="sm" />
+                <span class="sk__level">{{ s.level === 'required' ? '必备' : '加分' }}</span>
+                <span v-if="!s.grounded" class="sk__warn">未对齐</span>
+                <span v-if="verdicts[i]?.verdict === 'confirmed'" class="sk__verdict is-ok">✓ 正确</span>
+                <span v-else-if="verdicts[i]?.verdict === 'rejected'" class="sk__verdict is-bad">✗ 错误</span>
+                <span v-else-if="verdicts[i]?.verdict === 'corrected'" class="sk__verdict is-fix">✎ 改名</span>
+                <span v-else-if="focus === i" class="sk__verdict is-focus">聚焦</span>
+              </div>
               <div class="sk__btns" role="group" :aria-label="`判定 ${s.skillName}`">
-                <button type="button" class="vb is-ok" :class="{ 'is-on': verdicts[i]?.verdict === 'confirmed' }" title="正确（1）" @click.stop="judge(i, { verdict: 'confirmed' })">
-                  <Check :size="14" /><span>正确</span>
+                <button
+                  type="button"
+                  class="vb is-ok"
+                  :class="{ 'is-on': verdicts[i]?.verdict === 'confirmed' }"
+                  title="判为正确（快捷键 1）"
+                  aria-label="判为正确（快捷键 1）"
+                  @click.stop="judge(i, { verdict: 'confirmed' })"
+                >
+                  <Check :size="13" :stroke-width="2.3" /><span class="vb__key num">1</span>
                 </button>
-                <button type="button" class="vb is-bad" :class="{ 'is-on': verdicts[i]?.verdict === 'rejected' }" title="错误（2）" @click.stop="judge(i, { verdict: 'rejected' })">
-                  <X :size="14" /><span>错误</span>
+                <button
+                  type="button"
+                  class="vb is-bad"
+                  :class="{ 'is-on': verdicts[i]?.verdict === 'rejected' }"
+                  title="判为错误（快捷键 2）"
+                  aria-label="判为错误（快捷键 2）"
+                  @click.stop="judge(i, { verdict: 'rejected' })"
+                >
+                  <X :size="13" :stroke-width="2.3" /><span class="vb__key num">2</span>
                 </button>
-                <button type="button" class="vb is-fix" :class="{ 'is-on': verdicts[i]?.verdict === 'corrected' }" title="改为…（3）" @click.stop="startCorrect(i)">
-                  <Pencil :size="13" /><span>改为</span>
+                <button
+                  type="button"
+                  class="vb is-fix"
+                  :class="{ 'is-on': verdicts[i]?.verdict === 'corrected' }"
+                  title="改为其他标准技能（快捷键 3）"
+                  aria-label="改为其他标准技能（快捷键 3）"
+                  @click.stop="startCorrect(i)"
+                >
+                  <Pencil :size="12" :stroke-width="2.1" /><span class="vb__key num">3</span>
                 </button>
               </div>
             </div>
@@ -585,6 +623,45 @@ const levelOptions = [
   min-width: 0;
 }
 .bench__select { width: 340px; }
+.bench__actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.loop-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-ctl);
+  background: var(--surface-sunken);
+  color: var(--text-2);
+  font-size: var(--fs-12);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color var(--dur-1) var(--ease),
+    border-color var(--dur-1) var(--ease),
+    background var(--dur-1) var(--ease);
+}
+.loop-toggle:hover,
+.loop-toggle.is-open {
+  color: var(--text-1);
+  border-color: var(--line-strong);
+  background: var(--surface-2, var(--surface-hover));
+}
+.loop-toggle__chev {
+  color: var(--text-3);
+  transition: transform var(--dur-2) var(--ease);
+}
+.loop-toggle.is-open .loop-toggle__chev {
+  transform: rotate(180deg);
+  color: var(--brand);
+}
 /* 治理回流闭环状态带 */
 .loop-strip {
   display: flex;
@@ -788,10 +865,20 @@ const levelOptions = [
   background: linear-gradient(90deg, color-mix(in srgb, var(--brand) 12%, transparent), color-mix(in srgb, var(--gap) 9%, var(--surface-sunken)) 65%);
 }
 .sk__row {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  min-width: 0;
+}
+.sk__info {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+.sk__info :deep(.chip) {
   min-width: 0;
 }
 .sk__idx {
@@ -811,10 +898,14 @@ const levelOptions = [
   background: var(--brand);
 }
 .sk__level {
+  flex-shrink: 0;
+  white-space: nowrap;
   font-size: var(--fs-12);
   color: var(--text-3);
 }
 .sk__warn {
+  flex-shrink: 0;
+  white-space: nowrap;
   padding: 0 6px;
   border-radius: 4px;
   font-size: 11px;
@@ -823,9 +914,10 @@ const levelOptions = [
 }
 .sk__verdict {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   height: 20px;
-  padding: 0 8px;
+  padding: 0 7px;
   border-radius: 999px;
   font-size: 11px;
   font-weight: 600;
@@ -854,23 +946,34 @@ const levelOptions = [
 .sk__btns {
   display: flex;
   gap: 4px;
-  margin-left: auto;
   flex-shrink: 0;
 }
 .vb {
   --v: var(--text-2);
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 4px;
-  height: 28px;
-  padding: 0 10px;
+  height: 26px;
+  min-width: 40px;
+  padding: 0 8px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 7px;
   background: transparent;
   color: var(--text-2);
   font-size: var(--fs-12);
+  line-height: 1;
+  white-space: nowrap;
   cursor: pointer;
   transition: all var(--dur-1) var(--ease);
+}
+.vb__key {
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.72;
+}
+.vb.is-on .vb__key {
+  opacity: 0.95;
 }
 .vb.is-ok { --v: var(--ok); }
 .vb.is-bad { --v: var(--risk); }

@@ -17,7 +17,6 @@ import {
   Bookmark,
   Building2,
   CalendarDays,
-  Check,
   ChevronDown,
   ExternalLink,
   GitCompareArrows,
@@ -25,6 +24,7 @@ import {
   RefreshCw,
   ScanSearch,
   ShieldCheck,
+  Sparkles,
 } from 'lucide-vue-next';
 import { getJob } from '@/api/jobs';
 import type { JobDetail, JobSkill } from '@/api/types';
@@ -249,7 +249,7 @@ function openInLens() {
         </section>
 
         <div class="jd-tags">
-          <span v-if="job.isFreshFriendly" class="jd-tag is-ok"><Check :size="12" :stroke-width="3" />应届友好</span>
+          <span v-if="job.isFreshFriendly" class="jd-tag is-brand"><Sparkles :size="12" />应届友好</span>
           <span v-if="job.isAiRelated" class="jd-tag is-ai">AI 相关</span>
           <span v-for="t in tags" :key="t" class="jd-tag">{{ t }}</span>
         </div>
@@ -370,6 +370,13 @@ function openInLens() {
   gap: 4px;
   min-width: 0;
 }
+html[data-theme='obsidian'] .jd-head .eyebrow {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.3;
+  letter-spacing: 0.16em;
+  color: var(--text-3);
+}
 .jd-head__title {
   margin: 0;
   font-size: var(--fs-20);
@@ -447,16 +454,19 @@ function openInLens() {
   border: 1px solid var(--line);
   background: var(--surface-2, var(--bg-2));
   font-size: var(--fs-12);
+  font-weight: 500;
+  line-height: 1;
   color: var(--text-2);
+  white-space: nowrap;
 }
-.jd-tag.is-ok {
-  border-color: color-mix(in srgb, var(--ok) 45%, transparent);
-  background: color-mix(in srgb, var(--ok) 12%, transparent);
-  color: var(--ok);
+.jd-tag.is-brand {
+  border-color: color-mix(in srgb, var(--brand) 34%, transparent);
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
+  color: var(--brand);
 }
 .jd-tag.is-ai {
-  border-color: color-mix(in srgb, var(--l1-llm) 45%, transparent);
-  background: color-mix(in srgb, var(--l1-llm) 12%, transparent);
+  border-color: color-mix(in srgb, var(--l1-llm) 34%, transparent);
+  background: color-mix(in srgb, var(--l1-llm) 10%, transparent);
   color: var(--l1-llm);
 }
 /* 小节 */
@@ -487,19 +497,20 @@ function openInLens() {
   height: 24px;
   padding: 0 10px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: var(--fs-12);
   font-weight: 600;
-  letter-spacing: 0.02em;
+  line-height: 1;
+  letter-spacing: 0.01em;
 }
 .jd-prov-pill.is-ok {
   color: var(--ok);
-  border: 1px solid color-mix(in srgb, var(--ok) 46%, transparent);
-  background: color-mix(in srgb, var(--ok) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ok) 34%, transparent);
+  background: color-mix(in srgb, var(--ok) 10%, transparent);
 }
 .jd-prov-pill.is-warn {
   color: var(--gap);
-  border: 1px solid color-mix(in srgb, var(--gap) 46%, transparent);
-  background: color-mix(in srgb, var(--gap) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--gap) 34%, transparent);
+  background: color-mix(in srgb, var(--gap) 10%, transparent);
 }
 .jd-sec__stat {
   font-size: var(--fs-12);

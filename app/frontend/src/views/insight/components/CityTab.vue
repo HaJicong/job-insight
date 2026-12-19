@@ -7,10 +7,12 @@
 import { computed, onMounted } from 'vue';
 import type { ECElementEvent } from 'echarts/core';
 import BaseChart from '@/components/charts/BaseChart.vue';
+import SkeletonBlock from '@/components/common/SkeletonBlock.vue';
 import ChartPanel from './ChartPanel.vue';
 import { getCityOpportunity } from '@/api/market';
 import type { CityOpportunity } from '@/api/types';
 import { alpha, cssVar } from '@/theme/cssVar';
+import { isObsidian } from '@/theme/mode';
 import { formatNumber, formatPercent, formatSalary } from '@/utils/format';
 import { escapeHtml } from '@/utils/escape';
 import { asOption, axisSalary, provinceGeoName, salaryColorIn, salaryVisualMap, tierColor, tipRow, tipTitle, useDrill, useLoader } from '../shared';
@@ -62,6 +64,7 @@ function labelSide(c: CityOpportunity): 'left' | 'right' {
   return crowded ? 'left' : 'right';
 }
 const mapOption = computed(() => {
+  const obsidian = isObsidian.value;
   const { lo, hi } = salaryRange.value;
   const point = (c: CityOpportunity) => ({ name: c.city, value: [c.lng, c.lat, c.jobCnt, c.salaryMedian], c });
   const size = (v: number[]) => 5 + Math.sqrt((v[2] ?? 0) / maxJobs.value) * 30;
@@ -112,7 +115,7 @@ const mapOption = computed(() => {
         symbolSize: size,
         rippleEffect: { brushType: 'stroke', scale: 2.6, period: 5 },
         label: { show: true, formatter: '{b}', position: 'right', color: cssVar('--text-1'), fontSize: 12, fontWeight: 600, textShadowColor: cssVar('--bg-0'), textShadowBlur: 4 },
-        itemStyle: { shadowBlur: 12, shadowColor: alpha(cssVar('--brand'), 0.6) },
+        itemStyle: { shadowBlur: obsidian ? 0 : 12, shadowColor: alpha(cssVar('--brand'), 0.6) },
         zlevel: 1,
         data: cities.value.filter((c) => top5.value.has(c.city)).map((c) => ({ ...point(c), label: { position: labelSide(c) } })),
       },
@@ -122,6 +125,7 @@ const mapOption = computed(() => {
 
 // ---------------- 象限散点 ----------------
 const quadOption = computed(() => {
+  const obsidian = isObsidian.value;
   const list = cities.value.filter((c) => c.salaryMedian != null);
   const opps = ranked.value.map((c) => c.opportunityIndex!);
   const oLo = Math.min(...opps);
@@ -161,7 +165,7 @@ const quadOption = computed(() => {
           itemStyle:
             c.opportunityIndex == null
               ? { color: 'transparent', borderColor: tierColor(c.cityTier), borderWidth: 1, borderType: 'dashed' }
-              : { color: alpha(tierColor(c.cityTier), 0.6), borderColor: tierColor(c.cityTier), borderWidth: 1, shadowBlur: 10, shadowColor: alpha(tierColor(c.cityTier), 0.5) },
+              : { color: alpha(tierColor(c.cityTier), 0.6), borderColor: tierColor(c.cityTier), borderWidth: 1, shadowBlur: obsidian ? 0 : 10, shadowColor: alpha(tierColor(c.cityTier), 0.5) },
           label: { show: labelTop.has(c.city), formatter: c.city, position: 'top', color: cssVar('--text-1'), fontSize: 11 },
         })),
         labelLayout: { hideOverlap: true },
@@ -220,7 +224,9 @@ const oppWidth = (v: number) => `${Math.max(((v - minOpp.value) / (maxOpp.value 
       :note="`机会指数 = 0.4·z(岗位数) + 0.3·z(薪资中位数) + 0.3·z(应届友好率)；岗位数 < 50 的 ${unranked} 个城市不参与排名`"
       @retry="load"
     >
-      <div v-if="loading" class="h-[540px]" />
+      <div v-if="loading" class="rank-skeleton" aria-busy="true">
+        <SkeletonBlock v-for="i in 9" :key="i" :height="30" radius="var(--radius-sm)" />
+      </div>
       <ol v-else class="rank">
         <li v-for="c in ranked.slice(0, 15)" :key="c.city" @click="drill.openJobs({ city: c.city }, `${c.city} 的岗位`)">
           <span class="rank__no num" :class="{ 'is-top': (c.rankNo ?? 99) <= 3 }">{{ c.rankNo }}</span>
@@ -248,6 +254,12 @@ const oppWidth = (v: number) => `${Math.max(((v - minOpp.value) / (maxOpp.value 
 </template>
 
 <style scoped>
+.rank-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 6px 0;
+}
 .rank {
   display: flex;
   flex-direction: column;
@@ -321,5 +333,13 @@ const oppWidth = (v: number) => `${Math.max(((v - minOpp.value) / (maxOpp.value 
   grid-column: 2 / span 3;
   font-size: 11px;
   color: var(--text-3);
+}
+html[data-theme='obsidian'] .rank__no.is-top {
+  background: var(--brand);
+  box-shadow: none;
+}
+html[data-theme='obsidian'] .rank__bar b {
+  background: var(--brand);
+  box-shadow: none;
 }
 </style>

@@ -42,4 +42,15 @@ withDefaults(defineProps<{ text: string; as?: string }>(), { as: 'span' });
   0%, 55% { background-position: 150% 0; }
   100% { background-position: -50% 0; }
 }
+html[data-theme='obsidian'] .shiny {
+  background: linear-gradient(180deg, #ffffff 0%, #cfd6e0 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: none;
+}
+html[data-theme='obsidian'] .shiny::after {
+  display: none;
+  animation: none;
+}
 </style>

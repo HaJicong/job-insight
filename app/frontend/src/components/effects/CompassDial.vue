@@ -8,6 +8,7 @@
  */
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { prefersReducedMotion } from '@/utils/motion';
+import { isObsidian } from '@/theme/mode';
 
 const props = withDefaults(defineProps<{ lit?: number; focus?: number | null }>(), { lit: 0, focus: null });
 const uid = `dial-${Math.random().toString(36).slice(2, 8)}`;
@@ -136,8 +137,8 @@ onBeforeUnmount(() => {
 <template>
   <div ref="rootRef" class="dial" aria-hidden="true">
     <div ref="dialRef" class="dial__tilt">
-      <div class="dial__halo" />
-      <div class="dial__sweep" />
+      <div v-if="!isObsidian" class="dial__halo" />
+      <div v-if="!isObsidian" class="dial__sweep" />
       <svg viewBox="0 0 600 600" class="dial__svg">
         <defs>
           <linearGradient :id="`${uid}-brand`" x1="0" y1="0" x2="1" y2="1">
@@ -159,7 +160,7 @@ onBeforeUnmount(() => {
         </defs>
 
         <!-- 外圈 -->
-        <circle :cx="C" :cy="C" r="282" class="dial__ring dial__ring--outer" :stroke="`url(#${uid}-brand)`" pathLength="1" />
+        <circle :cx="C" :cy="C" r="282" class="dial__ring dial__ring--outer" :stroke="isObsidian ? undefined : `url(#${uid}-brand)`" pathLength="1" />
         <g class="dial__spin-slow">
           <line v-for="(t, i) in ticks" :key="i" v-bind="t" :class="t.major ? 'dial__tick dial__tick--major' : 'dial__tick'" />
           <text v-for="l in tickLabels" :key="l.deg" :x="l.x" :y="l.y" class="dial__deg" :transform="`rotate(${l.deg} ${l.x} ${l.y})`">{{ l.text }}</text>
@@ -184,26 +185,31 @@ onBeforeUnmount(() => {
         <!-- 内圈与星座 -->
         <circle :cx="C" :cy="C" r="150" class="dial__ring" />
         <circle :cx="C" :cy="C" r="128" class="dial__ring dial__ring--dot" />
-        <circle :cx="C" :cy="C" r="150" :fill="`url(#${uid}-core)`" />
+        <circle v-if="!isObsidian" :cx="C" :cy="C" r="150" :fill="`url(#${uid}-core)`" />
         <g class="dial__constellation">
           <line v-for="([a, b], i) in links" :key="i" :x1="stars[a][0]" :y1="stars[a][1]" :x2="stars[b][0]" :y2="stars[b][1]" />
           <circle v-for="(s, i) in stars" :key="i" :cx="s[0]" :cy="s[1]" :r="s[2]" :style="{ animationDelay: `${i * 0.6}s` }" />
         </g>
 
         <!-- 罗盘玫瑰 -->
-        <g :filter="`url(#${uid}-glow)`">
+        <g :filter="isObsidian ? undefined : `url(#${uid}-glow)`">
           <g v-for="(p, i) in rose" :key="i" :class="p.major ? 'dial__rose' : 'dial__rose dial__rose--minor'">
-            <path :d="p.light" class="dial__rose-light" :fill="p.major ? `url(#${uid}-brand)` : undefined" />
+            <path :d="p.light" class="dial__rose-light" :fill="!isObsidian && p.major ? `url(#${uid}-brand)` : undefined" />
             <path :d="p.dark" class="dial__rose-dark" />
           </g>
         </g>
 
         <!-- 指针 -->
         <g class="dial__needle">
-          <path :d="`M${C},${C - 180} L${C + 7.5},${C} L${C},${C + 62} L${C - 7.5},${C} Z`" :fill="`url(#${uid}-needle)`" :filter="`url(#${uid}-glow)`" />
+          <path
+            :d="`M${C},${C - 180} L${C + 7.5},${C} L${C},${C + 62} L${C - 7.5},${C} Z`"
+            class="dial__needle-body"
+            :fill="isObsidian ? undefined : `url(#${uid}-needle)`"
+            :filter="isObsidian ? undefined : `url(#${uid}-glow)`"
+          />
           <circle :cx="C" :cy="C - 180" r="4" class="dial__needle-tip" />
         </g>
-        <circle :cx="C" :cy="C" r="14" class="dial__hub" :stroke="`url(#${uid}-brand)`" />
+        <circle :cx="C" :cy="C" r="14" class="dial__hub" :stroke="isObsidian ? undefined : `url(#${uid}-brand)`" />
         <circle :cx="C" :cy="C" r="5.5" class="dial__hub-core" />
       </svg>
     </div>
@@ -383,5 +389,128 @@ onBeforeUnmount(() => {
 }
 @keyframes dial-in {
   from { opacity: 0; transform: scale(0.86) rotate(-12deg); }
+}
+
+/* ========== Round 4: Obsidian Precision Instrument Dial ========== */
+html[data-theme='obsidian'] .dial__halo,
+html[data-theme='obsidian'] .dial__sweep {
+  display: none;
+}
+html[data-theme='obsidian'] .dial__ring {
+  stroke: rgba(255, 255, 255, 0.12);
+  stroke-width: 1;
+}
+html[data-theme='obsidian'] .dial__ring--outer {
+  stroke: rgba(255, 255, 255, 0.22);
+  stroke-width: 1.25;
+  filter: none;
+}
+html[data-theme='obsidian'] .dial__ring--dash {
+  stroke: rgba(255, 255, 255, 0.14);
+  stroke-dasharray: 2 6;
+}
+html[data-theme='obsidian'] .dial__ring--dot {
+  stroke: rgba(255, 255, 255, 0.1);
+  stroke-dasharray: 1 5;
+}
+html[data-theme='obsidian'] .dial__tick {
+  stroke: rgba(255, 255, 255, 0.12);
+  stroke-width: 0.9;
+}
+html[data-theme='obsidian'] .dial__tick--major {
+  stroke: rgba(255, 255, 255, 0.34);
+  stroke-width: 1.25;
+}
+html[data-theme='obsidian'] .dial__deg {
+  fill: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+html[data-theme='obsidian'] .dial__cardinal {
+  fill: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 600;
+}
+html[data-theme='obsidian'] .dial__cardinal.is-hot {
+  fill: var(--brand);
+  filter: none;
+}
+html[data-theme='obsidian'] .dial__station-halo {
+  fill: #14161b;
+  stroke: rgba(255, 255, 255, 0.18);
+  stroke-width: 1;
+}
+html[data-theme='obsidian'] .dial__station-dot {
+  fill: rgba(255, 255, 255, 0.32);
+}
+html[data-theme='obsidian'] .dial__station.is-lit .dial__station-halo {
+  fill: rgba(45, 212, 230, 0.12);
+  stroke: var(--brand);
+  stroke-width: 1.25;
+  filter: none;
+}
+html[data-theme='obsidian'] .dial__station.is-lit .dial__station-dot {
+  fill: var(--brand);
+  filter: none;
+}
+html[data-theme='obsidian'] .dial__station.is-focus .dial__station-halo {
+  fill: rgba(45, 212, 230, 0.22);
+  stroke: var(--brand);
+  stroke-width: 1.5;
+}
+html[data-theme='obsidian'] .dial__station.is-focus .dial__station-dot {
+  fill: #f2f4f7;
+}
+html[data-theme='obsidian'] .dial__station-focus {
+  stroke: var(--brand);
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+  filter: none;
+}
+html[data-theme='obsidian'] .dial__constellation line {
+  stroke: rgba(255, 255, 255, 0.1);
+  stroke-width: 0.75;
+}
+html[data-theme='obsidian'] .dial__constellation circle {
+  fill: rgba(255, 255, 255, 0.42);
+  filter: none;
+}
+html[data-theme='obsidian'] .dial__rose-light {
+  fill: #1c1f26;
+  stroke: rgba(255, 255, 255, 0.16);
+  stroke-width: 0.75;
+}
+html[data-theme='obsidian'] .dial__rose-dark {
+  fill: #14161b;
+  stroke: rgba(255, 255, 255, 0.1);
+  stroke-width: 0.75;
+}
+html[data-theme='obsidian'] .dial__rose--minor .dial__rose-light {
+  fill: #1c1f26;
+  stroke: rgba(255, 255, 255, 0.12);
+  stroke-width: 0.65;
+}
+html[data-theme='obsidian'] .dial__rose--minor .dial__rose-dark {
+  fill: #14161b;
+  stroke: rgba(255, 255, 255, 0.08);
+  stroke-width: 0.65;
+}
+html[data-theme='obsidian'] .dial__needle-body {
+  fill: rgba(242, 244, 247, 0.86);
+  stroke: rgba(255, 255, 255, 0.22);
+  stroke-width: 0.5;
+}
+html[data-theme='obsidian'] .dial__needle-tip {
+  fill: var(--brand);
+  filter: none;
+}
+html[data-theme='obsidian'] .dial__hub {
+  fill: #14161b;
+  stroke: rgba(255, 255, 255, 0.22);
+  stroke-width: 1.5;
+}
+html[data-theme='obsidian'] .dial__hub-core {
+  fill: var(--text-1);
 }
 </style>

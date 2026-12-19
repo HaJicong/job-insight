@@ -350,4 +350,25 @@ html[data-theme='obsidian'] .voyage__card {
   .voyage__no { position: absolute; right: 16px; top: 14px; font-size: var(--fs-20); }
   .voyage__title { margin-top: 0; }
 }
+
+/* ========== Round 4: Obsidian VoyageRoute Overrides ========== */
+html[data-theme='obsidian'] .voyage__base {
+  stroke: var(--line);
+  stroke-width: 1.25;
+}
+html[data-theme='obsidian'] .voyage__lit {
+  stroke: var(--brand);
+  stroke-width: 2;
+}
+html[data-theme='obsidian'] .voyage__service {
+  color: var(--text-2);
+}
+html[data-theme='obsidian'] .voyage__card.is-lit .voyage__service {
+  color: var(--brand);
+}
+@media (max-width: 960px) {
+  html[data-theme='obsidian'] .voyage__cards::before {
+    background: var(--brand);
+  }
+}
 </style>

@@ -150,13 +150,31 @@ onKeyStroke('/', (e) => {
 }
 
 /* ========== Round 4: Obsidian GlobalSkillSearch Overrides ========== */
+html[data-theme='obsidian'] .global-search :deep(.n-base-selection) {
+  min-height: 32px;
+  height: 32px;
+  border-radius: 8px;
+}
 html[data-theme='obsidian'] .global-search__kbd {
+  right: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 19px;
+  height: 19px;
   padding: 0 5px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   border-radius: 4px;
   background: var(--surface-sunken);
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1;
   color: var(--text-3);
-  line-height: 18px;
+}
+@media (max-width: 1600px) {
+  html[data-theme='obsidian'] .global-search__kbd { display: none; }
 }
 </style>
 

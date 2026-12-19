@@ -306,17 +306,31 @@ const engineText = computed(() => {
 
 /* ========== Round 4: Obsidian SideNav Overrides ========== */
 html[data-theme='obsidian'] .side {
-  padding: 12px 12px 14px;
+  padding: 0;
 }
 html[data-theme='obsidian'] .side.is-mini {
-  padding: 12px 10px 14px;
+  padding: 0;
 }
 html[data-theme='obsidian'] .side__brand {
-  height: 44px;
-  margin-bottom: 12px;
+  width: 100%;
+  height: var(--topbar-h);
+  flex-shrink: 0;
+  margin-bottom: 0;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--line);
+}
+html[data-theme='obsidian'] .side.is-mini .side__brand {
+  padding: 0;
+  justify-content: center;
 }
 html[data-theme='obsidian'] .side__brand :deep(.brand__icon) {
   filter: none;
+}
+html[data-theme='obsidian'] .side__groups {
+  padding: 14px 12px 8px;
+}
+html[data-theme='obsidian'] .side.is-mini .side__groups {
+  padding: 14px 10px 8px;
 }
 html[data-theme='obsidian'] .side__group + .side__group {
   margin-top: 18px;
@@ -334,6 +348,7 @@ html[data-theme='obsidian'] .side__item {
   border-radius: var(--radius-sm);
 }
 html[data-theme='obsidian'] .is-mini .side__item {
+  margin: 2px auto;
   padding: 0;
 }
 html[data-theme='obsidian'] .side__item:hover {
@@ -341,8 +356,8 @@ html[data-theme='obsidian'] .side__item:hover {
 }
 html[data-theme='obsidian'] .side__item.is-active {
   background: var(--surface-2);
-  border-color: transparent;
-  box-shadow: none;
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: var(--specular-top);
 }
 html[data-theme='obsidian'] .side__item.is-active::before {
   left: 0;
@@ -392,6 +407,12 @@ html[data-theme='obsidian'] .side__badge.is-live {
   color: var(--brand);
   font-weight: 600;
   opacity: 0.95;
+}
+html[data-theme='obsidian'] .side__foot {
+  padding: 12px 12px 14px;
+}
+html[data-theme='obsidian'] .side.is-mini .side__foot {
+  padding: 12px 10px 14px;
 }
 html[data-theme='obsidian'] .side__status {
   padding: 6px 8px;

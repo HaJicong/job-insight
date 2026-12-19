@@ -756,4 +756,52 @@ onBeforeUnmount(() => {
   .pipeline__grid { grid-template-columns: 1fr; }
   .metric-box { grid-template-columns: 1fr; grid-template-areas: 'label' 'val' 'note'; gap: 2px; }
 }
+
+/* ========== Round 4: Obsidian ArchitectureSandbox Overrides ========== */
+html[data-theme='obsidian'] .arch-sec__title {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+html[data-theme='obsidian'] .inspector__title {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+html[data-theme='obsidian'] .arch-ctl:hover {
+  border-color: var(--line-strong);
+  box-shadow: 0 4px 14px -4px rgba(0, 0, 0, 0.52);
+}
+html[data-theme='obsidian'] .arch-ctl--hot:hover {
+  border-color: var(--brand);
+}
+html[data-theme='obsidian'] .pipeline__track {
+  stroke: var(--line);
+  stroke-width: 1;
+  stroke-dasharray: none;
+}
+html[data-theme='obsidian'] .pipeline__glow {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+  opacity: 0.72;
+}
+html[data-theme='obsidian'] .pipeline__stem {
+  stroke: var(--line);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+html[data-theme='obsidian'] .pipeline__dot {
+  fill: var(--bg-1);
+  stroke: var(--line-strong);
+  stroke-width: 1.5;
+}
+html[data-theme='obsidian'] .pipeline__pin.is-active .pipeline__stem {
+  stroke: var(--brand);
+  stroke-width: 1.5;
+  stroke-dasharray: none;
+}
+html[data-theme='obsidian'] .pipeline__pin.is-active .pipeline__dot {
+  fill: var(--brand);
+  stroke: var(--bg-0);
+  stroke-width: 1.5;
+  filter: none;
+}
 </style>

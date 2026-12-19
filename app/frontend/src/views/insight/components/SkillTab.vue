@@ -15,6 +15,7 @@ import type { SkillRank } from '@/api/types';
 import { useDimsStore } from '@/stores/dims';
 import { gradientOf } from '@/theme/echarts';
 import { alpha, cssVar } from '@/theme/cssVar';
+import { isObsidian } from '@/theme/mode';
 import { colorOfL1 } from '@/theme/skillColors';
 import { formatNumber, formatPercent, formatSalary, formatSignedPercent } from '@/utils/format';
 import { asOption, communityColor, graphLayout, tipRow, tipTitle, useDrill, useLoader, useQueryParam } from '../shared';
@@ -59,8 +60,9 @@ function skillTip(r: SkillRank): string {
 }
 
 // ---------------- 词云 ----------------
-const cloudOption = computed(() =>
-  asOption({
+const cloudOption = computed(() => {
+  const obsidian = isObsidian.value;
+  return asOption({
     tooltip: { formatter: (p: { data: { r: SkillRank } }) => skillTip(p.data.r) },
     series: [
       {
@@ -78,13 +80,13 @@ const cloudOption = computed(() =>
         shrinkToFit: true,
         layoutAnimation: true,
         textStyle: { fontFamily: cssVar('--font-sans'), fontWeight: 600 },
-        emphasis: { focus: 'self', textStyle: { textShadowBlur: 14, textShadowColor: alpha(cssVar('--brand'), 0.7) } },
+        emphasis: { focus: 'self', textStyle: { textShadowBlur: obsidian ? 0 : 14, textShadowColor: alpha(cssVar('--brand'), 0.7) } },
         // 字号按 √渗透率 线性映射到 sizeRange（开方压缩头部）
         data: ranks.value.map((r) => ({ name: r.skillName ?? r.skillId, value: Math.sqrt(r.pen ?? 0), skillId: r.skillId, r, textStyle: { color: colorOfL1(l1Of(r)) } })),
       },
     ],
-  }),
-);
+  });
+});
 /** 词云里出现的技能大类（按出现次数），作为颜色图例 */
 const cloudL1 = computed(() => {
   const count = new Map<string, number>();
@@ -119,6 +121,7 @@ const topOption = computed(() =>
 
 // ---------------- 共现星图 ----------------
 const graphView = computed(() => {
+  const obsidian = isObsidian.value;
   const nodes = graph.data.value?.nodes ?? [];
   const links = graph.data.value?.links ?? [];
   const byCommunity = colorMode.value === 'community';
@@ -151,7 +154,7 @@ const graphView = computed(() => {
         value: n.pen,
         n,
         symbolSize: 6 + Math.sqrt((n.pen ?? 0) / maxPen) * 30,
-        itemStyle: { color, shadowBlur: 14, shadowColor: alpha(color, 0.75) },
+        itemStyle: { color, shadowBlur: obsidian ? 0 : 14, shadowColor: alpha(color, 0.75) },
         label: { show: (n.pen ?? 0) >= labelCut },
       };
     }),
@@ -277,7 +280,7 @@ function onSkillClick(p: ECElementEvent) {
         </n-radio-group>
       </template>
       <div class="galaxy">
-        <StarfieldGrid :stars="90" :grid="false" />
+        <StarfieldGrid v-if="!isObsidian" :stars="90" :grid="false" />
         <BaseChart :option="graphOption" :height="600" :loading="graph.loading.value" :empty="!graph.loading.value && !graphView.count" empty-text="该范围暂无共现网络" @click="onSkillClick" />
       </div>
     </ChartPanel>
@@ -315,5 +318,9 @@ function onSkillClick(p: ECElementEvent) {
 }
 .galaxy :deep(.base-chart) {
   position: relative;
+}
+html[data-theme='obsidian'] .galaxy {
+  background: var(--surface-sunken);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 </style>

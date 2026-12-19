@@ -9,6 +9,7 @@
  * - resting     未悬停时也保持高辨识度静息流光描边（默认 false，适合主舞台/登录主卡）
  */
 import { computed, ref } from 'vue';
+import { isObsidian } from '@/theme/mode';
 
 const props = withDefaults(
   defineProps<{
@@ -33,7 +34,7 @@ const palette = computed(() => {
 });
 
 function onMove(e: PointerEvent) {
-  if (!card.value || !props.active) return;
+  if (isObsidian.value || !card.value || !props.active) return;
   const r = card.value.getBoundingClientRect();
   const x = e.clientX - r.left;
   const y = e.clientY - r.top;
@@ -62,9 +63,9 @@ function onMove(e: PointerEvent) {
     @pointermove="onMove"
     @pointerleave="hovering = false"
   >
-    <span class="glow-card__edge" aria-hidden="true" />
-    <span class="glow-card__fill" aria-hidden="true" />
-    <span class="glow-card__outer" aria-hidden="true" />
+    <span v-if="!isObsidian" class="glow-card__edge" aria-hidden="true" />
+    <span v-if="!isObsidian" class="glow-card__fill" aria-hidden="true" />
+    <span v-if="!isObsidian" class="glow-card__outer" aria-hidden="true" />
     <div class="glow-card__content"><slot /></div>
   </div>
 </template>
@@ -128,5 +129,18 @@ function onMove(e: PointerEvent) {
 .glow-card[data-on='true'][data-spotlight='true'] .glow-card__fill,
 .glow-card[data-on='true'] .glow-card__outer {
   opacity: 1;
+}
+
+/* ========== Round 4: Obsidian GlowBorderCard Overrides ========== */
+html[data-theme='obsidian'] .glow-card {
+  background: var(--surface-1);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-pop);
+}
+html[data-theme='obsidian'] .glow-card__edge,
+html[data-theme='obsidian'] .glow-card__fill,
+html[data-theme='obsidian'] .glow-card__outer {
+  display: none;
 }
 </style>

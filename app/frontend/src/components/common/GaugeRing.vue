@@ -13,6 +13,7 @@
  */
 import { computed, onMounted, ref } from 'vue';
 import CountUpNumber from '@/components/effects/CountUpNumber.vue';
+import { isObsidian } from '@/theme/mode';
 
 const props = withDefaults(
   defineProps<{
@@ -25,8 +26,13 @@ const props = withDefaults(
     decimals?: number;
     colors?: [string, string];
   }>(),
-  { value: null, size: 200, thickness: 12, label: '', sublabel: '', threshold: null, decimals: 0, colors: () => ['var(--brand)', 'var(--brand-2)'] },
+  { value: null, size: 200, thickness: 12, label: '', sublabel: '', threshold: null, decimals: 0, colors: undefined },
 );
+
+const arcColors = computed<[string, string]>(() => {
+  if (props.colors) return props.colors;
+  return isObsidian.value ? ['#22b8cf', '#2dd4e6'] : ['var(--brand)', 'var(--brand-2)'];
+});
 
 const uid = `gauge-${Math.random().toString(36).slice(2, 8)}`;
 const r = computed(() => 100 - props.thickness / 2 - 12);
@@ -64,8 +70,8 @@ const thresholdPos = computed(() => {
     <svg viewBox="0 0 200 200" class="gauge__svg" role="img" :aria-label="`${label} ${value == null ? '无数据' : Math.round(value * 100) + '%'}`">
       <defs>
         <linearGradient :id="uid" x1="0" y1="1" x2="1" y2="0">
-          <stop offset="0" :style="{ stopColor: colors[0] }" />
-          <stop offset="1" :style="{ stopColor: colors[1] }" />
+          <stop offset="0" :style="{ stopColor: arcColors[0] }" />
+          <stop offset="1" :style="{ stopColor: arcColors[1] }" />
         </linearGradient>
         <filter :id="`${uid}-glow`" x="-30%" y="-30%" width="160%" height="160%">
           <feGaussianBlur stdDeviation="3.5" result="b" />
@@ -93,7 +99,7 @@ const thresholdPos = computed(() => {
         :stroke-width="thickness"
         :stroke-dasharray="`${arc} ${circ}`"
         :stroke-dashoffset="offset"
-        :filter="`url(#${uid}-glow)`"
+        :filter="isObsidian ? undefined : `url(#${uid}-glow)`"
         transform="rotate(135 100 100)"
       />
       <line v-if="thresholdPos" v-bind="thresholdPos" class="gauge__threshold" />
@@ -180,7 +186,7 @@ const thresholdPos = computed(() => {
 
 /* ========== Round 4: Obsidian Precision Instrument Overrides ========== */
 html[data-theme='obsidian'] .gauge__bar {
-  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--brand) 26%, transparent));
+  filter: none;
 }
 html[data-theme='obsidian'] .gauge__ticks line {
   stroke: rgba(255, 255, 255, 0.11);

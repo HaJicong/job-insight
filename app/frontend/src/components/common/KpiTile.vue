@@ -187,21 +187,36 @@ html[data-theme='obsidian'] .kpi__icon {
 }
 html[data-theme='obsidian'] .kpi__num {
   font-size: 36px;
+  font-weight: 700;
   letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
   text-shadow: none;
   color: var(--text-1);
 }
+html[data-theme='obsidian'] .kpi[data-size='lg'] .kpi__num {
+  font-size: var(--fs-40);
+}
+html[data-theme='obsidian'] .kpi[data-size='xl'] .kpi__num {
+  font-size: var(--fs-56);
+}
 html[data-theme='obsidian'] .kpi__bar {
-  max-width: 100%;
-  height: 1px;
-  background: rgba(255, 255, 255, 0.07);
+  width: 18px;
+  max-width: 18px;
+  height: 2px;
+  border-radius: 999px;
+  background: transparent;
+  overflow: visible;
 }
 html[data-theme='obsidian'] .kpi__bar i {
-  width: 28px;
-  background: color-mix(in srgb, var(--tone) 75%, transparent);
+  width: 18px;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--tone);
+  opacity: 0.58;
+  transition: opacity var(--dur-1) var(--ease);
 }
 html[data-theme='obsidian'] .kpi:hover .kpi__bar i {
-  width: 44px;
+  width: 18px;
+  opacity: 0.9;
 }
 </style>

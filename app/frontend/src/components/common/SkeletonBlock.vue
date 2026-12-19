@@ -45,4 +45,12 @@ const style = computed(() => ({
   from { transform: translateX(-100%); }
   to { transform: translateX(100%); }
 }
+
+/* ========== Round 4: Obsidian Precision Instrument Overrides ========== */
+html[data-theme='obsidian'] .skeleton {
+  background: rgba(255, 255, 255, 0.035);
+}
+html[data-theme='obsidian'] .skeleton::after {
+  background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.075) 50%, transparent 70%);
+}
 </style>

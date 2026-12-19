@@ -69,4 +69,11 @@ const auth = useAuthStore();
   gap: 12px;
   margin-top: 28px;
 }
+
+/* ========== Round 4: Obsidian Precision Instrument Overrides ========== */
+html[data-theme='obsidian'] .nf__code {
+  color: var(--surface-2);
+  -webkit-text-stroke: 1.5px var(--line-strong);
+  text-shadow: none;
+}
 </style>

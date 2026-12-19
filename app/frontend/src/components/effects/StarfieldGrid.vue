@@ -10,6 +10,7 @@
  * - nebula      青/靛星云光晕，默认 true
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { isObsidian } from '@/theme/mode';
 
 const props = withDefaults(
   defineProps<{ stars?: number; grid?: boolean; gridOpacity?: number; floor?: boolean; nebula?: boolean }>(),
@@ -76,14 +77,14 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="root" class="starfield" :class="{ 'is-paused': paused }" aria-hidden="true">
-    <div v-if="nebula" class="starfield__nebula" />
+    <div v-if="nebula && !isObsidian" class="starfield__nebula" />
     <div v-if="grid" class="starfield__grid" :style="{ '--grid-o': gridOpacity }" />
     <template v-if="stars">
       <svg v-for="(group, gIdx) in starGroups" :key="gIdx" class="starfield__stars" :class="`twinkle-${gIdx + 1}`" width="100%" height="100%">
         <circle v-for="(s, i) in group" :key="i" :cx="`${s.x}%`" :cy="`${s.y}%`" :r="s.size" :opacity="s.o" />
       </svg>
     </template>
-    <div v-if="floor" class="starfield__floor"><div class="starfield__floor-plane" /></div>
+    <div v-if="floor && !isObsidian" class="starfield__floor"><div class="starfield__floor-plane" /></div>
   </div>
 </template>
 
@@ -157,5 +158,19 @@ onBeforeUnmount(() => {
 @keyframes floor-move {
   from { transform: rotateX(78deg) translate3d(0, 0, 0); }
   to { transform: rotateX(78deg) translate3d(0, 72px, 0); }
+}
+
+/* ========== Round 4: Obsidian StarfieldGrid Overrides ========== */
+html[data-theme='obsidian'] .starfield__nebula,
+html[data-theme='obsidian'] .starfield__floor {
+  display: none;
+}
+html[data-theme='obsidian'] .starfield__grid {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.028) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.028) 1px, transparent 1px);
+}
+html[data-theme='obsidian'] .starfield__stars {
+  fill: rgba(242, 244, 247, 0.55);
 }
 </style>

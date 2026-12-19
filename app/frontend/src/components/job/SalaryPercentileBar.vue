@@ -155,4 +155,37 @@ const tip = computed(() => {
   text-align: right;
   color: var(--text-3);
 }
+
+/* ========== Obsidian: 精密细轨与无霓虹游标（保留 ?theme=r3 原样） ========== */
+html[data-theme='obsidian'] .spb .spb__track {
+  height: 4px;
+  border: 1px solid var(--line);
+  background: var(--surface-sunken);
+  opacity: 1;
+  box-shadow: none;
+}
+html[data-theme='obsidian'] .spb.is-empty .spb__track {
+  border-color: var(--line);
+  background: var(--surface-sunken);
+  box-shadow: none;
+}
+html[data-theme='obsidian'] .spb__tick {
+  top: 0;
+  bottom: 0;
+  background: var(--line-strong);
+  box-shadow: none;
+}
+html[data-theme='obsidian'] .spb__tick.is-mid {
+  width: 1px;
+  background: var(--text-3);
+  opacity: 0.55;
+  box-shadow: none;
+}
+html[data-theme='obsidian'] .spb .spb__cursor,
+html[data-theme='obsidian'] .spb.is-compact .spb__cursor {
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--surface-1);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
 </style>

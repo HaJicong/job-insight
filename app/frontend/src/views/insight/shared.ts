@@ -7,6 +7,7 @@ import { useRoute, useRouter } from 'vue-router';
 import type { EChartsOption } from 'echarts';
 import type { JobSearchQuery } from '@/api/types';
 import { alpha, cssVar } from '@/theme/cssVar';
+import { isObsidian } from '@/theme/mode';
 import { colorOfL1, salaryColor, salaryStops } from '@/theme/skillColors';
 import { formatSalary } from '@/utils/format';
 import { escapeHtml } from '@/utils/escape';
@@ -185,11 +186,17 @@ export function jitter(i: number): number {
 /** tooltip 一行：色点 + 名称 + 值 + 可选弱化副值（全部自动转义 HTML 特殊字符，防止爬虫脏标签破版或 XSS） */
 export function tipRow(color: string, name: string, value: string, subValue?: string): string {
   const sub = subValue ? ` <span style="opacity:.65;font-weight:400">${escapeHtml(subValue)}</span>` : '';
+  if (isObsidian.value) {
+    return `<div style="display:flex;align-items:center;gap:12px;justify-content:space-between;min-width:180px;line-height:1.55"><span style="display:inline-flex;align-items:center;gap:6px;color:var(--text-2)"><i style="width:6px;height:6px;border-radius:50%;background:${escapeHtml(color)};display:inline-block;flex-shrink:0"></i>${escapeHtml(name)}</span><b style="margin-left:auto;text-align:right;font-family:var(--font-num);font-variant-numeric:tabular-nums;font-weight:600;color:var(--text-1)">${escapeHtml(value)}${sub}</b></div>`;
+  }
   return `<div style="display:flex;align-items:center;gap:8px;justify-content:space-between;min-width:180px"><span style="display:inline-flex;align-items:center;gap:6px"><i style="width:8px;height:8px;border-radius:50%;background:${escapeHtml(color)};display:inline-block"></i>${escapeHtml(name)}</span><b style="font-weight:600">${escapeHtml(value)}${sub}</b></div>`;
 }
 
 /** tooltip 标题（自动转义 HTML） */
-export const tipTitle = (t: string) => `<div style="font-weight:600;margin-bottom:6px">${escapeHtml(t)}</div>`;
+export const tipTitle = (t: string) =>
+  isObsidian.value
+    ? `<div style="border-bottom:1px solid rgba(255, 255, 255, 0.08);padding-bottom:5px;margin-bottom:6px;font-weight:600;color:var(--text-1)">${escapeHtml(t)}</div>`
+    : `<div style="font-weight:600;margin-bottom:6px">${escapeHtml(t)}</div>`;
 
 /** 省份简称 → 地图要素名（GeoJSON 用全称） */
 const provinceFull = [

@@ -13,6 +13,7 @@ import { getIndustryDist } from '@/api/market';
 import type { IndustryDist } from '@/api/types';
 import { useDimsStore } from '@/stores/dims';
 import { alpha, cssVar } from '@/theme/cssVar';
+import { isObsidian } from '@/theme/mode';
 import { formatNumber, formatPercent, formatSalary } from '@/utils/format';
 import { asOption, categoryColor, salaryColorIn, salaryVisualMap, tipRow, tipTitle, useDrill, useLoader } from '../shared';
 
@@ -54,6 +55,7 @@ function industryTip(r: IndustryDist): string {
 
 // ---------------- 矩形树 ----------------
 const treeOption = computed(() => {
+  const obsidian = isObsidian.value;
   const { lo, hi } = range.value;
   const totalJobs = Math.max(1, rows.value.reduce((s, r) => s + (r.jobCnt ?? 0), 0));
   const onBrand = cssVar('--text-on-brand');
@@ -112,7 +114,7 @@ const treeOption = computed(() => {
             r,
             itemStyle:
               r.industryL1 === selected.value
-                ? { borderColor: onDark, borderWidth: 3, shadowBlur: 24, shadowColor: alpha(cssVar('--brand'), 0.8) }
+                ? { borderColor: onDark, borderWidth: 3, shadowBlur: obsidian ? 0 : 24, shadowColor: alpha(cssVar('--brand'), 0.8) }
                 : undefined,
             label:
               share < 0.018
@@ -262,8 +264,37 @@ const heatOption = computed(() => {
 </template>
 
 <style scoped>
-.jobs-link { margin: 2px 0 4px; padding: 0; border: 0; background: none; color: var(--brand); font-size: 13px; text-align: left; cursor: pointer; }
-.jobs-link:hover { text-decoration: underline; }
+.jobs-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  margin: 2px 0 4px;
+  padding: 7px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-ctl);
+  background: var(--surface-2, var(--surface-sunken));
+  box-shadow: var(--specular-top);
+  color: var(--brand);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-1) var(--ease),
+    background var(--dur-1) var(--ease),
+    color var(--dur-1) var(--ease);
+}
+.jobs-link:hover {
+  border-color: var(--brand);
+  background: var(--surface-hover);
+  color: var(--text-1);
+}
+.jobs-link:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
 .detail {
   display: flex;
   flex-direction: column;

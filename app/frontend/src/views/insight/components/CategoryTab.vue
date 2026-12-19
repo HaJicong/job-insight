@@ -9,12 +9,14 @@ import { NRadioButton, NRadioGroup } from 'naive-ui';
 import { Network } from 'lucide-vue-next';
 import type { ECElementEvent } from 'echarts/core';
 import BaseChart from '@/components/charts/BaseChart.vue';
+import SkeletonBlock from '@/components/common/SkeletonBlock.vue';
 import ChartPanel from './ChartPanel.vue';
 import { getCategoryDist } from '@/api/market';
 import type { CategoryDist } from '@/api/types';
 import { useDimsStore } from '@/stores/dims';
 import { gradientOf } from '@/theme/echarts';
 import { alpha, cssVar } from '@/theme/cssVar';
+import { isObsidian } from '@/theme/mode';
 import { formatNumber, formatPercent, formatSalary } from '@/utils/format';
 import { asOption, categoryColor, tierColor, tipRow, tipTitle, useDrill, useLoader } from '../shared';
 
@@ -61,6 +63,7 @@ function catTip(code: string): string {
 // ---------------- 玫瑰 ⇄ 条形（universalTransition 变形） ----------------
 const roseMode = ref<'rose' | 'bar'>('rose');
 const roseOption = computed(() => {
+  const obsidian = isObsidian.value;
   const items = rows.value.map((r) => ({
     name: nameOf(r),
     value: r.jobCnt,
@@ -78,18 +81,25 @@ const roseOption = computed(() => {
           ...morph,
           type: 'pie',
           roseType: 'area',
-          radius: ['12%', '72%'],
-          center: ['50%', '52%'],
+          radius: ['14%', '55%'],
+          center: ['50%', '50%'],
           minShowLabelAngle: 2,
-          itemStyle: { borderRadius: 6, borderColor: cssVar('--bg-0'), borderWidth: 2, shadowBlur: 18, shadowColor: alpha(cssVar('--brand'), 0.18) },
+          itemStyle: {
+            borderRadius: 6,
+            borderColor: obsidian ? cssVar('--surface-1') : cssVar('--bg-0'),
+            borderWidth: 2,
+            shadowBlur: obsidian ? 0 : 18,
+            shadowColor: alpha(cssVar('--brand'), 0.18),
+          },
           label: {
             color: cssVar('--text-2'),
-            fontSize: 12,
-            overflow: 'none',
+            fontSize: 11.5,
+            overflow: 'break',
+            width: 92,
             formatter: (p: { name: string; data: { share?: number } }) => `${p.name}\n{v|${formatPercent(p.data.share)}}`,
-            rich: { v: { color: cssVar('--text-1'), fontFamily: cssVar('--font-num'), fontWeight: 600, fontSize: 12, padding: [2, 0, 0, 0] } },
+            rich: { v: { color: cssVar('--text-1'), fontFamily: cssVar('--font-num'), fontWeight: 600, fontSize: 11.5, padding: [2, 0, 0, 0] } },
           },
-          labelLine: { length: 8, length2: 10, smooth: true },
+          labelLine: { length: 6, length2: 8, smooth: true },
           data: items,
         },
       ],
@@ -294,7 +304,9 @@ function onSankeyClick(p: ECElementEvent) {
       note="薪资中位数只用有薪资的岗位；应届友好率 = 标注应届可投的岗位占比；AI 相关率 = 要求 AI 相关技能的岗位占比"
       @retry="load"
     >
-      <div v-if="loading" class="h-[440px]" />
+      <div v-if="loading" class="quick-skeleton" aria-busy="true">
+        <SkeletonBlock v-for="i in 9" :key="i" :height="30" radius="var(--radius-sm)" />
+      </div>
       <ul v-else class="quick">
         <li class="quick__head">
           <span>类别 / 占比</span><span>薪资中位数</span><span>应届友好</span><span>AI 相关</span><span />
@@ -318,6 +330,12 @@ function onSankeyClick(p: ECElementEvent) {
 </template>
 
 <style scoped>
+.quick-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 6px 0;
+}
 .quick {
   display: flex;
   flex-direction: column;

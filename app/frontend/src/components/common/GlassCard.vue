@@ -40,7 +40,7 @@ let pendingY = 0;
 let raf = 0;
 
 function isSpotlightActive(): boolean {
-  if (isObsidian.value && !props.glow && props.tone === 'default') return false;
+  if (isObsidian.value) return false;
   return props.spotlight && !prefersReducedMotion();
 }
 
@@ -257,7 +257,7 @@ onBeforeUnmount(() => {
 }
 
 /* ========== Round 4: Obsidian GlassCard Overrides ========== */
-html[data-theme='obsidian'] .glass-card[data-tone='default']:not(.is-glow) {
+html[data-theme='obsidian'] .glass-card {
   background: var(--surface-1);
   border: 1px solid var(--line);
   box-shadow: var(--shadow-card);
@@ -269,42 +269,32 @@ html[data-theme='obsidian'] .glass-card[data-tone='default']:not(.is-glow) {
     box-shadow var(--dur-2) var(--ease),
     transform var(--dur-2) var(--ease);
 }
-html[data-theme='obsidian'] .glass-card[data-tone='default']:not(.is-glow)::before,
-html[data-theme='obsidian'] .glass-card[data-tone='default']:not(.is-glow) > .glass-card__specular,
-html[data-theme='obsidian'] .glass-card[data-tone='default']:not(.is-glow) > .glass-card__spot,
-html[data-theme='obsidian'] .glass-card[data-tone='default']:not(.is-glow) > .glass-card__head .glass-card__title::before {
+html[data-theme='obsidian'] .glass-card::before,
+html[data-theme='obsidian'] .glass-card > .glass-card__specular,
+html[data-theme='obsidian'] .glass-card > .glass-card__spot,
+html[data-theme='obsidian'] .glass-card > .glass-card__head .glass-card__title::before {
   display: none;
 }
-html[data-theme='obsidian'] .glass-card[data-tone='default']:not(.is-glow) > .glass-card__head .glass-card__title {
+html[data-theme='obsidian'] .glass-card > .glass-card__head .glass-card__title {
   padding-left: 0;
   letter-spacing: -0.01em;
 }
-html[data-theme='obsidian'] .glass-card[data-tone='default']:not(.is-glow) > .glass-card__head .glass-card__subtitle {
+html[data-theme='obsidian'] .glass-card > .glass-card__head .glass-card__subtitle {
   padding-left: 0;
 }
-html[data-theme='obsidian'] .glass-card[data-tone='default']:not(.is-glow).is-hoverable:hover {
+html[data-theme='obsidian'] .glass-card:not([data-tone='default']) {
+  border-top: 1.5px solid color-mix(in srgb, var(--spot-c) 68%, var(--line));
+}
+html[data-theme='obsidian'] .glass-card.is-glow {
+  box-shadow: var(--shadow-card);
+}
+html[data-theme='obsidian'] .glass-card.is-hoverable:hover {
   transform: translateY(-2px);
   border-color: var(--line-strong);
   background: var(--surface-2);
   box-shadow: var(--shadow-pop);
 }
-html[data-theme='obsidian'] .glass-card:not([data-tone='default']),
-html[data-theme='obsidian'] .glass-card.is-glow {
-  background:
-    radial-gradient(110% 80% at 0% 0%, color-mix(in srgb, var(--spot-c) 5%, transparent), transparent 55%),
-    var(--surface-1);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-html[data-theme='obsidian'] .glass-card:not([data-tone='default']) > .glass-card__specular,
-html[data-theme='obsidian'] .glass-card.is-glow > .glass-card__specular {
-  opacity: 0.4;
-}
-html[data-theme='obsidian'] .glass-card:not([data-tone='default']) > .glass-card__head .glass-card__title::before,
-html[data-theme='obsidian'] .glass-card.is-glow > .glass-card__head .glass-card__title::before {
-  box-shadow: none;
-}
-html[data-theme='obsidian'] .glass-card.is-glow {
-  box-shadow: var(--shadow-card), 0 0 32px -12px color-mix(in srgb, var(--spot-c) 28%, transparent);
+html[data-theme='obsidian'] .glass-card:not([data-tone='default']).is-hoverable:hover {
+  border-top-color: color-mix(in srgb, var(--spot-c) 84%, var(--line-strong));
 }
 </style>

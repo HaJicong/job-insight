@@ -296,22 +296,26 @@ export function gradientOf(color: string, opts: { from?: number; to?: number; ho
 
 type LinearGradientInst = InstanceType<typeof echarts.graphic.LinearGradient>;
 let brandGradEpoch = -1;
+let brandGradMode: ThemeMode | null = null;
 let brandGradV: LinearGradientInst | null = null;
 let brandGradH: LinearGradientInst | null = null;
 
-/** 双色渐变（品牌青 → 靛），给单系列关键柱形用（按 themeEpoch 缓存） */
+/** 单系列关键柱形品牌渐变（Obsidian 单色青阶、R3 青→靛；按 themeEpoch 与 mode 缓存） */
 export function brandGradient(horizontal = false): LinearGradientInst {
   const epoch = themeEpoch.value;
-  if (brandGradEpoch !== epoch) {
+  const mode = themeMode.value;
+  if (brandGradEpoch !== epoch || brandGradMode !== mode) {
     brandGradEpoch = epoch;
+    brandGradMode = mode;
     brandGradV = null;
     brandGradH = null;
   }
+  const startColor = (t: Tokens) => (mode === 'obsidian' ? alpha(t.brand, 0.72) : alpha(t.brand2, 0.35));
   if (horizontal) {
     if (!brandGradH) {
       const t = readTokens();
       brandGradH = new echarts.graphic.LinearGradient(0, 0, 1, 0, [
-        { offset: 0, color: alpha(t.brand2, 0.35) },
+        { offset: 0, color: startColor(t) },
         { offset: 1, color: t.brand },
       ]);
     }
@@ -320,7 +324,7 @@ export function brandGradient(horizontal = false): LinearGradientInst {
   if (!brandGradV) {
     const t = readTokens();
     brandGradV = new echarts.graphic.LinearGradient(0, 1, 0, 0, [
-      { offset: 0, color: alpha(t.brand2, 0.35) },
+      { offset: 0, color: startColor(t) },
       { offset: 1, color: t.brand },
     ]);
   }
@@ -336,15 +340,20 @@ function buildTheme(t: Tokens, mode: ThemeMode) {
   const numFont = `Barlow, ${t.fontSans}`;
   const glow = alpha(t.brand, 0.6);
   const axisBase = {
-    axisLine: { show: true, lineStyle: { color: t.lineStrong } },
+    axisLine: { show: true, lineStyle: { color: obsidian ? 'rgba(255, 255, 255, 0.12)' : t.lineStrong } },
     axisTick: { show: false },
     axisLabel: { color: t.text3, fontSize: 12, fontFamily: numFont },
-    splitLine: { show: true, lineStyle: { color: t.line, type: 'dashed' as const } },
+    splitLine: {
+      show: true,
+      lineStyle: obsidian
+        ? { color: 'rgba(255, 255, 255, 0.055)', type: [3, 4] as number[] }
+        : { color: t.line, type: 'dashed' as const },
+    },
     splitArea: { show: false },
     nameTextStyle: { color: t.text3, fontSize: 12 },
   };
   const emphasisGlow = obsidian
-    ? { itemStyle: { shadowBlur: 10, shadowColor: alpha(t.brand, 0.3) } }
+    ? { itemStyle: { opacity: 1 } }
     : { itemStyle: { shadowBlur: 18, shadowColor: glow } };
   // echarts-gl 三维坐标（按需加载；主题按组件类型合并，GL 仍用 textStyle 旧写法）
   const axis3D = {
@@ -385,8 +394,8 @@ function buildTheme(t: Tokens, mode: ThemeMode) {
     },
     legend: {
       icon: 'roundRect',
-      itemWidth: 10,
-      itemHeight: 10,
+      itemWidth: obsidian ? 8 : 10,
+      itemHeight: obsidian ? 8 : 10,
       itemGap: 16,
       textStyle: { color: t.text2, fontSize: 12 },
       inactiveColor: alpha(t.text3, 0.5),
@@ -395,18 +404,18 @@ function buildTheme(t: Tokens, mode: ThemeMode) {
       pageIconInactiveColor: t.text3,
     },
     tooltip: {
-      backgroundColor: obsidian ? alpha(t.bg2, 0.96) : 'rgba(12, 20, 38, 0.9)',
-      borderColor: obsidian ? t.lineStrong : 'rgba(45, 212, 230, 0.32)',
+      backgroundColor: obsidian ? 'rgba(24, 27, 34, 0.96)' : 'rgba(12, 20, 38, 0.9)',
+      borderColor: obsidian ? 'rgba(255, 255, 255, 0.12)' : 'rgba(45, 212, 230, 0.32)',
       borderWidth: 1,
       padding: [10, 14],
       textStyle: { color: t.text1, fontSize: 13, fontFamily: numFont },
       extraCssText: obsidian
-        ? 'border-radius: 10px; box-shadow: 0 16px 40px -8px rgba(0, 0, 0, 0.65);'
+        ? 'border-radius: 8px; box-shadow: 0 16px 40px -8px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.08);'
         : 'backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-radius: 10px; box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.14);',
       axisPointer: {
-        lineStyle: { color: alpha(t.brand, 0.5), width: 1 },
-        crossStyle: { color: alpha(t.brand, 0.5) },
-        shadowStyle: { color: alpha(t.brand, 0.06) },
+        lineStyle: { color: obsidian ? 'rgba(255, 255, 255, 0.22)' : alpha(t.brand, 0.5), width: 1 },
+        crossStyle: { color: obsidian ? 'rgba(255, 255, 255, 0.22)' : alpha(t.brand, 0.5) },
+        shadowStyle: { color: obsidian ? 'rgba(255, 255, 255, 0.035)' : alpha(t.brand, 0.06) },
         label: { backgroundColor: t.bg2, color: t.text1 },
       },
     },
@@ -426,15 +435,16 @@ function buildTheme(t: Tokens, mode: ThemeMode) {
     line: {
       smooth: true,
       symbol: 'circle',
-      symbolSize: 6,
+      symbolSize: obsidian ? 5 : 6,
       showSymbol: false,
+      ...(obsidian ? { itemStyle: { borderColor: t.surface, borderWidth: 1.5 } } : {}),
       lineStyle: { width: 2 },
       emphasis: { focus: 'series', lineStyle: { width: 3 } },
     },
     scatter: { symbolSize: 8, itemStyle: { opacity: 0.88 }, emphasis: emphasisGlow },
     effectScatter: { symbolSize: 8, rippleEffect: { brushType: 'stroke', scale: 3.5 }, emphasis: emphasisGlow },
     pie: {
-      itemStyle: { borderColor: t.bg0, borderWidth: 2 },
+      itemStyle: { borderColor: obsidian ? t.surface : t.bg0, borderWidth: 2 },
       label: { color: t.text2 },
       labelLine: { lineStyle: { color: t.lineStrong } },
       emphasis: { scaleSize: 6, ...emphasisGlow },
@@ -455,17 +465,19 @@ function buildTheme(t: Tokens, mode: ThemeMode) {
     },
     boxplot: {
       itemStyle: { color: alpha(t.brand, 0.12), borderColor: t.brand, borderWidth: 1.5 },
-      emphasis: { itemStyle: { borderColor: t.brand, shadowBlur: 16, shadowColor: glow } },
+      emphasis: obsidian
+        ? { itemStyle: { borderColor: t.brand } }
+        : { itemStyle: { borderColor: t.brand, shadowBlur: 16, shadowColor: glow } },
     },
-    heatmap: { itemStyle: { borderColor: t.bg0, borderWidth: 1 }, emphasis: emphasisGlow },
+    heatmap: { itemStyle: { borderColor: obsidian ? t.surface : t.bg0, borderWidth: 1 }, emphasis: emphasisGlow },
     graph: {
       itemStyle: { borderColor: 'rgba(255, 255, 255, 0.25)', borderWidth: 1 },
-      lineStyle: { color: alpha(t.brand2, 0.35), width: 1, curveness: 0.15 },
+      lineStyle: { color: obsidian ? 'rgba(255, 255, 255, 0.16)' : alpha(t.brand2, 0.35), width: 1, curveness: 0.15 },
       label: { color: t.text1, fontSize: 12 },
       emphasis: { focus: 'adjacency', lineStyle: { width: 2 }, ...emphasisGlow },
     },
     treemap: {
-      itemStyle: { borderColor: t.bg0, borderWidth: 1, gapWidth: 2 },
+      itemStyle: { borderColor: obsidian ? t.surface : t.bg0, borderWidth: 1, gapWidth: 2 },
       label: { color: t.text1 },
       upperLabel: { color: t.text1 },
       breadcrumb: { itemStyle: { color: alpha(t.bg1, 0.8), borderColor: t.line, textStyle: { color: t.text2 } } },
@@ -513,7 +525,10 @@ function buildTheme(t: Tokens, mode: ThemeMode) {
       handleStyle: { color: t.brand, borderColor: t.brand },
       moveHandleStyle: { color: alpha(t.brand, 0.4) },
       textStyle: { color: t.text3 },
-      dataBackground: { lineStyle: { color: t.lineStrong }, areaStyle: { color: alpha(t.brand2, 0.12) } },
+      dataBackground: {
+        lineStyle: { color: t.lineStrong },
+        areaStyle: { color: obsidian ? alpha(t.brand, 0.08) : alpha(t.brand2, 0.12) },
+      },
     },
     markLine: { lineStyle: { color: alpha(t.gap, 0.8), type: 'dashed' }, label: { color: t.gap } },
     // 词云默认横排，便于阅读；需要倾斜时在 series 里覆盖 rotationRange

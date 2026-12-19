@@ -314,7 +314,7 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="hd__center" data-enter="title">
-          <svg class="hd__wing" viewBox="0 0 900 84" preserveAspectRatio="none" aria-hidden="true">
+          <svg v-if="!isObsidian" class="hd__wing" viewBox="0 0 900 84" preserveAspectRatio="none" aria-hidden="true">
             <defs>
               <linearGradient id="hdWing" x1="0" x2="1">
                 <stop offset="0" stop-color="var(--brand)" stop-opacity="0" />
@@ -971,11 +971,25 @@ button.panel-chip {
 /* ---------- Round 4 Obsidian Pilot ---------- */
 html[data-theme='obsidian'] .stage {
   background:
-    radial-gradient(60% 50% at 50% 48%, rgba(28, 42, 68, 0.18), transparent 72%),
-    var(--bg-0);
+    radial-gradient(60% 50% at 50% 48%, rgba(20, 22, 27, 0.72), transparent 72%),
+    #0a0b0e;
 }
 html[data-theme='obsidian'] .bg {
-  opacity: 0.34;
+  opacity: 0.26;
+}
+html[data-theme='obsidian'] .hd {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+html[data-theme='obsidian'] .hd::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -1px;
+  width: 240px;
+  height: 1px;
+  transform: translateX(-50%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3) 35%, rgba(255, 255, 255, 0.3) 65%, transparent);
+  pointer-events: none;
 }
 html[data-theme='obsidian'] .bd {
   grid-template-columns: 370px 1fr 370px;
@@ -1056,8 +1070,29 @@ html[data-theme='obsidian'] .kpi__note {
   opacity: 0.82;
 }
 html[data-theme='obsidian'] .hd__wing {
-  filter: none;
-  opacity: 0.42;
+  display: none;
+}
+html[data-theme='obsidian'] .hd__title {
+  margin: 0;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+html[data-theme='obsidian'] .hd__sub {
+  margin-top: 2px;
+  letter-spacing: 0.26em;
+  color: var(--text-3);
+  opacity: 0.88;
+}
+html[data-theme='obsidian'] .hd__btn {
+  border-color: var(--line);
+  background: rgba(20, 22, 27, 0.72);
+}
+html[data-theme='obsidian'] .hd__btn:hover,
+html[data-theme='obsidian'] .hd__btn:focus-visible {
+  color: var(--text-1);
+  border-color: var(--line-strong);
+  background: var(--surface-2);
+  box-shadow: none;
 }
 html[data-theme='obsidian'] .hd__filter-pill {
   box-shadow: none;
@@ -1078,6 +1113,6 @@ html[data-theme='obsidian'] .panel-chip.is-hot {
 }
 html[data-theme='obsidian'] .foot {
   border-color: rgba(255, 255, 255, 0.08);
-  background: rgba(10, 14, 22, 0.65);
+  background: rgba(20, 22, 27, 0.72);
 }
 </style>

@@ -58,8 +58,8 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="hd__clock">
-    <b class="num">{{ clock }}</b>
-    <span>{{ today }}</span>
+    <b class="hd__time num">{{ clock }}</b>
+    <span class="hd__date">{{ today }}</span>
   </div>
 </template>
 
@@ -81,7 +81,27 @@ onBeforeUnmount(() => {
   font-size: 12px;
   color: var(--text-3);
 }
-html[data-theme='obsidian'] .hd__clock b {
+html[data-theme='obsidian'] .hd__clock {
+  gap: 2px;
+}
+html[data-theme='obsidian'] .hd__clock .hd__time {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #f2f4f7;
   text-shadow: none;
+}
+html[data-theme='obsidian'] .hd__clock .hd__date {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+html[data-theme='obsidian'] .hd__clock .hd__date::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--brand);
+  flex-shrink: 0;
 }
 </style>

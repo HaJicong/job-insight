@@ -133,7 +133,7 @@ const salaryOf = (j: JobBrief) => j.salaryText || (j.salaryAvg ? formatSalary(j.
             </div>
             <div class="job__skills">
               <span class="job__cat">{{ j.categoryCn || dims.categoryName(j.jobCategory) }}</span>
-              <span v-if="j.isFreshFriendly" class="job__flag is-ok">应届友好</span>
+              <span v-if="j.isFreshFriendly" class="job__flag is-brand">应届友好</span>
               <span v-if="j.isAiRelated" class="job__flag is-ai">AI 相关</span>
               <SkillChip v-for="s in j.skillNames" :key="s" :name="s" :l1="dims.skillByName.get(s)?.categoryL1" size="sm" />
             </div>
@@ -192,6 +192,32 @@ const salaryOf = (j: JobBrief) => j.salaryText || (j.salaryAvg ? formatSalary(j.
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-1);
+}
+
+/* ========== Obsidian: 统一抽屉头部语法（保留 ?theme=r3 原样） ========== */
+html[data-theme='obsidian'] .drawer-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0;
+}
+html[data-theme='obsidian'] .drawer-hero__glow,
+html[data-theme='obsidian'] .drawer-hero__dot {
+  display: none;
+}
+html[data-theme='obsidian'] .drawer-hero__pill {
+  gap: 0;
+  margin-bottom: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+html[data-theme='obsidian'] .drawer-hero__pill .eyebrow {
+  font-size: 11px;
+  line-height: 1.3;
+  letter-spacing: 0.16em;
+  color: var(--text-3);
 }
 .summary {
   display: flex;
@@ -336,20 +362,28 @@ const salaryOf = (j: JobBrief) => j.salaryText || (j.salaryAvg ? formatSalary(j.
 }
 .job__cat,
 .job__flag {
-  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
   border-radius: 999px;
-  font-size: var(--fs-12);
-  line-height: 21px;
+  border: 1px solid var(--line);
+  background: var(--surface-sunken);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
   color: var(--text-2);
-  background: color-mix(in srgb, var(--brand-2) 14%, transparent);
+  white-space: nowrap;
 }
-.job__flag.is-ok {
-  color: var(--ok);
-  background: color-mix(in srgb, var(--ok) 12%, transparent);
+.job__flag.is-brand {
+  color: var(--brand);
+  border-color: color-mix(in srgb, var(--brand) 34%, transparent);
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
 }
 .job__flag.is-ai {
-  color: var(--l1-ai_ml);
-  background: color-mix(in srgb, var(--l1-ai_ml) 12%, transparent);
+  color: var(--l1-llm);
+  border-color: color-mix(in srgb, var(--l1-llm) 34%, transparent);
+  background: color-mix(in srgb, var(--l1-llm) 10%, transparent);
 }
 .job__go {
   position: absolute;

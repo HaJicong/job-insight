@@ -103,4 +103,9 @@ onBeforeUnmount(() => ro?.disconnect());
   from { transform: translateX(0); }
   to { transform: translateX(-50%); }
 }
+html[data-theme='obsidian'] .ribbon__dot {
+  width: 5px;
+  height: 5px;
+  box-shadow: none;
+}
 </style>

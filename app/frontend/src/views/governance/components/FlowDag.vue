@@ -7,6 +7,7 @@
 import { computed, ref } from 'vue';
 import { Layers, Workflow } from 'lucide-vue-next';
 import { flowColumns, flowLaneTones, mainFlow, stateText, type FlowNode, type NodeRun, type NodeState } from '../flow';
+import { isObsidian } from '@/theme/mode';
 import { formatDateTime } from '@/utils/format';
 
 const props = defineProps<{ nodes: Map<string, NodeRun> }>();
@@ -81,13 +82,16 @@ const tip = computed(() => {
   const n = byName.get(hover.value)!;
   const p = pos(n);
   const r = props.nodes.get(n.name);
+  const align = n.col === 0 ? 'left' : n.col === maxCol ? 'right' : 'center';
+  const anchorX = align === 'left' ? p.x : align === 'right' ? p.x + W : p.x + W / 2;
   return {
     name: n.name,
     titleCn: n.titleCn,
     deps: n.deps,
     state: stateOf(n.name),
     run: r,
-    left: `${((p.x + W / 2) / VW) * 100}%`,
+    align,
+    left: `${(anchorX / VW) * 100}%`,
     top: `${((p.y + H + 6) / VH) * 100}%`,
     flip: p.y > VH * 0.55,
     bottom: `${100 - (p.y / VH) * 100 + 1}%`,
@@ -112,6 +116,9 @@ const tip = computed(() => {
           <stop offset="0" :style="{ stopColor: 'var(--brand)' }" />
           <stop offset="1" :style="{ stopColor: 'var(--brand-2)' }" />
         </linearGradient>
+        <clipPath v-for="(n, idx) in nodeViews" :id="`dag-clip-${idx}`" :key="`clip-${n.name}`">
+          <rect x="8" y="0" :width="W - 14" :height="H" />
+        </clipPath>
       </defs>
 
       <!-- 七大数仓分层泳道 -->
@@ -128,7 +135,7 @@ const tip = computed(() => {
         <template v-for="e in edges" :key="e.key">
           <path :d="e.d" :class="`dag__edge is-${e.state}`" :marker-end="`url(#dag-arr-${e.state})`" />
           <path
-            v-if="e.state === 'done' || e.state === 'flow'"
+            v-if="e.state === 'flow' || (!isObsidian && e.state === 'done')"
             :d="e.d"
             pathLength="100"
             class="dag__comet"
@@ -139,7 +146,7 @@ const tip = computed(() => {
 
       <!-- 双语节点卡 -->
       <g
-        v-for="n in nodeViews"
+        v-for="(n, idx) in nodeViews"
         :key="n.name"
         class="dag__node"
         :class="`is-${n.state}`"
@@ -153,8 +160,10 @@ const tip = computed(() => {
         <rect :width="W" :height="H" rx="8" class="dag__box" />
         <rect v-if="n.state === 'running'" :width="W" :height="H" rx="8" class="dag__run" />
         <rect x="0" y="8" width="3.5" :height="H - 16" rx="1.75" class="dag__accent" />
-        <text x="11" y="14" dominant-baseline="middle" class="dag__cn">{{ n.titleCn }}</text>
-        <text x="11" y="28.5" dominant-baseline="middle" class="dag__label">{{ n.name }}</text>
+        <g :clip-path="`url(#dag-clip-${idx})`">
+          <text x="11" y="14" dominant-baseline="middle" class="dag__cn">{{ n.titleCn }}</text>
+          <text x="11" y="28.5" dominant-baseline="middle" class="dag__label">{{ n.name }}</text>
+        </g>
         <rect :x="W - 7 - n.pillW" y="36" :width="n.pillW" height="15" rx="7.5" class="dag__dur-pill" />
         <text :x="W - 7 - n.pillW / 2" y="44" text-anchor="middle" dominant-baseline="middle" class="dag__dur">
           {{ n.dur }}
@@ -162,7 +171,13 @@ const tip = computed(() => {
       </g>
     </svg>
 
-    <div v-if="tip" class="dag__tip" :class="{ 'is-flip': tip.flip }" :style="tip.flip ? { left: tip.left, bottom: tip.bottom } : { left: tip.left, top: tip.top }" role="tooltip">
+    <div
+      v-if="tip"
+      class="dag__tip"
+      :class="[{ 'is-flip': tip.flip }, `is-${tip.align}`]"
+      :style="tip.flip ? { left: tip.left, bottom: tip.bottom } : { left: tip.left, top: tip.top }"
+      role="tooltip"
+    >
       <div class="dag__tip-head">
         <strong>{{ tip.titleCn }}</strong>
         <span class="dag__tip-state" :data-state="tip.state">{{ stateText[tip.state] }}</span>
@@ -409,6 +424,19 @@ const tip = computed(() => {
   word-break: break-all;
 }
 .dag__tip-deps { color: var(--text-3); }
+.dag__tip.is-left { transform: translateX(0); }
+.dag__tip.is-right { transform: translateX(-100%); }
+
+/* ========== Round 4: Obsidian DAG Overrides ========== */
+html[data-theme='obsidian'] .dag__comet {
+  stroke: var(--brand);
+  filter: none;
+  opacity: 0.9;
+}
+html[data-theme='obsidian'] .dag__edge.is-flow,
+html[data-theme='obsidian'] .dag__run {
+  filter: none;
+}
 </style>
 
 <style>

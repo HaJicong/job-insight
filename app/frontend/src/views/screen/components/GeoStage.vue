@@ -73,16 +73,6 @@ const list = computed(() => props.cities.filter((c) => c.lng != null && c.lat !=
 const byJobs = computed(() => [...list.value].sort((a, b) => (b.jobCnt ?? 0) - (a.jobCnt ?? 0)));
 const salaryRange = computed(() => extent(list.value.map((c) => c.salaryMedian ?? NaN)));
 const colorOf = (c: CityOpportunity) => salaryColorIn(c.salaryMedian, salaryRange.value[0], salaryRange.value[1]);
-const obsidianBarStops = ['#1e6494', '#2dd4e6', '#f5c451', '#ff8c42'] as const;
-function barColorOf(c: CityOpportunity): string {
-  if (!isObsidian.value) return colorOf(c);
-  const [min, max] = salaryRange.value;
-  const v = c.salaryMedian;
-  const t = v == null || !Number.isFinite(v) || max <= min ? 0.5 : Math.min(Math.max((v - min) / (max - min), 0), 1);
-  const x = t * (obsidianBarStops.length - 1);
-  const i = Math.min(Math.floor(x), obsidianBarStops.length - 2);
-  return mix(obsidianBarStops[i]!, obsidianBarStops[i + 1]!, x - i);
-}
 const homeCity = computed(() => list.value.find((c) => c.city === props.home) ?? byJobs.value[0] ?? null);
 const targets = computed(() => byJobs.value.filter((c) => c.city !== homeCity.value?.city).slice(0, 8));
 
@@ -99,7 +89,7 @@ function cityTip(c: CityOpportunity) {
   return (
     tipTitle(c.cityTier ? `${c.city} · ${c.cityTier}` : c.city) +
     tipRow(cssVar('--brand'), '岗位数', formatNumber(c.jobCnt)) +
-    tipRow(barColorOf(c), '薪资中位数', formatSalary(c.salaryMedian)) +
+    tipRow(colorOf(c), '薪资中位数', formatSalary(c.salaryMedian)) +
     tipRow(cssVar('--ok'), '应届友好率', formatPercent(c.freshRatio)) +
     `<div style="margin-top:4px;font-size:11px;color:${escapeHtml(cssVar('--brand'))}">点击锁定城市卡片</div>`
   );
@@ -114,7 +104,7 @@ function barData(focusName: string | null = null) {
   return list.value.map((c) => {
     const on = focusName != null && c.city === focusName;
     const isHub = c.city === homeCity.value?.city;
-    const baseColor = barColorOf(c);
+    const baseColor = colorOf(c);
     const emphasisColor = mix(baseColor, '#ffffff', obsidian ? 0.45 : 0.58);
     const normalColor = isHub ? cssVar('--brand') : mix(baseColor, dimTarget, dimRatio);
     const activeLabel = {
@@ -124,7 +114,7 @@ function barData(focusName: string | null = null) {
       color: cssVar('--text-1'),
       fontSize: obsidian ? 15 : 18,
       fontWeight: 700,
-      backgroundColor: obsidian ? 'rgba(9, 13, 21, 0.92)' : alpha(cssVar('--bg-1'), 0.88),
+      backgroundColor: obsidian ? 'rgba(20, 22, 27, 0.94)' : alpha(cssVar('--bg-1'), 0.88),
       borderColor: obsidian ? 'rgba(45, 212, 230, 0.52)' : brand(),
       borderWidth: obsidian ? 1 : 1.2,
       padding: obsidian ? [5, 10] : [6, 11],
@@ -255,7 +245,7 @@ const option2D = computed(() => {
   const size = (c: CityOpportunity) => 5 + Math.sqrt((c.jobCnt ?? 0) / maxJobs) * 26;
   const top = new Set(carousel.value.map((c) => c.city));
   const geoCommon = { map: 'china', roam: false, layoutSize: '96%', silent: false };
-  const point = (c: CityOpportunity) => ({ name: c.city, value: [c.lng, c.lat, c.jobCnt], c, symbolSize: size(c), itemStyle: { color: barColorOf(c) } });
+  const point = (c: CityOpportunity) => ({ name: c.city, value: [c.lng, c.lat, c.jobCnt], c, symbolSize: size(c), itemStyle: { color: colorOf(c) } });
   return asOption({
     tooltip: { formatter: (p: { data?: { c?: CityOpportunity } }) => (p.data?.c ? cityTip(p.data.c) : '') },
     geo: [
@@ -519,9 +509,7 @@ onBeforeUnmount(() => {
 
 // ---------------- 卡片 ----------------
 const topSkills = computed(() => (Array.isArray(focus.value?.topSkills) ? focus.value!.topSkills!.slice(0, 2) : []));
-const legendStops = computed(() =>
-  isObsidian.value ? obsidianBarStops.join(', ') : ['--salary-0', '--salary-1', '--salary-2', '--salary-3'].map((v) => `var(${v})`).join(', '),
-);
+const legendStops = ['--salary-0', '--salary-1', '--salary-2', '--salary-3'].map((v) => `var(${v})`).join(', ');
 const availablePresets = computed(() => hubPresets.filter((name) => list.value.some((c) => c.city === name)));
 </script>
 
@@ -641,7 +629,7 @@ const availablePresets = computed(() => hubPresets.filter((name) => list.value.s
             <span>岗位数</span><b class="num">{{ formatNumber(focus.jobCnt) }}</b>
           </div>
           <div>
-            <span>中位薪资</span><b class="num" :style="{ color: barColorOf(focus) }">{{ formatSalary(focus.salaryMedian) }}</b>
+            <span>中位薪资</span><b class="num" :style="{ color: colorOf(focus) }">{{ formatSalary(focus.salaryMedian) }}</b>
           </div>
           <div>
             <span>应届友好率</span><b class="num">{{ formatPercent(focus.freshRatio) }}</b>
@@ -1119,7 +1107,8 @@ html[data-theme='obsidian'] .ped__cross {
   stroke: rgba(148, 163, 184, 0.08);
 }
 html[data-theme='obsidian'] .pedestal__sweep {
-  opacity: 0.18;
+  display: none;
+  animation: none;
 }
 html[data-theme='obsidian'] .card-slot {
   width: 416px;
@@ -1127,18 +1116,19 @@ html[data-theme='obsidian'] .card-slot {
 html[data-theme='obsidian'] .card {
   padding: 11px 14px 10px;
   border: 1px solid rgba(255, 255, 255, 0.11);
-  background: rgba(10, 14, 22, 0.91);
+  background: rgba(20, 22, 27, 0.92);
   box-shadow:
     0 12px 32px rgba(0, 0, 0, 0.55),
     inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 html[data-theme='obsidian'] .card::before {
   height: 1px;
-  background: linear-gradient(90deg, var(--brand), transparent 70%);
-  opacity: 0.7;
+  background: rgba(255, 255, 255, 0.12);
+  opacity: 1;
 }
 html[data-theme='obsidian'] .card__city {
   font-size: 20px;
+  font-weight: 700;
   text-shadow: none;
 }
 html[data-theme='obsidian'] .card__grid {
@@ -1166,7 +1156,13 @@ html[data-theme='obsidian'] .card__hub-btn:hover {
   color: var(--text-on-brand);
   box-shadow: none;
 }
-html[data-theme='obsidian'] .card__dot.is-on,
+html[data-theme='obsidian'] .card__dot {
+  background: rgba(255, 255, 255, 0.18);
+}
+html[data-theme='obsidian'] .card__dot.is-on {
+  background: var(--brand);
+  box-shadow: none;
+}
 html[data-theme='obsidian'] .card__progress i {
   box-shadow: none;
 }
@@ -1175,7 +1171,7 @@ html[data-theme='obsidian'] .legend {
   padding: 9px 12px;
   gap: 3px;
   border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(10, 14, 22, 0.89);
+  background: rgba(20, 22, 27, 0.90);
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.48);
   font-size: 11.5px;
 }

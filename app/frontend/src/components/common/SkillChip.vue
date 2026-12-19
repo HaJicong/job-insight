@@ -144,4 +144,27 @@ const title = computed(() => {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--chip) 40%, transparent), 0 0 16px color-mix(in srgb, var(--chip) 35%, transparent);
 }
 .chip.is-clickable:active { transform: scale(0.97); }
+
+/* ========== Round 4: Obsidian Precision Instrument Overrides ========== */
+html[data-theme='obsidian'] .chip {
+  border-color: color-mix(in srgb, var(--chip) 24%, transparent);
+  background: color-mix(in srgb, var(--chip) 8%, transparent);
+}
+html[data-theme='obsidian'] .chip__dot {
+  box-shadow: none;
+}
+html[data-theme='obsidian'] .chip.is-have {
+  background: color-mix(in srgb, var(--chip) 16%, transparent);
+  border-color: color-mix(in srgb, var(--chip) 46%, transparent);
+}
+html[data-theme='obsidian'] .chip.is-missing {
+  border-color: color-mix(in srgb, var(--gap) 48%, transparent);
+  background: color-mix(in srgb, var(--gap) 8%, transparent);
+}
+html[data-theme='obsidian'] .chip.is-clickable:hover,
+html[data-theme='obsidian'] .chip.is-active {
+  border-color: color-mix(in srgb, var(--chip) 72%, transparent);
+  background: color-mix(in srgb, var(--chip) 14%, transparent);
+  box-shadow: none;
+}
 </style>

@@ -943,4 +943,98 @@ onBeforeUnmount(() => {
     display: none;
   }
 }
+
+/* ========== Round 4: Obsidian CommandPalette Overrides ========== */
+html[data-theme='obsidian'] .cmd-modal {
+  border-radius: 14px;
+  background: var(--bg-2);
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-pop);
+}
+html[data-theme='obsidian'] .cmd-modal__specular {
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.18), transparent);
+  opacity: 1;
+}
+html[data-theme='obsidian'] .cmd-head {
+  background: var(--surface-2);
+}
+html[data-theme='obsidian'] .cmd-head__icon {
+  color: var(--text-2);
+}
+html[data-theme='obsidian'] .cmd-head__esc {
+  border-color: var(--line-strong);
+  border-radius: 5px;
+  background: var(--surface-sunken);
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-3);
+}
+html[data-theme='obsidian'] .cmd-head__esc:hover {
+  color: var(--text-1);
+  border-color: var(--line-strong);
+}
+html[data-theme='obsidian'] .cmd-group__title,
+html[data-theme='obsidian'] .cmd-group[data-tone='stage'] .cmd-group__title,
+html[data-theme='obsidian'] .cmd-group[data-tone='voyage'] .cmd-group__title,
+html[data-theme='obsidian'] .cmd-group[data-tone='gov'] .cmd-group__title {
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+html[data-theme='obsidian'] .cmd-group__tag {
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  opacity: 0.72;
+}
+html[data-theme='obsidian'] .cmd-item {
+  border-radius: 8px;
+}
+html[data-theme='obsidian'] .cmd-item.is-active {
+  border-color: rgba(45, 212, 230, 0.34);
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 2px 0 0 var(--brand);
+}
+html[data-theme='obsidian'] .cmd-item__icon,
+html[data-theme='obsidian'] .cmd-group[data-tone='gov'] .cmd-item__icon {
+  border-radius: 8px;
+  border-color: var(--line);
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+html[data-theme='obsidian'] .cmd-item.is-active .cmd-item__icon,
+html[data-theme='obsidian'] .cmd-group[data-tone='gov'] .cmd-item.is-active .cmd-item__icon {
+  color: var(--brand);
+  border-color: rgba(45, 212, 230, 0.45);
+  background: var(--brand-soft);
+}
+html[data-theme='obsidian'] .cmd-item__badge,
+html[data-theme='obsidian'] .cmd-group[data-tone='stage'] .cmd-item__badge {
+  border-color: var(--line);
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+html[data-theme='obsidian'] .cmd-item.is-active .cmd-item__badge,
+html[data-theme='obsidian'] .cmd-group[data-tone='stage'] .cmd-item.is-active .cmd-item__badge {
+  border-color: rgba(45, 212, 230, 0.36);
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+html[data-theme='obsidian'] .cmd-foot {
+  background: var(--surface-2);
+}
+html[data-theme='obsidian'] .cmd-foot__hint kbd {
+  border-color: var(--line-strong);
+  border-radius: 4px;
+  background: var(--surface-sunken);
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-3);
+}
 </style>

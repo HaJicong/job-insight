@@ -27,6 +27,7 @@ const num = () => cssVar('--font-num');
 
 /** 岗位类别玫瑰（支持点击选中某类别高亮联动，右侧图例由页面用 HTML 画） */
 export function roseOption(rows: CategoryDist[], activeCode: string | null = null, obsidian = false) {
+  const borderCut = obsidian ? cssVar('--surface-1') : cssVar('--bg-0');
   return asOption({
     tooltip: {
       formatter: (p: { data: { r: CategoryDist } }) =>
@@ -46,7 +47,7 @@ export function roseOption(rows: CategoryDist[], activeCode: string | null = nul
         label: { show: false },
         itemStyle: {
           borderRadius: 5,
-          borderColor: cssVar('--bg-0'),
+          borderColor: borderCut,
           borderWidth: 1.5,
           shadowBlur: obsidian ? 0 : 18,
           shadowColor: obsidian ? 'transparent' : alpha(cssVar('--brand'), 0.3),
@@ -63,7 +64,7 @@ export function roseOption(rows: CategoryDist[], activeCode: string | null = nul
             itemStyle: {
               color: c,
               opacity: isDimmed ? 0.32 : 1,
-              borderColor: isSelected ? '#ffffff' : cssVar('--bg-0'),
+              borderColor: isSelected ? '#ffffff' : borderCut,
               borderWidth: isSelected ? 2 : 1.5,
               shadowBlur: obsidian ? (isSelected ? 8 : 0) : isSelected ? 26 : 16,
               shadowColor: obsidian ? (isSelected ? alpha(c, 0.45) : 'transparent') : isSelected ? c : alpha(cssVar('--brand'), 0.25),
@@ -93,6 +94,7 @@ export function crossOption(rows: SalaryCross[], obsidian = false) {
   const [lo, hi] = extent(ok.map((r) => r.median!));
   const span = hi - lo || 1;
   const shortExp = (l: string) => l.replace('经验', '').replace(/\s/g, '');
+  const cellBorder = obsidian ? cssVar('--surface-1') : cssVar('--bg-0');
   return asOption({
     grid: obsidian ? { left: 2, right: 2, top: 4, bottom: 2, containLabel: true } : { left: 4, right: 4, top: 4, bottom: 4, containLabel: true },
     tooltip: {
@@ -113,14 +115,14 @@ export function crossOption(rows: SalaryCross[], obsidian = false) {
     series: [
       {
         type: 'heatmap',
-        itemStyle: { borderColor: cssVar('--bg-0'), borderWidth: 2, borderRadius: 3 },
+        itemStyle: { borderColor: cellBorder, borderWidth: 2, borderRadius: 3 },
         ...(obsidian ? { emphasis: { itemStyle: { shadowBlur: 0, borderColor: '#ffffff', borderWidth: 1.5 } } } : {}),
         label: { show: true, fontFamily: num(), fontWeight: 600, fontSize: obsidian ? 11 : 12, formatter: (p: { data: { r: SalaryCross } }) => formatSalary(p.data.r.median) },
         data: ok.map((r) => ({ value: [xi.get(r.expBucket), yi.get(r.educationLevel), r.median], r, label: { color: labelOnSalary((r.median! - lo) / span) } })),
       },
       {
         type: 'heatmap',
-        itemStyle: { borderColor: cssVar('--bg-0'), borderWidth: 2, borderRadius: 3, decal: hatchDecal() },
+        itemStyle: { borderColor: cellBorder, borderWidth: 2, borderRadius: 3, decal: hatchDecal() },
         label: { show: false },
         data: low.map((r) => ({ value: [xi.get(r.expBucket), yi.get(r.educationLevel), 0], r })),
       },
@@ -159,7 +161,7 @@ export function industryOption(rows: IndustryDist[], obsidian = false) {
         nodeClick: false,
         breadcrumb: { show: false },
         squareRatio: 1,
-        itemStyle: { borderColor: cssVar('--bg-0'), borderWidth: 2, gapWidth: 2, borderRadius: obsidian ? 3 : 4 },
+        itemStyle: { borderColor: obsidian ? cssVar('--surface-1') : cssVar('--bg-0'), borderWidth: 2, gapWidth: 2, borderRadius: obsidian ? 3 : 4 },
         ...(obsidian ? { emphasis: { itemStyle: { shadowBlur: 0, borderColor: 'rgba(255,255,255,0.45)' } } } : {}),
         label: {
           show: true,
@@ -284,7 +286,7 @@ export function trendOption(rows: EmergingTrend[], obsidian = false) {
         symbol: 'none',
         silent: true,
         lineStyle: { opacity: 0 },
-        areaStyle: { color: alpha(color, isBaseline(g) ? 0.08 : 0.18) },
+        areaStyle: { color: alpha(color, isBaseline(g) ? (obsidian ? 0.06 : 0.08) : obsidian ? 0.12 : 0.18) },
         tooltip: { show: false },
         data: pts.map((p) => (p?.ciHigh != null && p.ciLow != null ? p.ciHigh - p.ciLow : null)),
       },
@@ -293,9 +295,9 @@ export function trendOption(rows: EmergingTrend[], obsidian = false) {
         name: groupName(g),
         type: 'line',
         symbol: 'circle',
-        symbolSize: 6,
+        symbolSize: obsidian ? 4.5 : 6,
         showSymbol: true,
-        itemStyle: { color },
+        itemStyle: obsidian ? { color, borderColor: '#14161b', borderWidth: 1.5 } : { color },
         lineStyle: {
           color,
           width: obsidian ? (isBaseline(g) ? 1.25 : 2) : isBaseline(g) ? 1.5 : 2.5,
@@ -376,13 +378,13 @@ export function miniGraphOption(graph: CooccurGraph, limit = 48, aspect = 1.8, o
         roam: false,
         draggable: false,
         lineStyle: { color: 'source', curveness: 0.2 },
-        label: { position: 'right', distance: 5, padding: [2, 4], overflow: 'none', fontSize: 11, color: cssVar('--text-1'), textShadowColor: cssVar('--bg-0'), textShadowBlur: obsidian ? 3 : 4 },
+        label: { position: 'right', distance: 5, padding: [2, 4], overflow: 'none', fontSize: 11, color: cssVar('--text-1'), textShadowColor: obsidian ? cssVar('--surface-1') : cssVar('--bg-0'), textShadowBlur: obsidian ? 3 : 4 },
         labelLayout: { hideOverlap: true },
         emphasis: {
           focus: 'adjacency',
           label: { show: true },
           lineStyle: { width: 2.5, opacity: 0.9 },
-          ...(obsidian ? { itemStyle: { shadowBlur: 6, shadowColor: alpha(cssVar('--brand'), 0.45) } } : {}),
+          ...(obsidian ? { itemStyle: { shadowBlur: 0, borderColor: '#ffffff', borderWidth: 1.5 } } : {}),
         },
         blur: { itemStyle: { opacity: 0.12 }, lineStyle: { opacity: 0.03 } },
         data: nodes.map((n, i) => {
@@ -396,7 +398,7 @@ export function miniGraphOption(graph: CooccurGraph, limit = 48, aspect = 1.8, o
             n,
             symbolSize: 5 + Math.sqrt((n.pen ?? 0) / maxPen) * 22,
             itemStyle: obsidian
-              ? { color, shadowBlur: i < 6 ? 4 : 0, shadowColor: i < 6 ? alpha(color, 0.35) : 'transparent' }
+              ? { color, borderColor: '#14161b', borderWidth: i < 6 ? 1.5 : 0, shadowBlur: 0, shadowColor: 'transparent' }
               : { color, shadowBlur: 16, shadowColor: color },
             label: { show: i < 10, position: x > aspect * 0.85 ? 'left' : 'right' },
           };

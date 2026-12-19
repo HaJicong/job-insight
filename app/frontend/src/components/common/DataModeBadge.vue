@@ -66,4 +66,22 @@ const visible = computed(() => (props.mode === undefined ? system.dataMode : pro
 @keyframes demo-breathe {
   50% { opacity: 0.4; }
 }
+
+/* ========== Round 4: Obsidian Precision Instrument Overrides ========== */
+html[data-theme='obsidian'] .demo-badge {
+  background: var(--surface-1);
+  border: 1px solid var(--line);
+  color: var(--text-2);
+  box-shadow: var(--specular-top);
+}
+html[data-theme='obsidian'] .demo-badge svg {
+  color: var(--text-3);
+}
+html[data-theme='obsidian'] .demo-badge__dot {
+  width: 5px;
+  height: 5px;
+  background: var(--brand);
+  box-shadow: none;
+  animation: none;
+}
 </style>

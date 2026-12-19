@@ -171,8 +171,8 @@ const pins = computed(() => {
 
 /* ---------- Round 4 Obsidian Pilot ---------- */
 html[data-theme='obsidian'] .frame {
-  background: rgba(11, 15, 23, 0.85);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  background: rgba(20, 22, 27, 0.88);
+  box-shadow: var(--specular-top), 0 8px 24px -10px rgba(0, 0, 0, 0.55);
 }
 html[data-theme='obsidian'] .frame__line {
   stroke: rgba(255, 255, 255, 0.08);

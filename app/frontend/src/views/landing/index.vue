@@ -42,6 +42,7 @@ import { useSystemStore } from '@/stores/system';
 import { prefetchCoreRoutesOnIdle, prefetchRoute } from '@/router';
 import { formatDateTime } from '@/utils/format';
 import { prefersReducedMotion } from '@/utils/motion';
+import { isObsidian } from '@/theme/mode';
 
 const router = useRouter();
 const message = useMessage();
@@ -137,7 +138,7 @@ function scrollToSection(id: string) {
 
 <template>
   <div class="landing">
-    <ClickSpark />
+    <ClickSpark v-if="!isObsidian" />
 
     <!-- 顶部导航 -->
     <header class="nav">
@@ -790,5 +791,68 @@ html[data-theme='obsidian'] .hero__copy :deep(.letter-pullup__char.is-gradient) 
   .kpis > :nth-child(3) { border-left: 0; }
   .voyage-sec { padding-top: 64px; }
   .hero__scroll { display: none; }
+}
+
+/* ========== Round 4: Obsidian Landing Overrides ========== */
+html[data-theme='obsidian'] .nav__link--screen {
+  border-color: var(--line-strong);
+  background: var(--surface-1);
+  color: var(--text-1);
+}
+html[data-theme='obsidian'] .nav__link--screen:hover {
+  border-color: var(--brand);
+  background: var(--surface-2);
+  color: var(--brand);
+  box-shadow: 0 4px 14px -4px rgba(0, 0, 0, 0.55);
+}
+html[data-theme='obsidian'] .nav__cmd {
+  border-color: var(--line);
+  background: var(--surface-1);
+  color: var(--text-2);
+  font-weight: 500;
+}
+html[data-theme='obsidian'] .nav__cmd svg {
+  color: var(--text-2);
+}
+html[data-theme='obsidian'] .nav__cmd kbd {
+  border: 1px solid var(--line-strong);
+  background: var(--surface-sunken);
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+  font-family: var(--font-mono);
+  color: var(--text-3);
+}
+html[data-theme='obsidian'] .nav__cmd:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-2);
+  color: var(--text-1);
+  box-shadow: 0 4px 14px -4px rgba(0, 0, 0, 0.55);
+}
+html[data-theme='obsidian'] .nav__cmd:hover svg {
+  color: var(--brand);
+}
+html[data-theme='obsidian'] .hero__title {
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+html[data-theme='obsidian'] .cta-screen {
+  border-color: var(--line-strong);
+  background: var(--surface-2);
+  box-shadow: var(--specular-top), 0 4px 16px -6px rgba(0, 0, 0, 0.5);
+}
+html[data-theme='obsidian'] .cta-screen:hover {
+  border-color: var(--brand);
+  background: var(--surface-hover);
+  box-shadow: var(--specular-top), 0 10px 24px -8px rgba(0, 0, 0, 0.62);
+}
+html[data-theme='obsidian'] .orbit-chip:hover,
+html[data-theme='obsidian'] .orbit-chip.is-focus {
+  border-color: var(--brand);
+  background: var(--surface-2);
+  color: var(--text-1);
+  box-shadow: 0 4px 14px -4px rgba(0, 0, 0, 0.52);
+}
+html[data-theme='obsidian'] .voyage-sec__title {
+  font-weight: 700;
+  letter-spacing: -0.01em;
 }
 </style>

@@ -17,6 +17,7 @@ import { getLlmEval } from '@/api/admin';
 import type { LlmEval } from '@/api/types';
 import { brandGradient, gradientOf } from '@/theme/echarts';
 import { alpha, readTokens } from '@/theme/cssVar';
+import { isObsidian } from '@/theme/mode';
 import { formatNumber, formatPercent } from '@/utils/format';
 import { escapeHtml } from '@/utils/escape';
 
@@ -70,6 +71,7 @@ const fmtCost = (v?: number | null) => (v == null ? '—' : `¥${formatNumber(v,
 // ---------------------------------------------------------------- F1 + 误差棒
 const f1Option = computed<EChartsOption>(() => {
   const t = readTokens();
+  const obsidian = isObsidian.value;
   const list = [...current.value].filter((r) => r.f1 != null).sort((a, b) => (a.f1 ?? 0) - (b.f1 ?? 0));
   const lows = list.map((r) => r.f1CiLow ?? r.f1 ?? 0);
   const min = Math.max(0, Math.floor((Math.min(...lows, f1Gate) - 0.05) * 10) / 10);
@@ -98,7 +100,7 @@ const f1Option = computed<EChartsOption>(() => {
         data: list.map((r) => ({
           value: r.f1,
           itemStyle: isChamp(r)
-            ? { color: brandGradient(true), borderRadius: [0, 6, 6, 0], shadowBlur: 18, shadowColor: alpha(t.brand, 0.6) }
+            ? { color: brandGradient(true), borderRadius: [0, 6, 6, 0], shadowBlur: obsidian ? 0 : 18, shadowColor: alpha(t.brand, 0.6) }
             : { color: gradientOf(r.compositeScore == null ? t.text3 : t.brand2, { horizontal: true, from: 0.75, to: 0.12 }), borderRadius: [0, 6, 6, 0] },
         })),
         markLine: {
@@ -159,6 +161,7 @@ const radarMin = computed(() => {
 });
 const radarOption = computed<EChartsOption>(() => {
   const t = readTokens();
+  const obsidian = isObsidian.value;
   const palette = [t.brand, t.brand2, t.ok, t.gap, t.risk, t.text2];
   const list = current.value;
   const colorOf = (r: LlmEval, i: number) => (isChamp(r) ? t.brand : palette[(i % (palette.length - 1)) + 1]);
@@ -179,7 +182,7 @@ const radarOption = computed<EChartsOption>(() => {
           name: r.system,
           value: radarMetrics.map((m) => Math.round((m.get(r) ?? radarMin.value) * 1000) / 10),
           symbolSize: isChamp(r) ? 6 : 3,
-          lineStyle: { color: colorOf(r, i), width: isChamp(r) ? 3 : 1.5, shadowBlur: isChamp(r) ? 14 : 0, shadowColor: alpha(t.brand, 0.7) },
+          lineStyle: { color: colorOf(r, i), width: isChamp(r) ? 3 : 1.5, shadowBlur: obsidian ? 0 : isChamp(r) ? 14 : 0, shadowColor: alpha(t.brand, 0.7) },
           itemStyle: { color: colorOf(r, i) },
           areaStyle: { color: alpha(colorOf(r, i), isChamp(r) ? 0.22 : 0.05) },
         })),
@@ -269,8 +272,8 @@ const rowClass = (r: LlmEval) => (isChamp(r) ? 'is-champ' : '');
     <template v-else>
       <!-- 冠军 + 排位 -->
       <div class="podium">
-        <GlassCard v-if="champion" tone="gap" glow padding="lg" class="champ">
-          <div class="champ__glow" aria-hidden="true" />
+        <GlassCard v-if="champion" tone="gap" :glow="!isObsidian" padding="lg" class="champ">
+          <div v-if="!isObsidian" class="champ__glow" aria-hidden="true" />
           <Crown class="champ__watermark" :size="140" :stroke-width="1.2" aria-hidden="true" />
           <p class="champ__eyebrow"><Crown :size="16" />综合冠军 · {{ splitLabel(split) }}</p>
           <h3 class="champ__name">{{ champion.system }}</h3>
@@ -413,6 +416,11 @@ const rowClass = (r: LlmEval) => (isChamp(r) ? 'is-champ' : '');
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
+}
+@media (max-width: 1280px) {
+  .champ__nums {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .champ__nums div {
   display: flex;
@@ -597,4 +605,15 @@ const rowClass = (r: LlmEval) => (isChamp(r) ? 'is-champ' : '');
   background: var(--grad-brand);
 }
 .arena__table :deep(.score b) { font-family: var(--font-num); color: var(--text-1); }
+
+/* ========== Round 4: Obsidian Arena Overrides ========== */
+html[data-theme='obsidian'] .champ__watermark {
+  opacity: 0.04;
+}
+html[data-theme='obsidian'] .champ__glow {
+  display: none;
+}
+html[data-theme='obsidian'] .arena__table :deep(.score i) {
+  background: var(--brand);
+}
 </style>
