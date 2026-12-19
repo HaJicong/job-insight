@@ -283,8 +283,8 @@ function confirm() {
 
     <template #footer>
       <div class="xd__foot">
-        <span v-if="rows.length" class="text-12 text-ink-3">已选 {{ picked.length }} / {{ rows.length }} 项；已在档案的技能会按这里的熟练度更新</span>
-        <n-button :disabled="!picked.length || pdfParsing || loading" type="primary" @click="confirm">并入档案（{{ picked.length }}）</n-button>
+        <span v-if="rows.length" class="text-12 text-ink-3 num">已选 {{ picked.length }} / {{ rows.length }} 项；已在档案的技能会按这里的熟练度更新</span>
+        <n-button :disabled="!picked.length || pdfParsing || loading" type="primary" @click="confirm">并入档案（<span class="num">{{ picked.length }}</span>）</n-button>
       </div>
     </template>
   </n-modal>
@@ -347,7 +347,7 @@ function confirm() {
   flex-shrink: 0;
   width: 34px;
   height: 34px;
-  border-radius: 8px;
+  border-radius: var(--radius-ctl);
   border: 1px solid color-mix(in srgb, var(--brand) 36%, var(--line));
   background: color-mix(in srgb, var(--brand) 10%, var(--surface-1, var(--surface)));
   color: var(--brand);

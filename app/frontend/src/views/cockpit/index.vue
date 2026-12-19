@@ -414,14 +414,14 @@ const trendOption = computed<EChartsOption>(() => {
       <GlassCard padding="sm" hoverable>
         <KpiTile label="当前可投岗位" :value="diag?.eligible ?? null" unit="个" :icon="Briefcase" tone="ok" :loading="loading || diagLoading" hint="目标岗位群中，岗位匹配度 ≥ θ（0.6）且学历达标的岗位数">
           <template #footer>
-            <span class="cp__kpi-sub">{{ diag ? `目标群共 ${formatNumber(diag.totalInGroup)} 个` : '完成体检后生成' }}</span>
+            <span class="cp__kpi-sub num">{{ diag ? `目标群共 ${formatNumber(diag.totalInGroup)} 个` : '完成体检后生成' }}</span>
           </template>
         </KpiTile>
       </GlassCard>
       <GlassCard padding="sm" hoverable>
         <KpiTile label="档案技能数" :value="profile ? profile.skills.length : null" unit="项" :icon="IdCard" tone="brand" :loading="loading" hint="技能档案中的技能数，熟练按 1、了解按 0.5 参与匹配">
           <template #footer>
-            <span class="cp__kpi-sub">{{ profile && profile.skills.length ? `熟练 ${proficientCnt} · 了解 ${profile.skills.length - proficientCnt}` : '载入画像后统计' }}</span>
+            <span class="cp__kpi-sub num">{{ profile && profile.skills.length ? `熟练 ${proficientCnt} · 了解 ${profile.skills.length - proficientCnt}` : '载入画像后统计' }}</span>
           </template>
         </KpiTile>
       </GlassCard>
@@ -436,7 +436,7 @@ const trendOption = computed<EChartsOption>(() => {
           hint="当前学习路线中已勾选完成的技能占比"
         >
           <template #footer>
-            <span class="cp__kpi-sub">{{ plan && planItems.length ? `已完成 ${planDone} / ${planItems.length} 项技能` : profileReady ? '尚未生成学习路线' : '完成体检后生成' }}</span>
+            <span class="cp__kpi-sub num">{{ plan && planItems.length ? `已完成 ${planDone} / ${planItems.length} 项技能` : profileReady ? '尚未生成学习路线' : '完成体检后生成' }}</span>
           </template>
         </KpiTile>
       </GlassCard>
@@ -451,7 +451,7 @@ const trendOption = computed<EChartsOption>(() => {
           hint="全部有效薪资岗位的月薪中位数（元/月，精确分位）"
         >
           <template #footer>
-            <span class="cp__kpi-sub">{{ kpi('salary_coverage')?.value != null ? `薪资覆盖率 ${formatPercent(kpi('salary_coverage')?.value, 1)}` : '全库有效薪资口径' }}</span>
+            <span class="cp__kpi-sub num">{{ kpi('salary_coverage')?.value != null ? `薪资覆盖率 ${formatPercent(kpi('salary_coverage')?.value, 1)}` : '全库有效薪资口径' }}</span>
           </template>
         </KpiTile>
       </GlassCard>
@@ -1486,7 +1486,7 @@ const trendOption = computed<EChartsOption>(() => {
 /* Tier 0 — Hero (sole focal ambient zone on page) */
 html[data-theme='obsidian'] .cp__hero.glass-card,
 html[data-theme='obsidian'] .cp__hero.glass-card.is-glow {
-  background: linear-gradient(180deg, rgba(24, 29, 40, 0.94), rgba(14, 17, 23, 0.98));
+  background: linear-gradient(180deg, var(--surface-2), var(--surface-1));
   border: 1px solid rgba(255, 255, 255, 0.11);
   box-shadow:
     0 20px 52px -12px rgba(0, 0, 0, 0.65),

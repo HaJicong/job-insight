@@ -396,6 +396,14 @@ html[data-theme='obsidian'] .dial__halo,
 html[data-theme='obsidian'] .dial__sweep {
   display: none;
 }
+html[data-theme='obsidian'] .dial__spin-slow,
+html[data-theme='obsidian'] .dial__spin-rev,
+html[data-theme='obsidian'] .dial__station-focus,
+html[data-theme='obsidian'] .dial__constellation circle,
+html[data-theme='obsidian'] .dial__needle {
+  animation: none;
+  will-change: auto;
+}
 html[data-theme='obsidian'] .dial__ring {
   stroke: rgba(255, 255, 255, 0.12);
   stroke-width: 1;

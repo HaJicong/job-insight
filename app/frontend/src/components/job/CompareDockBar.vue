@@ -97,7 +97,7 @@ function startCompare() {
   gap: 10px 14px;
   width: min(100%, 1040px);
   padding: 10px 14px;
-  border-radius: 14px;
+  border-radius: var(--radius-card);
   border: 1px solid var(--line-strong);
   background: var(--bg-2);
   box-shadow: var(--shadow-pop), var(--specular-top);

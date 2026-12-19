@@ -173,4 +173,10 @@ html[data-theme='obsidian'] .starfield__grid {
 html[data-theme='obsidian'] .starfield__stars {
   fill: rgba(242, 244, 247, 0.55);
 }
+html[data-theme='obsidian'] .twinkle-1,
+html[data-theme='obsidian'] .twinkle-2,
+html[data-theme='obsidian'] .twinkle-3 {
+  animation: none;
+  will-change: auto;
+}
 </style>

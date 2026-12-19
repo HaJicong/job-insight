@@ -29,6 +29,7 @@ import { regionLabel } from '@/components/job/labels';
 import { useCareerStore } from '@/stores/career';
 import { useDimsStore } from '@/stores/dims';
 import { useShortlistStore } from '@/stores/shortlist';
+import { isObsidian } from '@/theme/mode';
 import { colorOfL1 } from '@/theme/skillColors';
 import { escapeHtml } from '@/utils/escape';
 import { formatDateTime, formatNumber, formatPercent, formatSalary, formatSignedPercent } from '@/utils/format';
@@ -671,14 +672,14 @@ function printReport() {
     preset="card"
     class="crm"
     :style="{ width: 'min(820px, calc(100vw - 24px))' }"
-    :bordered="false"
+    :bordered="!isObsidian"
     :mask-closable="true"
   >
     <template #header>
       <div class="crm__head">
         <div class="crm__title-wrap">
           <span class="crm__title-icon"><FileText :size="16" /></span>
-          <div>
+          <div class="crm__title-copy">
             <h3 class="crm__title">个人求职诊断与冲刺报告</h3>
             <p class="crm__subtitle">
               {{ report ? `${targetText} · 批次 ${report.dt || report.batchId || '最新'}` : '聚合技能体检、赛道横评、学习路线与意向备选池' }}
@@ -964,7 +965,12 @@ function printReport() {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex: 1 1 240px;
   min-width: 0;
+}
+.crm__title-copy {
+  min-width: 0;
+  flex: 1;
 }
 .crm__title-icon {
   display: grid;
@@ -972,7 +978,7 @@ function printReport() {
   flex-shrink: 0;
   width: 32px;
   height: 32px;
-  border-radius: 8px;
+  border-radius: var(--radius-ctl);
   color: var(--brand);
   background: color-mix(in srgb, var(--brand) 12%, var(--surface-sunken));
   border: 1px solid color-mix(in srgb, var(--brand) 30%, var(--line));
@@ -1126,7 +1132,7 @@ function printReport() {
   padding: 12px 14px;
   border-radius: var(--radius-ctl);
   border: 1px solid var(--line);
-  background: var(--surface-2, var(--bg-2));
+  background: var(--surface-2, var(--surface-sunken));
   min-width: 0;
 }
 .crm__two-col {

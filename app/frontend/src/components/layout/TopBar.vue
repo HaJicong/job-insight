@@ -362,11 +362,11 @@ function onMenu(key: string) {
 
 /* ========== Round 4: Obsidian TopBar Overrides ========== */
 html[data-theme='obsidian'] .topbar {
-  background: rgba(10, 11, 14, 0.86);
+  background: var(--bg-0);
   border-bottom: 1px solid var(--line);
   box-shadow: none;
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 html[data-theme='obsidian'] .topbar__menu {
   width: 32px;

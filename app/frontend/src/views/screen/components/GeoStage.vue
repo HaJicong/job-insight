@@ -256,7 +256,7 @@ const option2D = computed(() => {
         silent: true,
         z: 1,
         itemStyle: obsidian
-          ? { areaColor: 'rgba(17, 24, 39, 0.55)', borderColor: 'rgba(148, 196, 232, 0.18)', shadowColor: 'rgba(45, 212, 230, 0.18)', shadowBlur: 18 }
+          ? { areaColor: 'rgba(17, 24, 39, 0.55)', borderColor: 'rgba(148, 196, 232, 0.18)', shadowBlur: 0, shadowColor: 'transparent' }
           : { areaColor: alpha(cssVar('--brand-2'), 0.38), borderColor: alpha(cssVar('--brand-2'), 0.4), shadowColor: alpha(brand(), 0.6), shadowBlur: 40 },
       },
       {
@@ -1106,9 +1106,15 @@ html[data-theme='obsidian'] .ped__ring--dot {
 html[data-theme='obsidian'] .ped__cross {
   stroke: rgba(148, 163, 184, 0.08);
 }
+html[data-theme='obsidian'] .ped__spin,
+html[data-theme='obsidian'] .ped__spin-rev {
+  animation: none;
+  will-change: auto;
+}
 html[data-theme='obsidian'] .pedestal__sweep {
   display: none;
   animation: none;
+  will-change: auto;
 }
 html[data-theme='obsidian'] .card-slot {
   width: 416px;

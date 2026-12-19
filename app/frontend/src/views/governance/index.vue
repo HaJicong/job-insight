@@ -140,8 +140,12 @@ function prefetchPanel(key: TabKey) {
   font-weight: 600;
 }
 
-.gov__rail {
-  margin-bottom: 14px;
+.gov .gov__rail.sr-deck {
+  margin-bottom: var(--gutter);
+}
+
+.gov__stage {
+  scroll-margin-top: calc(var(--topbar-h) + 64px);
 }
 
 .gov__pane {

@@ -242,7 +242,7 @@ function missingTooltip(m: GoldenStackMissingSkill): string {
 
             <!-- 已掌握技能 -->
             <div class="gs-card__group">
-              <span class="gs-card__group-label">已掌握（{{ s.ownedSkills.length }}）</span>
+              <span class="gs-card__group-label num">已掌握（{{ s.ownedSkills.length }}）</span>
               <div v-if="s.ownedSkills.length" class="gs-card__chips">
                 <SkillChip
                   v-for="sk in s.ownedSkills"
@@ -258,7 +258,7 @@ function missingTooltip(m: GoldenStackMissingSkill): string {
 
             <!-- 待补齐技能（带共现 Lift 锚点） -->
             <div class="gs-card__group">
-              <span class="gs-card__group-label">待补齐（{{ s.missingSkills.length }}）</span>
+              <span class="gs-card__group-label num">待补齐（{{ s.missingSkills.length }}）</span>
               <div v-if="s.missingSkills.length" class="gs-card__missing-list">
                 <div
                   v-for="m in s.missingSkills"
@@ -597,5 +597,10 @@ function missingTooltip(m: GoldenStackMissingSkill): string {
 .gs-card__stats .sep {
   margin: 0 5px;
   color: var(--text-3);
+}
+
+/* ========== Obsidian Golden Stacks Overrides ========== */
+html[data-theme='obsidian'] .gs-card__bar i {
+  background: var(--brand);
 }
 </style>

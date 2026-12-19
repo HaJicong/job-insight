@@ -565,7 +565,11 @@ onBeforeUnmount(() => {
   padding: 8px 11px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--line);
-  background: var(--surface-1, var(--surface));
+  background: var(--surface-sunken);
+  transition: background var(--dur-1) var(--ease);
+}
+.sgd-topic:hover {
+  background: var(--surface-2, var(--bg-2));
 }
 .sgd-topic__no {
   flex-shrink: 0;
@@ -695,9 +699,14 @@ onBeforeUnmount(() => {
 .sgd-qa {
   border-radius: var(--radius-ctl);
   border: 1px solid var(--line);
-  background: var(--surface-1, var(--surface));
+  background: var(--surface-sunken);
   overflow: hidden;
-  transition: border-color var(--dur-1) var(--ease);
+  transition:
+    border-color var(--dur-1) var(--ease),
+    background var(--dur-1) var(--ease);
+}
+.sgd-qa:hover {
+  background: var(--surface-2, var(--bg-2));
 }
 .sgd-qa.is-open {
   border-color: color-mix(in srgb, var(--brand) 38%, var(--line));

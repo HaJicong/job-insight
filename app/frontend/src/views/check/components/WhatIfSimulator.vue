@@ -579,7 +579,7 @@ const medianBridge = computed(() => {
                   'is-down': result.delta.matchDelta < -0.0005,
                 }"
               >
-                {{ Math.abs(result.delta.matchDelta) < 0.0005 ? '无变化' : formatSignedPercent(result.delta.matchDelta, 1) }}
+                <span>{{ Math.abs(result.delta.matchDelta) < 0.0005 ? '无变化' : formatSignedPercent(result.delta.matchDelta, 1) }}</span>
               </span>
             </article>
 
@@ -597,10 +597,12 @@ const medianBridge = computed(() => {
                   'is-down': result.delta.eligibleDelta < 0,
                 }"
               >
-                {{ result.delta.eligibleDelta === 0 ? '无变化' : `${formatSignedInt(result.delta.eligibleDelta)} 岗` }}
-                <template v-if="result.delta.eligibleDeltaPct != null && result.delta.eligibleDelta !== 0">
-                  （{{ formatSignedPercent(result.delta.eligibleDeltaPct, 0) }}）
-                </template>
+                <span>
+                  {{ result.delta.eligibleDelta === 0 ? '无变化' : `${formatSignedInt(result.delta.eligibleDelta)} 岗` }}
+                  <template v-if="result.delta.eligibleDeltaPct != null && result.delta.eligibleDelta !== 0">
+                    （{{ formatSignedPercent(result.delta.eligibleDeltaPct, 0) }}）
+                  </template>
+                </span>
               </span>
             </article>
 
@@ -618,13 +620,15 @@ const medianBridge = computed(() => {
                   'is-down': (result.delta.salaryMedianDelta ?? 0) < -1,
                 }"
               >
-                <template v-if="result.delta.salaryMedianDelta != null">
-                  {{ formatSignedSalaryDelta(result.delta.salaryMedianDelta) }}
-                  <template v-if="result.delta.salaryMedianDeltaPct != null && Math.abs(result.delta.salaryMedianDelta) >= 1">
-                    （{{ formatSignedPercent(result.delta.salaryMedianDeltaPct, 1) }}）
+                <span>
+                  <template v-if="result.delta.salaryMedianDelta != null">
+                    {{ formatSignedSalaryDelta(result.delta.salaryMedianDelta) }}
+                    <template v-if="result.delta.salaryMedianDeltaPct != null && Math.abs(result.delta.salaryMedianDelta) >= 1">
+                      （{{ formatSignedPercent(result.delta.salaryMedianDeltaPct, 1) }}）
+                    </template>
                   </template>
-                </template>
-                <template v-else>薪资样本不足</template>
+                  <template v-else>薪资样本不足</template>
+                </span>
               </span>
             </article>
 
@@ -648,9 +652,9 @@ const medianBridge = computed(() => {
                 class="sim-kpi__delta num"
                 :class="{ 'is-up': result.delta.addedHours > 0 && (result.delta.unlockPer15h ?? 0) > 0 }"
               >
-                <template v-if="result.delta.addedHours > 0 && result.delta.unlockPer15h != null">
+                <span v-if="result.delta.addedHours > 0 && result.delta.unlockPer15h != null">
                   每 15h 解锁 {{ result.delta.unlockPer15h.toFixed(1) }} 岗
-                </template>
+                </span>
                 <template v-else-if="hasRegionOrEduOverride">
                   <span>跨条件假设 · 不计学时 ROI</span>
                   <n-tooltip placement="top" :style="{ maxWidth: '260px' }">
@@ -669,10 +673,10 @@ const medianBridge = computed(() => {
                     包含已有技能的熟练度升级项（非纯新增学习成本），不计入纯新增学时 ROI。
                   </n-tooltip>
                 </template>
-                <template v-else-if="result.delta.addedHours > 0">
+                <span v-else-if="result.delta.addedHours > 0">
                   已计入 {{ result.delta.addedSkills.length }} 项技能学时
-                </template>
-                <template v-else>添加技能即可测算学时 ROI</template>
+                </span>
+                <span v-else>添加技能即可测算学时 ROI</span>
               </span>
             </article>
           </div>
@@ -1040,6 +1044,8 @@ const medianBridge = computed(() => {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
+  overflow: hidden;
   padding: 14px 16px;
   border-radius: var(--radius-card);
   border: 1px solid var(--line);
@@ -1078,13 +1084,18 @@ const medianBridge = computed(() => {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  margin-top: auto;
+  max-width: 100%;
   min-height: 18px;
+  overflow: hidden;
   font-size: 12px;
   line-height: 1.4;
   color: var(--text-3);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .sim-kpi__delta > span {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }

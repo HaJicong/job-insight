@@ -169,7 +169,7 @@ watch(
   (raw) => {
     if (!ready) return;
     const next = parseFocusQuery(raw);
-    if (!next.length || next.join(',') === focusSkillIds.value.join(',')) return;
+    if (next.join(',') === focusSkillIds.value.join(',')) return;
     focusSkillIds.value = next;
     if (profileReady.value) void generate();
   },
@@ -528,8 +528,8 @@ onMounted(() => {
     <PageHeader eyebrow="S3 · Roadmap" title="学习路线" description="按「可解锁岗位 × 市场权重 ÷ 学习成本」与前置依赖排出分阶段路线，每学完一段重算一次可投岗位。">
       <template #meta>
         <span v-if="targetText" class="rm__target"><Target :size="13" />目标：{{ targetText }}</span>
-        <span v-if="theta != null" class="rm__target">θ = {{ theta.toFixed(2) }}</span>
-        <span v-if="plan?.createdAt" class="text-12 text-ink-3">路线生成于 {{ plan.createdAt.replace('T', ' ').slice(0, 16) }}</span>
+        <span v-if="theta != null" class="rm__target num">θ = {{ theta.toFixed(2) }}</span>
+        <span v-if="plan?.createdAt" class="text-12 text-ink-3 num">路线生成于 {{ plan.createdAt.replace('T', ' ').slice(0, 16) }}</span>
       </template>
       <template #actions>
         <n-button secondary @click="router.push('/app/check')">
@@ -817,7 +817,7 @@ onMounted(() => {
   flex-shrink: 0;
   width: 46px;
   height: 46px;
-  border-radius: 14px;
+  border-radius: var(--radius-ctl);
   color: var(--brand);
   background: var(--grad-brand-soft);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 42%, transparent);
@@ -1424,5 +1424,10 @@ onMounted(() => {
 }
 @keyframes rm-spin {
   to { transform: rotate(360deg); }
+}
+
+/* ========== Obsidian Roadmap Precision Overrides ========== */
+html[data-theme='obsidian'] .rm__progress i {
+  background: var(--brand);
 }
 </style>

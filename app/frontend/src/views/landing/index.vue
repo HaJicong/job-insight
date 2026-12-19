@@ -794,6 +794,12 @@ html[data-theme='obsidian'] .hero__copy :deep(.letter-pullup__char.is-gradient) 
 }
 
 /* ========== Round 4: Obsidian Landing Overrides ========== */
+html[data-theme='obsidian'] .nav {
+  background: rgba(10, 11, 14, 0.94);
+  border-bottom: 1px solid var(--line);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 html[data-theme='obsidian'] .nav__link--screen {
   border-color: var(--line-strong);
   background: var(--surface-1);

@@ -413,7 +413,7 @@ function goSkillScope(category: string) {
       </section>
     </div>
 
-    <n-drawer v-model:show="labOpen" :width="780" placement="right" class="lab-drawer">
+    <n-drawer v-model:show="labOpen" width="min(780px, 95vw)" placement="right" class="lab-drawer">
       <n-drawer-content closable :native-scrollbar="false">
         <template #header>
           <span class="lab-head"><Shield :size="18" />SQL 安全实验室</span>
@@ -841,7 +841,7 @@ function goSkillScope(category: string) {
   height: 40px;
   margin-bottom: 1px;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--radius-ctl);
   background: var(--grad-brand);
   color: var(--text-on-brand);
   cursor: pointer;

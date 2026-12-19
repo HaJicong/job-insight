@@ -945,8 +945,13 @@ onBeforeUnmount(() => {
 }
 
 /* ========== Round 4: Obsidian CommandPalette Overrides ========== */
+html[data-theme='obsidian'] .cmd-overlay {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: rgba(0, 0, 0, 0.78);
+}
 html[data-theme='obsidian'] .cmd-modal {
-  border-radius: 14px;
+  border-radius: var(--radius-card);
   background: var(--bg-2);
   border-color: var(--line-strong);
   box-shadow: var(--shadow-pop);

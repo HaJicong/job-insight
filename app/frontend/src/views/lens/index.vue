@@ -787,6 +787,7 @@ watch(
           :category="result.category"
           :skills="result.skills"
           :adding-skill-id="addingSkillId"
+          :hide-roadmap-cta="missingRequiredIds.length > 0"
           @add-skill="onAddSkill"
           @go-check="router.push('/app/check')"
           @go-roadmap="router.push('/app/roadmap')"
@@ -1285,7 +1286,7 @@ watch(
   flex-shrink: 0;
   width: 34px;
   height: 34px;
-  border-radius: 10px;
+  border-radius: var(--radius-ctl);
   border: 1px solid color-mix(in srgb, var(--brand) 36%, var(--line));
   background: color-mix(in srgb, var(--brand) 10%, var(--surface-2, var(--bg-2)));
   color: var(--brand);
@@ -1360,7 +1361,7 @@ watch(
   flex-shrink: 0;
   width: 28px;
   height: 28px;
-  border-radius: 8px;
+  border-radius: var(--radius-ctl);
   border: 1px solid color-mix(in srgb, var(--gap) 42%, transparent);
   background: color-mix(in srgb, var(--gap) 14%, var(--surface-sunken));
   color: var(--gap);
@@ -1560,7 +1561,7 @@ watch(
   flex-shrink: 0;
   width: 28px;
   height: 28px;
-  border-radius: 8px;
+  border-radius: var(--radius-ctl);
   color: var(--brand);
   background: color-mix(in srgb, var(--brand) 14%, var(--bg-1));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 36%, transparent);

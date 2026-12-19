@@ -276,7 +276,7 @@ onBeforeUnmount(() => {
     <div ref="stage" class="stage" :class="{ 'is-pre': !reduced }" :style="stageStyle">
       <div class="bg" aria-hidden="true">
         <GalaxyBackground
-          v-if="route.query.bg !== '0'"
+          v-if="!isObsidian && route.query.bg !== '0'"
           :density="0.65"
           :brightness="0.82"
           :mouse-interaction="false"

@@ -107,92 +107,98 @@ const tip = computed(() => {
       <span><Layers :size="14" />Hive 6 库 <b class="num">97</b> 张外部表联动 · 已完成 <b class="num is-ok">{{ doneCount }} / {{ mainFlow.length }}</b></span>
     </div>
 
-    <svg :viewBox="`0 0 ${VW} ${VH}`" class="dag__svg" role="img" aria-label="Azkaban 主 Flow 调度 DAG">
-      <defs>
-        <marker v-for="m in ['idle', 'done', 'flow', 'fail']" :id="`dag-arr-${m}`" :key="m" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M0 0 L8 4 L0 8 z" :class="`dag__arr is-${m}`" />
-        </marker>
-        <linearGradient id="dag-run" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" :style="{ stopColor: 'var(--brand)' }" />
-          <stop offset="1" :style="{ stopColor: 'var(--brand-2)' }" />
-        </linearGradient>
-        <clipPath v-for="(n, idx) in nodeViews" :id="`dag-clip-${idx}`" :key="`clip-${n.name}`">
-          <rect x="8" y="0" :width="W - 14" :height="H" />
-        </clipPath>
-      </defs>
+    <div class="dag__canvas">
+      <svg :viewBox="`0 0 ${VW} ${VH}`" class="dag__svg" role="img" aria-label="Azkaban 主 Flow 调度 DAG">
+        <defs>
+          <marker v-for="m in ['idle', 'done', 'flow', 'fail']" :id="`dag-arr-${m}`" :key="m" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M0 0 L8 4 L0 8 z" :class="`dag__arr is-${m}`" />
+          </marker>
+          <linearGradient id="dag-run" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" :style="{ stopColor: 'var(--brand)' }" />
+            <stop offset="1" :style="{ stopColor: 'var(--brand-2)' }" />
+          </linearGradient>
+          <clipPath v-for="(n, idx) in nodeViews" :id="`dag-clip-${idx}`" :key="`clip-${n.name}`">
+            <rect x="8" y="0" :width="W - 14" :height="H" />
+          </clipPath>
+        </defs>
 
-      <!-- 七大数仓分层泳道 -->
-      <g class="dag__cols">
-        <g v-for="(c, i) in flowColumns" :key="c" :style="{ '--lane': flowLaneTones[i] }">
-          <rect :x="padX + i * colGap - 6" y="0" :width="W + 12" :height="VH" rx="10" class="dag__lane" />
-          <rect :x="padX + i * colGap + 8" y="0" :width="W - 16" height="3" rx="1.5" class="dag__lane-cap" />
-          <text :x="padX + i * colGap + W / 2" y="22" text-anchor="middle" class="dag__lane-title">{{ c }}</text>
+        <!-- 七大数仓分层泳道 -->
+        <g class="dag__cols">
+          <g v-for="(c, i) in flowColumns" :key="c" :style="{ '--lane': flowLaneTones[i] }">
+            <rect :x="padX + i * colGap - 6" y="0" :width="W + 12" :height="VH" rx="10" class="dag__lane" />
+            <rect :x="padX + i * colGap + 8" y="0" :width="W - 16" height="3" rx="1.5" class="dag__lane-cap" />
+            <text :x="padX + i * colGap + W / 2" y="22" text-anchor="middle" class="dag__lane-title">{{ c }}</text>
+          </g>
         </g>
-      </g>
 
-      <!-- 连线 + 数据粒子脉冲 -->
-      <g class="dag__edges">
-        <template v-for="e in edges" :key="e.key">
-          <path :d="e.d" :class="`dag__edge is-${e.state}`" :marker-end="`url(#dag-arr-${e.state})`" />
-          <path
-            v-if="e.state === 'flow' || (!isObsidian && e.state === 'done')"
-            :d="e.d"
-            pathLength="100"
-            class="dag__comet"
-            :style="{ animationDelay: e.delay }"
-          />
-        </template>
-      </g>
+        <!-- 连线 + 数据粒子脉冲 -->
+        <g class="dag__edges">
+          <template v-for="e in edges" :key="e.key">
+            <path :d="e.d" :class="`dag__edge is-${e.state}`" :marker-end="`url(#dag-arr-${e.state})`" />
+            <path
+              v-if="e.state === 'flow' || (!isObsidian && e.state === 'done')"
+              :d="e.d"
+              pathLength="100"
+              class="dag__comet"
+              :class="`is-${e.state}`"
+              :style="{ animationDelay: e.delay }"
+            />
+          </template>
+        </g>
 
-      <!-- 双语节点卡 -->
-      <g
-        v-for="(n, idx) in nodeViews"
-        :key="n.name"
-        class="dag__node"
-        :class="`is-${n.state}`"
-        :transform="`translate(${n.pos.x} ${n.pos.y})`"
-        tabindex="0"
-        @mouseenter="hover = n.name"
-        @mouseleave="hover = null"
-        @focus="hover = n.name"
-        @blur="hover = null"
+        <!-- 双语节点卡 -->
+        <g
+          v-for="(n, idx) in nodeViews"
+          :key="n.name"
+          class="dag__node"
+          :class="`is-${n.state}`"
+          :transform="`translate(${n.pos.x} ${n.pos.y})`"
+          tabindex="0"
+          @mouseenter="hover = n.name"
+          @mouseleave="hover = null"
+          @focus="hover = n.name"
+          @blur="hover = null"
+        >
+          <rect :width="W" :height="H" rx="8" class="dag__box" />
+          <rect v-if="n.state === 'running'" :width="W" :height="H" rx="8" class="dag__run" />
+          <rect x="0" y="8" width="3.5" :height="H - 16" rx="1.75" class="dag__accent" />
+          <g :clip-path="`url(#dag-clip-${idx})`">
+            <text x="11" y="14" dominant-baseline="middle" class="dag__cn">{{ n.titleCn }}</text>
+            <text x="11" y="28.5" dominant-baseline="middle" class="dag__label">{{ n.name }}</text>
+          </g>
+          <rect :x="W - 7 - n.pillW" y="36" :width="n.pillW" height="15" rx="7.5" class="dag__dur-pill" />
+          <text :x="W - 7 - n.pillW / 2" y="44" text-anchor="middle" dominant-baseline="middle" class="dag__dur">
+            {{ n.dur }}
+          </text>
+        </g>
+      </svg>
+
+      <div
+        v-if="tip"
+        class="dag__tip"
+        :class="[{ 'is-flip': tip.flip }, `is-${tip.align}`]"
+        :style="tip.flip ? { left: tip.left, bottom: tip.bottom } : { left: tip.left, top: tip.top }"
+        role="tooltip"
       >
-        <rect :width="W" :height="H" rx="8" class="dag__box" />
-        <rect v-if="n.state === 'running'" :width="W" :height="H" rx="8" class="dag__run" />
-        <rect x="0" y="8" width="3.5" :height="H - 16" rx="1.75" class="dag__accent" />
-        <g :clip-path="`url(#dag-clip-${idx})`">
-          <text x="11" y="14" dominant-baseline="middle" class="dag__cn">{{ n.titleCn }}</text>
-          <text x="11" y="28.5" dominant-baseline="middle" class="dag__label">{{ n.name }}</text>
-        </g>
-        <rect :x="W - 7 - n.pillW" y="36" :width="n.pillW" height="15" rx="7.5" class="dag__dur-pill" />
-        <text :x="W - 7 - n.pillW / 2" y="44" text-anchor="middle" dominant-baseline="middle" class="dag__dur">
-          {{ n.dur }}
-        </text>
-      </g>
-    </svg>
-
-    <div
-      v-if="tip"
-      class="dag__tip"
-      :class="[{ 'is-flip': tip.flip }, `is-${tip.align}`]"
-      :style="tip.flip ? { left: tip.left, bottom: tip.bottom } : { left: tip.left, top: tip.top }"
-      role="tooltip"
-    >
-      <div class="dag__tip-head">
-        <strong>{{ tip.titleCn }}</strong>
-        <span class="dag__tip-state" :data-state="tip.state">{{ stateText[tip.state] }}</span>
+        <div class="dag__tip-head">
+          <strong>{{ tip.titleCn }}</strong>
+          <span class="dag__tip-state" :data-state="tip.state">{{ stateText[tip.state] }}</span>
+        </div>
+        <b>{{ tip.name }}</b>
+        <span v-if="tip.run?.start">开始 {{ formatDateTime(new Date(tip.run.start).toISOString()) }}</span>
+        <span v-if="tip.run?.end">结束 {{ formatDateTime(new Date(tip.run.end).toISOString()) }} · 耗时 {{ durText(tip.run) }}</span>
+        <span v-if="tip.run?.detail" class="dag__tip-detail">{{ tip.run.detail }}</span>
+        <span class="dag__tip-deps">上游依赖：{{ tip.deps.length ? tip.deps.join('、') : '无（首节点）' }}</span>
       </div>
-      <b>{{ tip.name }}</b>
-      <span v-if="tip.run?.start">开始 {{ formatDateTime(new Date(tip.run.start).toISOString()) }}</span>
-      <span v-if="tip.run?.end">结束 {{ formatDateTime(new Date(tip.run.end).toISOString()) }} · 耗时 {{ durText(tip.run) }}</span>
-      <span v-if="tip.run?.detail" class="dag__tip-detail">{{ tip.run.detail }}</span>
-      <span class="dag__tip-deps">上游依赖：{{ tip.deps.length ? tip.deps.join('、') : '无（首节点）' }}</span>
     </div>
   </div>
 </template>
 
 <style scoped>
 .dag {
+  width: 100%;
+}
+.dag__canvas {
   position: relative;
   width: 100%;
 }
@@ -428,7 +434,11 @@ const tip = computed(() => {
 .dag__tip.is-right { transform: translateX(-100%); }
 
 /* ========== Round 4: Obsidian DAG Overrides ========== */
-html[data-theme='obsidian'] .dag__comet {
+html[data-theme='obsidian'] .dag__comet:not(.is-flow) {
+  animation: none;
+  display: none;
+}
+html[data-theme='obsidian'] .dag__comet.is-flow {
   stroke: var(--brand);
   filter: none;
   opacity: 0.9;

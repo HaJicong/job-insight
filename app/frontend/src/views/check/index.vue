@@ -679,9 +679,12 @@ onMounted(async () => {
   border-radius: 50%;
   background: var(--gap);
 }
-/* 统一分段栏底距 */
+/* 统一分段栏底距与锚点滚动留白 */
 .ck .ck__seg.sr-deck {
   margin-bottom: var(--gutter);
+}
+[id^='check-panel-'] {
+  scroll-margin-top: calc(var(--topbar-h) + 64px);
 }
 .ck__ghost-wrap {
   position: relative;
@@ -881,7 +884,7 @@ onMounted(async () => {
 .ck__ghost-pill {
   max-width: 680px;
   padding: 16px 24px;
-  border-radius: 18px;
+  border-radius: var(--radius-pill);
   border: 1px solid color-mix(in srgb, var(--brand) 48%, var(--line-strong));
   background: var(--surface-strong);
   box-shadow: var(--shadow-pop);
@@ -1142,5 +1145,10 @@ onMounted(async () => {
 }
 @keyframes grow {
   from { transform: scaleX(0); }
+}
+
+/* ========== Obsidian Check Precision Overrides ========== */
+html[data-theme='obsidian'] .ck__str-bar i {
+  background: var(--ok);
 }
 </style>

@@ -33,8 +33,9 @@ const props = withDefaults(
     category?: string;
     skills: LensSkill[];
     addingSkillId?: string | null;
+    hideRoadmapCta?: boolean;
   }>(),
-  { title: undefined, category: undefined, addingSkillId: null },
+  { title: undefined, category: undefined, addingSkillId: null, hideRoadmapCta: false },
 );
 
 const emit = defineEmits<{
@@ -387,7 +388,7 @@ async function onGenerateAdvice() {
             <template #icon><Sparkles :size="14" /></template>
             {{ advice ? '重新生成简历 & 面试建议' : '生成简历改写 & 面试突击建议' }}
           </n-button>
-          <n-button secondary size="small" @click="emit('goRoadmap')">
+          <n-button v-if="!hideRoadmapCta" secondary size="small" @click="emit('goRoadmap')">
             <template #icon><Route :size="14" /></template>
             去学习路线排期
           </n-button>

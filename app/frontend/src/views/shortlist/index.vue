@@ -1301,7 +1301,7 @@ onMounted(() => {
   justify-content: center;
   min-width: 68px;
   padding: 6px 10px;
-  border-radius: 10px;
+  border-radius: var(--radius-ctl);
   border: 1px solid var(--line);
   background: var(--surface-2, var(--bg-2));
 }
@@ -1621,13 +1621,13 @@ onMounted(() => {
 }
 .cmp-table tbody tr:hover td,
 .cmp-table tbody tr:hover th.cmp-sticky {
-  background: color-mix(in srgb, var(--surface-2, var(--bg-2)) 65%, var(--surface-1, var(--surface)));
+  background: color-mix(in srgb, var(--surface-2, var(--bg-2)) 65%, var(--surface-1, var(--bg-1)));
 }
 .cmp-sticky {
   position: sticky;
   left: 0;
   z-index: 2;
-  background: var(--surface-1, var(--surface));
+  background: var(--surface-1, var(--bg-1));
   box-shadow: inset -1px 0 0 var(--line);
 }
 .cmp-table thead .cmp-sticky {

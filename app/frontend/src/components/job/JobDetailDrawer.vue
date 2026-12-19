@@ -10,7 +10,6 @@
 import { computed, nextTick, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { NButton, NDrawer, NDrawerContent, useMessage } from 'naive-ui';
-import { useWindowSize } from '@vueuse/core';
 import {
   AlertTriangle,
   ArrowRight,
@@ -47,8 +46,6 @@ const router = useRouter();
 const message = useMessage();
 const auth = useAuthStore();
 const shortlist = useShortlistStore();
-const { width: winW } = useWindowSize();
-const drawerWidth = computed(() => Math.min(820, winW.value));
 
 const job = ref<JobDetail | null>(null);
 const loading = ref(false);
@@ -206,7 +203,7 @@ function openInLens() {
 </script>
 
 <template>
-  <n-drawer :show="show" :width="drawerWidth" placement="right" :auto-focus="false" @update:show="emit('update:show', $event)">
+  <n-drawer :show="show" width="min(820px, 96vw)" placement="right" :auto-focus="false" @update:show="emit('update:show', $event)">
     <n-drawer-content closable :native-scrollbar="false" body-content-class="jd-drawer__body">
       <template #header>
         <div class="jd-head">

@@ -799,7 +799,7 @@ onMounted(() => {
   flex-shrink: 0;
   width: 46px;
   height: 46px;
-  border-radius: 14px;
+  border-radius: var(--radius-ctl);
   color: var(--brand);
   background: color-mix(in srgb, var(--brand) 12%, var(--surface-sunken));
   border: 1px solid color-mix(in srgb, var(--brand) 36%, transparent);

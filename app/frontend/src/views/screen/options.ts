@@ -66,8 +66,8 @@ export function roseOption(rows: CategoryDist[], activeCode: string | null = nul
               opacity: isDimmed ? 0.32 : 1,
               borderColor: isSelected ? '#ffffff' : borderCut,
               borderWidth: isSelected ? 2 : 1.5,
-              shadowBlur: obsidian ? (isSelected ? 8 : 0) : isSelected ? 26 : 16,
-              shadowColor: obsidian ? (isSelected ? alpha(c, 0.45) : 'transparent') : isSelected ? c : alpha(cssVar('--brand'), 0.25),
+              shadowBlur: obsidian ? 0 : isSelected ? 26 : 16,
+              shadowColor: obsidian ? 'transparent' : isSelected ? c : alpha(cssVar('--brand'), 0.25),
             },
           };
         }),

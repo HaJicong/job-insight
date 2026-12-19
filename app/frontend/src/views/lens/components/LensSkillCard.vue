@@ -353,4 +353,20 @@ const isAdding = computed(() => Boolean(props.skill.skillId && props.addingId ==
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ========== Obsidian Lens Skill Card Overrides ========== */
+html[data-theme='obsidian'] .lsc {
+  background: var(--surface-1);
+}
+html[data-theme='obsidian'] .lsc.is-new {
+  background: var(--surface-sunken);
+}
+html[data-theme='obsidian'] .lsc:hover,
+html[data-theme='obsidian'] .lsc:focus-visible,
+html[data-theme='obsidian'] .lsc.is-active {
+  background: var(--surface-hover);
+}
+html[data-theme='obsidian'] .lsc__bar i {
+  background: var(--c);
+}
 </style>
