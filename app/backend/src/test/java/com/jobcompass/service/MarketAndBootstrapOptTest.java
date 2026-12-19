@@ -688,18 +688,38 @@ class MarketAndBootstrapOptTest {
 
     @Test
     void bootstrapDoesNotSeedDemoBookmarksWhenNotDemoMode() {
-        AtomicReference<Consumer<Snapshot>> listenerRef = captureReloadListener();
-        new BootstrapService(jdbc, index, admin, appProps(true));
-
         Snapshot prodSnap = readySnapshot(14L, "B_PROD", "datax", new SkillDict(List.of(), List.of(), Set.of()),
                 List.of(job("J1", "星河科技", "data_bigdata", 25000L, 2.0)));
         when(jdbc.queryForObject("SELECT COUNT(*) FROM sys_user WHERE username = 'admin'", Integer.class)).thenReturn(1);
 
-        listenerRef.get().accept(prodSnap);
+        // 1. demoLogin=false in datax mode: neither demo user/bookmarks nor governance tables are seeded
+        AtomicReference<Consumer<Snapshot>> listenerOff = captureReloadListener();
+        new BootstrapService(jdbc, index, admin, appProps(false));
+        listenerOff.get().accept(prodSnap);
 
         assertNoJdbcInvocationContaining("queryForObject", "student_job_bookmark");
         assertNoJdbcInvocationContaining("update", "student_job_bookmark");
         assertNoJdbcInvocationContaining("update", "sys_user");
         assertNoJdbcInvocationContaining("queryForObject", "llm_review_round");
+
+        // 2. demoLogin=true in datax mode: demo user & bookmarks ARE seeded, while governance tables are NOT seeded
+        AtomicReference<Consumer<Snapshot>> listenerOn = captureReloadListener();
+        new BootstrapService(jdbc, index, admin, appProps(true));
+        when(jdbc.queryForObject("SELECT id FROM sys_user WHERE username = ?", Long.class, AuthService.DEMO_USER))
+                .thenReturn(42L);
+        when(jdbc.queryForObject(contains("FROM student_skill_profile"), eq(Integer.class), eq(42L), eq(42L)))
+                .thenReturn(7);
+        when(jdbc.queryForObject("SELECT COUNT(*) FROM student_job_bookmark WHERE user_id = ?", Integer.class, 42L))
+                .thenReturn(0);
+
+        listenerOn.get().accept(prodSnap);
+
+        verify(jdbc).update(contains("INSERT IGNORE INTO sys_user"), eq(AuthService.DEMO_USER), anyString());
+        verify(jdbc).update(
+                eq("INSERT IGNORE INTO student_job_bookmark (user_id, job_id, status, note) VALUES (?, ?, ?, ?)"),
+                eq(42L), eq("J1"), eq("interview"), anyString());
+        assertNoJdbcInvocationContaining("queryForObject", "llm_review_round");
+        assertNoJdbcInvocationContaining("queryForObject", "skill_candidate_online");
+        assertNoJdbcInvocationContaining("queryForObject", "skill_alias_pending");
     }
 }

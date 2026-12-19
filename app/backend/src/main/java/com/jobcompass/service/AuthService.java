@@ -108,7 +108,7 @@ public class AuthService {
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT id, username, display_name, role FROM sys_user WHERE username = ?", DEMO_USER);
         if (rows.isEmpty()) {
-            throw ApiException.forbidden("演示账号不可用（仅演示数据模式下自动创建）");
+            throw ApiException.forbidden("演示账号暂未就绪，请稍后重试");
         }
         return result(rows.get(0));
     }

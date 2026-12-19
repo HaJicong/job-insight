@@ -20,6 +20,7 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -29,6 +30,7 @@ public class JobService {
     private static final int MAX_PAGE = 2000;
     private static final int HOURS_PER_COST = 15;
     private static final int MAX_PROJECTED_SKILLS = 3;
+    private static final Set<String> MATCH_SORTS = Set.of("match", "salary", "salaryPct", "recent");
     private static final String BRIEF_COLS = "d.job_id, d.job_title, d.company_name, d.city, d.city_tier, d.job_category, d.category_cn, "
             + "d.education_level, d.exp_bucket, d.salary_text, d.salary_min, d.salary_max, d.salary_avg, d.has_salary, "
             + "d.is_fresh_friendly, d.is_ai_related, d.posted_date";
@@ -251,7 +253,13 @@ public class JobService {
     }
 
     public record MatchQuery(List<ProfileSkill> skills, String category, String city, String tier, Boolean freshOnly,
-                             Double theta, Integer page, Integer size) {
+                             Double theta, Integer page, Integer size,
+                             Boolean eligibleOnly, Boolean eduOkOnly, Boolean hideExpWarn,
+                             Long minSalary, String keyword, String sort) {
+        public MatchQuery(List<ProfileSkill> skills, String category, String city, String tier, Boolean freshOnly,
+                          Double theta, Integer page, Integer size) {
+            this(skills, category, city, tier, freshOnly, theta, page, size, null, null, null, null, null, null);
+        }
     }
 
     public record ProfileSkill(String skillId, String level) {
@@ -267,6 +275,22 @@ public class JobService {
         double theta = q.theta() == null ? 0.6 : q.theta();
         if (Double.isNaN(theta) || Double.isInfinite(theta) || theta < 0.01 || theta > 1.0) {
             throw ApiException.bad("theta 须在 [0.01, 1]");
+        }
+        String kwLow = null;
+        if (notBlank(q.keyword())) {
+            String kw = q.keyword().strip();
+            if (kw.length() > 100) {
+                throw ApiException.bad("搜索关键词不超过 100 字");
+            }
+            kwLow = kw.toLowerCase(Locale.ROOT);
+        }
+        Long minSal = q.minSalary();
+        if (minSal != null && minSal < 0) {
+            throw ApiException.bad("期望月薪不能为负数");
+        }
+        String sortMode = notBlank(q.sort()) ? q.sort().strip() : "match";
+        if (!MATCH_SORTS.contains(sortMode)) {
+            throw ApiException.bad("sort 只能是 match / salary / salaryPct / recent");
         }
         Set<String> mine = new HashSet<>();
         if (q.skills() != null) {
@@ -301,8 +325,11 @@ public class JobService {
         String city = notBlank(q.city()) ? q.city().strip() : null;
         String tier = notBlank(q.tier()) ? q.tier().strip() : null;
         boolean freshOnly = Boolean.TRUE.equals(q.freshOnly());
+        boolean eligibleOnly = Boolean.TRUE.equals(q.eligibleOnly());
+        boolean eduOkOnly = Boolean.TRUE.equals(q.eduOkOnly());
+        boolean hideExpWarn = Boolean.TRUE.equals(q.hideExpWarn());
 
-        record Scored(Snapshot.Job job, double score) {
+        record Scored(Snapshot.Job job, double score, boolean eduOk, boolean expWarn, boolean eligible, Double salPct) {
         }
         List<Scored> scored = new ArrayList<>();
         for (Snapshot.Job j : candidates) {
@@ -313,14 +340,50 @@ public class JobService {
                     || j.lvTotal() <= 0) {
                 continue;
             }
-            double s = score(j, mine);
-            if (s > 0) {
-                scored.add(new Scored(j, s));
+            boolean eduOk = j.eduRank() <= myRank;
+            if (eduOkOnly && !eduOk) {
+                continue;
             }
+            boolean expWarn = j.expMin() != null && j.expMin() > 1;
+            if (hideExpWarn && expWarn) {
+                continue;
+            }
+            if (minSal != null && (j.salaryAvg() == null || j.salaryAvg() < minSal)) {
+                continue;
+            }
+            if (kwLow != null && !containsIgnoreCase(j.title(), kwLow) && !containsIgnoreCase(j.company(), kwLow)) {
+                continue;
+            }
+            double s = score(j, mine);
+            if (s <= 0) {
+                continue;
+            }
+            boolean eligible = eduOk && s >= theta - 1e-9;
+            if (eligibleOnly && !eligible) {
+                continue;
+            }
+            double[] pct = snap.salaryPct(j.city(), j.category(), j.salaryAvg());
+            Double salPct = pct == null ? null : Rows.round(pct[0], 4);
+            scored.add(new Scored(j, s, eduOk, expWarn, eligible, salPct));
         }
-        scored.sort(Comparator.comparingDouble((Scored s) -> -s.score())
-                .thenComparing(s -> s.job().salaryAvg() == null ? 0L : -s.job().salaryAvg())
-                .thenComparing(s -> s.job().jobId()));
+        Comparator<Scored> order = switch (sortMode) {
+            case "salary" -> Comparator.comparingInt((Scored s) -> s.job().salaryAvg() == null ? 1 : 0)
+                    .thenComparingLong(s -> s.job().salaryAvg() == null ? 0L : -s.job().salaryAvg())
+                    .thenComparingDouble(s -> -s.score())
+                    .thenComparing(s -> s.job().jobId(), Comparator.nullsLast(Comparator.<String>naturalOrder()));
+            case "salaryPct" -> Comparator.comparingInt((Scored s) -> s.salPct() == null ? 1 : 0)
+                    .thenComparingDouble(s -> s.salPct() == null ? 0.0 : -s.salPct())
+                    .thenComparingDouble(s -> -s.score())
+                    .thenComparing(s -> s.job().jobId(), Comparator.nullsLast(Comparator.<String>naturalOrder()));
+            case "recent" -> Comparator.comparingInt((Scored s) -> !notBlank(s.job().postedDate()) ? 1 : 0)
+                    .thenComparing(s -> notBlank(s.job().postedDate()) ? s.job().postedDate() : "", Comparator.<String>reverseOrder())
+                    .thenComparingDouble(s -> -s.score())
+                    .thenComparing(s -> s.job().jobId(), Comparator.nullsLast(Comparator.<String>naturalOrder()));
+            default -> Comparator.comparingDouble((Scored s) -> -s.score())
+                    .thenComparingLong(s -> s.job().salaryAvg() == null ? 0L : -s.job().salaryAvg())
+                    .thenComparing(s -> s.job().jobId(), Comparator.nullsLast(Comparator.<String>naturalOrder()));
+        };
+        scored.sort(order);
         int from = Math.min(scored.size(), (page - 1) * size);
         List<Scored> slice = scored.subList(from, Math.min(scored.size(), from + size));
         List<Map<String, Object>> briefs = briefsByIds(slice.stream().map(s -> s.job().jobId()).toList());
@@ -342,18 +405,20 @@ public class JobService {
                 }
             });
             missing.sort(Comparator.comparing((Map<String, Object> x) -> !(Boolean) x.get("required")));
-            boolean eduOk = j.eduRank() <= myRank;
             m.put("matchScore", Rows.round(s.score(), 4));
             m.put("have", have);
             m.put("missing", missing);
-            double[] pct = snap.salaryPct(j.city(), j.category(), j.salaryAvg());
-            m.put("salaryPct", pct == null ? null : Rows.round(pct[0], 4));
-            m.put("eduOk", eduOk);
-            m.put("expWarn", j.expMin() != null && j.expMin() > 1);
-            m.put("eligible", eduOk && s.score() > 0 && s.score() >= theta - 1e-9);
+            m.put("salaryPct", s.salPct());
+            m.put("eduOk", s.eduOk());
+            m.put("expWarn", s.expWarn());
+            m.put("eligible", s.eligible());
             items.add(m);
         }
         return new PageResult<>(items, scored.size(), page, size);
+    }
+
+    private static boolean containsIgnoreCase(String text, String kwLow) {
+        return text != null && text.toLowerCase(Locale.ROOT).contains(kwLow);
     }
 
     /** 多岗位横向对比（2–4 个不同岗位）：技能矩阵、共同缺失技能交集与补齐后匹配度预测。 */

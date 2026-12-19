@@ -1,5 +1,6 @@
 package com.jobcompass.service;
 
+import com.jobcompass.common.ApiException;
 import com.jobcompass.config.AppProps;
 import com.jobcompass.index.IndexService;
 import com.jobcompass.index.NormKey;
@@ -7,12 +8,15 @@ import com.jobcompass.index.SkillDict;
 import com.jobcompass.index.Snapshot;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.BadSqlGrammarException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.security.SecureRandom;
 import java.util.ArrayList;
@@ -26,8 +30,10 @@ import java.util.Set;
 
 /**
  * 启动引导：① 无 admin 且 JI_ADMIN_PASSWORD 非空时建管理员；② 载入内存索引；
- * ③ 仅当回流最新批次 export_mode=demo（演示数据）时：JI_DEMO_LOGIN=true 则确保共享学生 demo 并预置档案，
- * 治理表为空时灌少量演示内容（1 个校验轮次、几条线上新技能候选与别名申请），让 S7 页面有东西可看。
+ * ③ 只要 JI_DEMO_LOGIN=true（不限 demo / datax 模式），确保共享体验学生 demo 并预置技能档案、求职目标、
+ * 意向备选岗位与初始学习路线；
+ * ④ 仅当回流最新批次 export_mode=demo（演示数据）时，治理表为空则灌少量演示内容
+ * （1 个校验轮次、几条线上新技能候选与别名申请），绝不污染真实 datax 数据的治理表。
  * 数据库暂时连不上时不阻塞启动，由索引的 60 秒巡检在重载成功后补做。
  */
 @Service
@@ -36,22 +42,40 @@ public class BootstrapService {
 
     private static final String[][] DEMO_PRESET_SKILLS = {
             {"Python", "proficient"}, {"SQL", "proficient"}, {"MySQL", "familiar"},
-            {"Linux", "familiar"}, {"Git", "proficient"}, {"Java", "familiar"}
+            {"Linux", "familiar"}, {"Shell", "proficient"}, {"Java", "familiar"}
     };
+
+    private record DemoSeedResult(Long uid, boolean bookmarksChecked) {
+    }
 
     private final JdbcTemplate jdbc;
     private final IndexService index;
     private final AdminService admin;
     private final AppProps props;
+    private final CareerService career;
+    private final PlatformTransactionManager txManager;
+    private final Object demoLock = new Object();
     private volatile boolean adminChecked;
     private volatile boolean demoBookmarksChecked;
     private volatile boolean demoBookmarkTableWarned;
 
     public BootstrapService(JdbcTemplate jdbc, IndexService index, AdminService admin, AppProps props) {
+        this(jdbc, index, admin, props, null, null);
+    }
+
+    public BootstrapService(JdbcTemplate jdbc, IndexService index, AdminService admin, AppProps props, CareerService career) {
+        this(jdbc, index, admin, props, career, null);
+    }
+
+    @Autowired
+    public BootstrapService(JdbcTemplate jdbc, IndexService index, AdminService admin, AppProps props, CareerService career,
+                            @Autowired(required = false) PlatformTransactionManager txManager) {
         this.jdbc = jdbc;
         this.index = index;
         this.admin = admin;
         this.props = props;
+        this.career = career;
+        this.txManager = txManager;
         index.onReload(this::afterReload);
     }
 
@@ -66,13 +90,62 @@ public class BootstrapService {
 
     private void afterReload(Snapshot snap) {
         ensureAdmin();
-        if (!snap.demo()) {
-            return;
-        }
         if (props.demoLogin()) {
             ensureDemoUser(snap);
         }
-        seedGovernance(snap);
+        if (snap.demo()) {
+            seedGovernance(snap);
+        }
+    }
+
+    /**
+     * 一键重置演示体验账号（仅 demo 用户）：清空其技能档案、求职目标、学习路线、问数会话与备选池，
+     * 并重新预置干净的技能档案、目标、4 条真实备选岗位及初始学习路线。
+     */
+    public Map<String, Object> resetDemoUser() {
+        if (!props.demoLogin()) {
+            throw ApiException.forbidden("演示登录未开启");
+        }
+        Snapshot snap = index.get();
+        if (snap == null) {
+            snap = Snapshot.empty();
+        }
+        final Snapshot targetSnap = snap;
+        synchronized (demoLock) {
+            DemoSeedResult res = txManager != null
+                    ? new TransactionTemplate(txManager).execute(st -> resetDemoDb(targetSnap))
+                    : resetDemoDb(targetSnap);
+            if (res != null) {
+                demoBookmarksChecked = res.bookmarksChecked();
+                if (res.uid() != null) {
+                    ensureDemoPlan(targetSnap, res.uid());
+                }
+            }
+        }
+        log.info("已重置演示账号 {} 的档案、备选池、学习路线与问数会话", AuthService.DEMO_USER);
+        return Map.of("reset", true, "username", AuthService.DEMO_USER);
+    }
+
+    private DemoSeedResult resetDemoDb(Snapshot snap) {
+        List<Long> ids = jdbc.queryForList("SELECT id FROM sys_user WHERE username = ? FOR UPDATE", Long.class, AuthService.DEMO_USER);
+        Long uid = ids.isEmpty() ? null : ids.get(0);
+        if (uid != null) {
+            jdbc.update("DELETE FROM student_skill_profile WHERE user_id = ?", uid);
+            jdbc.update("DELETE FROM student_target WHERE user_id = ?", uid);
+            jdbc.update("DELETE i FROM learning_plan_item i JOIN learning_plan p ON p.id = i.plan_id WHERE p.user_id = ?", uid);
+            jdbc.update("DELETE FROM learning_plan WHERE user_id = ?", uid);
+            jdbc.update("DELETE m FROM agent_chat_message m JOIN agent_chat_session s ON s.id = m.session_id WHERE s.user_id = ?", uid);
+            jdbc.update("DELETE FROM agent_chat_session WHERE user_id = ?", uid);
+            try {
+                jdbc.update("DELETE FROM student_job_bookmark WHERE user_id = ?", uid);
+            } catch (BadSqlGrammarException e) {
+                if (!demoBookmarkTableWarned) {
+                    demoBookmarkTableWarned = true;
+                    log.info("student_job_bookmark 尚未建表，跳过清理演示备选池");
+                }
+            }
+        }
+        return ensureDemoUserBase(snap, true);
     }
 
     private void ensureAdmin() {
@@ -93,17 +166,33 @@ public class BootstrapService {
     }
 
     private void ensureDemoUser(Snapshot snap) {
+        Snapshot targetSnap = snap == null ? Snapshot.empty() : snap;
+        synchronized (demoLock) {
+            DemoSeedResult res = ensureDemoUserBase(targetSnap, false);
+            if (res.bookmarksChecked()) {
+                demoBookmarksChecked = true;
+            }
+            if (res.uid() != null) {
+                ensureDemoPlan(targetSnap, res.uid());
+            }
+        }
+    }
+
+    private DemoSeedResult ensureDemoUserBase(Snapshot snap, boolean forceBookmarks) {
+        if (snap == null) {
+            snap = Snapshot.empty();
+        }
         byte[] rnd = new byte[24];
         new SecureRandom().nextBytes(rnd);
         jdbc.update("INSERT IGNORE INTO sys_user (username, password_hash, display_name, role, login_enabled) VALUES (?, ?, '小林（演示）', 'student', 0)",
                 AuthService.DEMO_USER, new BCryptPasswordEncoder().encode(Base64.getEncoder().encodeToString(rnd)));
         Long uid = jdbc.queryForObject("SELECT id FROM sys_user WHERE username = ?", Long.class, AuthService.DEMO_USER);
         if (uid == null) {
-            return;
+            return new DemoSeedResult(null, false);
         }
         Integer has = jdbc.queryForObject("SELECT (SELECT COUNT(*) FROM student_skill_profile WHERE user_id = ?) "
                 + "+ (SELECT COUNT(*) FROM student_target WHERE user_id = ?)", Integer.class, uid, uid);
-        if (has == null || has == 0) {
+        if ((has == null || has == 0) && (!snap.dict.skills.isEmpty() || !snap.jobs.isEmpty())) {
             for (String[] p : DEMO_PRESET_SKILLS) {
                 String id = byName(snap, p[0]);
                 if (id != null) {
@@ -113,19 +202,37 @@ public class BootstrapService {
             jdbc.update("INSERT IGNORE INTO student_target (user_id, category, region_scope, education_level) VALUES (?, 'data_bigdata', '一线', '本科')", uid);
             log.info("已预置演示学生 demo 的技能档案与目标");
         }
-        ensureDemoBookmarks(snap, uid);
+        boolean bmChecked = ensureDemoBookmarks(snap, uid, forceBookmarks);
+        return new DemoSeedResult(uid, bmChecked);
     }
 
-    private void ensureDemoBookmarks(Snapshot snap, long uid) {
-        if (demoBookmarksChecked || snap.jobs.isEmpty()) {
+    private void ensureDemoPlan(Snapshot snap, long uid) {
+        if (career == null || snap.jobs.isEmpty()) {
             return;
+        }
+        if (!snap.categoryCn.isEmpty() && !snap.categoryCn.containsKey("data_bigdata")) {
+            return;
+        }
+        try {
+            Integer plans = jdbc.queryForObject("SELECT COUNT(*) FROM learning_plan WHERE user_id = ?", Integer.class, uid);
+            if (plans == null || plans == 0) {
+                career.createPlan(uid, new CareerService.DiagnoseReq("data_bigdata", "一线", "本科", null, 0.6, 8, 12));
+                log.info("已预置演示账号初始学习路线");
+            }
+        } catch (Exception e) {
+            log.warn("预置演示学习路线失败：{}", e.getMessage());
+        }
+    }
+
+    private boolean ensureDemoBookmarks(Snapshot snap, long uid, boolean forceBookmarks) {
+        if ((!forceBookmarks && demoBookmarksChecked) || snap.jobs.isEmpty()) {
+            return !forceBookmarks && demoBookmarksChecked;
         }
         try {
             Integer existing = jdbc.queryForObject(
                     "SELECT COUNT(*) FROM student_job_bookmark WHERE user_id = ?", Integer.class, uid);
             if (existing != null && existing > 0) {
-                demoBookmarksChecked = true;
-                return;
+                return true;
             }
             Set<String> presetSkillIds = new HashSet<>();
             for (String[] p : DEMO_PRESET_SKILLS) {
@@ -166,7 +273,7 @@ public class BootstrapService {
             }
 
             if (picked.isEmpty()) {
-                return;
+                return false;
             }
 
             String[][] templates = {
@@ -179,13 +286,14 @@ public class BootstrapService {
                 jdbc.update("INSERT IGNORE INTO student_job_bookmark (user_id, job_id, status, note) VALUES (?, ?, ?, ?)",
                         uid, picked.get(i), templates[i][0], templates[i][1]);
             }
-            demoBookmarksChecked = true;
             log.info("已预置 {} 条演示账号意向备选岗位", picked.size());
+            return true;
         } catch (BadSqlGrammarException e) {
             if (!demoBookmarkTableWarned) {
                 demoBookmarkTableWarned = true;
                 log.info("student_job_bookmark 尚未建表，跳过演示备选池预置");
             }
+            return false;
         }
     }
 

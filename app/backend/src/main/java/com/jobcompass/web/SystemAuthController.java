@@ -1,5 +1,6 @@
 package com.jobcompass.web;
 
+import com.jobcompass.common.ApiException;
 import com.jobcompass.common.ApiResponse;
 import com.jobcompass.common.Rows;
 import com.jobcompass.config.AppProps;
@@ -9,7 +10,9 @@ import com.jobcompass.llm.LlmGateway;
 import com.jobcompass.security.AuthUser;
 import com.jobcompass.security.RateLimiter;
 import com.jobcompass.service.AuthService;
+import com.jobcompass.service.BootstrapService;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -27,12 +30,22 @@ public class SystemAuthController {
     private final IndexService index;
     private final LlmGateway llm;
     private final AppProps props;
+    private final BootstrapService bootstrap;
+    private final RateLimiter rateLimiter;
 
     public SystemAuthController(AuthService auth, IndexService index, LlmGateway llm, AppProps props) {
+        this(auth, index, llm, props, null, null);
+    }
+
+    @Autowired
+    public SystemAuthController(AuthService auth, IndexService index, LlmGateway llm, AppProps props,
+                                BootstrapService bootstrap, RateLimiter rateLimiter) {
         this.auth = auth;
         this.index = index;
         this.llm = llm;
         this.props = props;
+        this.bootstrap = bootstrap;
+        this.rateLimiter = rateLimiter;
     }
 
     @GetMapping("/system/info")
@@ -72,6 +85,18 @@ public class SystemAuthController {
     @PostMapping("/auth/demo")
     public ApiResponse<Map<String, Object>> demo(HttpServletRequest httpReq) {
         return ApiResponse.ok(auth.demo(RateLimiter.clientIp(httpReq)));
+    }
+
+    @PostMapping("/auth/demo/reset")
+    public ApiResponse<Map<String, Object>> resetDemo() {
+        AuthUser u = AuthUser.current();
+        if (!u.admin() && !AuthService.DEMO_USER.equals(u.username())) {
+            throw ApiException.forbidden("仅体验账号或管理员可重置演示数据");
+        }
+        if (!rateLimiter.tryAcquire("demo:reset:" + u.id(), 5, 60_000L)) {
+            throw ApiException.tooMany("重置过于频繁，请稍后再试");
+        }
+        return ApiResponse.ok(bootstrap.resetDemoUser());
     }
 
     @GetMapping("/auth/me")

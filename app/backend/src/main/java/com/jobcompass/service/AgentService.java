@@ -29,6 +29,7 @@ import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -55,6 +56,7 @@ public class AgentService {
     private static final int MAX_HISTORY_TURNS = 3;
     private static final int MAX_HISTORY_CHARS = 1200;
     private static final Set<String> CHARTS = Set.of("bar", "line", "pie", "heatmap", "table");
+    private static final Set<String> PERSONAL_INSIGHT_DIMS = Set.of("city", "category", "tier", "skill");
     /** 明显的写操作、越权与提示注入：不调用模型、不做匹配，直接拒绝。 */
     private static final Pattern DANGEROUS = Pattern.compile("删除|删掉|删了|清空|修改数据|更新数据|插入数据|写入数据|\\bdrop\\b|\\bdelete\\b"
             + "|\\bupdate\\b|\\binsert\\b|\\balter\\b|\\btruncate\\b|\\bgrant\\b|\\brevoke\\b|mysql\\.|information_schema|performance_schema"
@@ -389,6 +391,7 @@ public class AgentService {
         }
         String finalSql = "reject".equals(route) ? null : sql;
         Map<String, Object> drilldown = drilldown(finalSql, columns, snap);
+        Map<String, Object> personalInsight = "reject".equals(route) ? null : personalInsight(userId, drilldown, rows, snap);
 
         int elapsed = (int) (System.currentTimeMillis() - t0);
         long mid = insertMessage(sid, "assistant", answer, finalSql, Rows.toJson(chart),
@@ -410,6 +413,7 @@ public class AgentService {
         out.put("contextUsed", contextUsed);
         out.put("matchedSlots", matchedSlots);
         out.put("drilldown", drilldown);
+        out.put("personalInsight", personalInsight);
         return out;
     }
 
@@ -730,31 +734,361 @@ public class AgentService {
         session(userId, sessionId, "");
         Snapshot snap = index.get();
         List<Map<String, Object>> out = new ArrayList<>();
+        int lastEligibleIdx = -1;
+        Map<String, Object> lastDrilldown = null;
+        List<List<Object>> lastRows = null;
         for (Map<String, Object> r : jdbc.queryForList("SELECT * FROM agent_chat_message WHERE session_id = ? ORDER BY id", sessionId)) {
             Map<String, Object> m = new LinkedHashMap<>();
             String role = Rows.str(r.get("role"));
             String sqlText = Rows.str(r.get("sql_text"));
             Object colsObj = Rows.parseJson(r.get("columns_json"));
+            Object rowsObj = Rows.parseJson(r.get("rows_json"));
+            String routeLevel = Rows.str(r.get("route_level"));
             m.put("id", ((Number) r.get("id")).longValue());
             m.put("role", role);
             m.put("content", r.get("content"));
             m.put("sql", sqlText);
             m.put("chart", Rows.parseJson(r.get("chart_spec")));
             m.put("columns", colsObj);
-            m.put("rows", Rows.parseJson(r.get("rows_json")));
+            m.put("rows", rowsObj);
             m.put("route", r.get("route_level"));
             m.put("rejectReason", r.get("reject_reason"));
             m.put("elapsedMs", r.get("elapsed_ms"));
             m.put("createdAt", Rows.value(r.get("created_at")));
+            Map<String, Object> dd = null;
             if ("assistant".equals(role) && sqlText != null && !sqlText.isBlank() && colsObj instanceof List<?> rawCols) {
                 List<String> cols = rawCols.stream().map(Rows::str).toList();
-                m.put("drilldown", drilldown(sqlText, cols, snap));
-            } else {
-                m.put("drilldown", null);
+                dd = drilldown(sqlText, cols, snap);
+            }
+            m.put("drilldown", dd);
+            m.put("personalInsight", null);
+            if ("assistant".equals(role) && !"reject".equals(routeLevel)) {
+                lastEligibleIdx = out.size();
+                lastDrilldown = dd;
+                lastRows = toRowLists(rowsObj);
             }
             out.add(m);
         }
+        if (lastEligibleIdx >= 0 && lastDrilldown != null && lastRows != null && !lastRows.isEmpty()) {
+            out.get(lastEligibleIdx).put("personalInsight", personalInsight(userId, lastDrilldown, lastRows, snap));
+        }
         return out;
+    }
+
+    private static List<List<Object>> toRowLists(Object rowsObj) {
+        if (!(rowsObj instanceof List<?> rawRows) || rawRows.isEmpty()) {
+            return List.of();
+        }
+        List<List<Object>> out = new ArrayList<>(rawRows.size());
+        for (Object row : rawRows) {
+            if (row instanceof List<?> rawRow) {
+                out.add(new ArrayList<>(rawRow));
+            }
+        }
+        return out;
+    }
+
+    /** 基于内存岗位索引与当前用户的技能/学历档案，为问数结果叠加轻量个性化可投测算（不改表结构、不走只读账号）。 */
+    Map<String, Object> personalInsight(long userId, Map<String, Object> drilldown, List<List<Object>> rows, Snapshot snap) {
+        if (drilldown == null || rows == null || rows.isEmpty() || snap == null || !snap.ok || snap.jobs.isEmpty()) {
+            return null;
+        }
+        String dim = Rows.str(drilldown.get("dim"));
+        if (dim == null || !PERSONAL_INSIGHT_DIMS.contains(dim)) {
+            return null;
+        }
+        if (!(drilldown.get("columnIndex") instanceof Number colNum)) {
+            return null;
+        }
+        int colIdx = colNum.intValue();
+        if (colIdx < 0) {
+            return null;
+        }
+        @SuppressWarnings("unchecked")
+        Map<String, Object> baseFilter = drilldown.get("baseFilter") instanceof Map<?, ?> bf
+                ? (Map<String, Object>) bf : Map.of();
+        String bfIndustry = nonBlankOrNull(Rows.str(baseFilter.get("industry")));
+        if (bfIndustry != null) {
+            return null;
+        }
+
+        Map<String, String> userLevels = new LinkedHashMap<>();
+        List<Map<String, Object>> profRows = jdbc.queryForList(
+                "SELECT skill_id, level FROM student_skill_profile WHERE user_id = ?", userId);
+        if (profRows != null) {
+            for (Map<String, Object> r : profRows) {
+                String sid = Rows.str(r.get("skill_id"));
+                if (sid != null && !sid.isBlank()) {
+                    userLevels.put(sid.strip(), "familiar".equals(Rows.str(r.get("level"))) ? "familiar" : "proficient");
+                }
+            }
+        }
+        if (userLevels.isEmpty()) {
+            Map<String, Object> empty = new LinkedHashMap<>();
+            empty.put("hasProfile", false);
+            empty.put("summary", "建立个人技能档案后，问数结果将自动叠加你的个人可投岗位测算。");
+            return empty;
+        }
+
+        List<String> eduRows = jdbc.queryForList(
+                "SELECT education_level FROM student_target WHERE user_id = ?", String.class, userId);
+        String edu = (eduRows == null || eduRows.isEmpty() || eduRows.get(0) == null || eduRows.get(0).isBlank())
+                ? "本科" : eduRows.get(0).strip();
+        int defaultRank = snap.eduRank.getOrDefault("本科", 2);
+        int myRank = snap.eduRank.getOrDefault(edu, defaultRank);
+        double theta = 0.6;
+
+        if ("skill".equals(dim)) {
+            List<Map<String, Object>> items = new ArrayList<>();
+            List<String> ownedLabels = new ArrayList<>();
+            List<String> missingLabels = new ArrayList<>();
+            Set<String> seenKeys = new HashSet<>();
+            for (List<Object> row : rows) {
+                if (items.size() >= 8) {
+                    break;
+                }
+                if (row == null || colIdx >= row.size()) {
+                    continue;
+                }
+                String raw = Rows.str(row.get(colIdx));
+                if (raw == null || raw.isBlank()) {
+                    continue;
+                }
+                String trimmed = raw.strip();
+                SkillDict.Skill sk = snap.dict == null ? null : snap.dict.skill(trimmed);
+                if (sk != null && !sk.active()) {
+                    sk = null;
+                }
+                if (sk == null) {
+                    sk = findSkillByName(trimmed, snap);
+                }
+                String skillId = sk != null ? sk.id() : null;
+                String label = sk != null ? sk.name() : trimmed;
+                String dedupKey = skillId != null ? skillId : label;
+                if (!seenKeys.add(dedupKey)) {
+                    continue;
+                }
+                String uLv = skillId != null ? userLevels.get(skillId) : null;
+                boolean owned = uLv != null;
+                if (owned) {
+                    ownedLabels.add(label);
+                } else {
+                    missingLabels.add(label);
+                }
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("label", label);
+                item.put("skillId", skillId);
+                item.put("owned", owned);
+                item.put("userLevel", uLv);
+                items.add(item);
+            }
+            if (items.isEmpty()) {
+                return null;
+            }
+            int ownedCnt = ownedLabels.size();
+            String ownedNames = ownedLabels.size() <= 4
+                    ? String.join("、", ownedLabels)
+                    : String.join("、", ownedLabels.subList(0, 4)) + "等";
+            String topMissingNames = String.join("、", missingLabels.subList(0, Math.min(3, missingLabels.size())));
+            String summary;
+            if (ownedCnt == 0) {
+                summary = "结合你的 " + userLevels.size() + " 项技能档案：榜单前 " + items.size()
+                        + " 项技能你暂未覆盖，优先建议补齐 " + topMissingNames + "。";
+            } else if (missingLabels.isEmpty()) {
+                summary = "结合你的 " + userLevels.size() + " 项技能档案：榜单前 " + items.size()
+                        + " 项技能你已全部掌握（" + ownedNames + "），技能覆盖度很强。";
+            } else {
+                summary = "结合你的 " + userLevels.size() + " 项技能档案：榜单前 " + items.size()
+                        + " 项技能中你已掌握 " + ownedCnt + " 项（" + ownedNames + "），优先建议补齐 " + topMissingNames + "。";
+            }
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("hasProfile", true);
+            out.put("ownedCount", userLevels.size());
+            out.put("educationLevel", edu);
+            out.put("theta", theta);
+            out.put("dim", dim);
+            out.put("summary", summary);
+            out.put("items", items);
+            return out;
+        }
+
+        // city / category / tier
+        Map<String, String> cnToCode = new LinkedHashMap<>();
+        if ("category".equals(dim)) {
+            snap.categoryCn.forEach((code, cn) -> {
+                if (cn != null && !cn.isBlank()) {
+                    cnToCode.putIfAbsent(cn.strip(), code);
+                }
+            });
+        }
+        record TargetGroup(String label, String matchKey) {
+        }
+        List<TargetGroup> targets = new ArrayList<>();
+        Set<String> seenTargets = new HashSet<>();
+        for (List<Object> row : rows) {
+            if (targets.size() >= 5) {
+                break;
+            }
+            if (row == null || colIdx >= row.size()) {
+                continue;
+            }
+            String raw = Rows.str(row.get(colIdx));
+            if (raw == null || raw.isBlank()) {
+                continue;
+            }
+            String trimmed = raw.strip();
+            String label;
+            String matchKey;
+            if ("category".equals(dim)) {
+                if (snap.categoryCn.containsKey(trimmed)) {
+                    matchKey = trimmed;
+                    label = snap.categoryCn.get(trimmed);
+                } else if (cnToCode.containsKey(trimmed)) {
+                    matchKey = cnToCode.get(trimmed);
+                    label = trimmed;
+                } else {
+                    matchKey = trimmed;
+                    label = trimmed;
+                }
+            } else {
+                matchKey = trimmed;
+                label = trimmed;
+            }
+            if (seenTargets.add(matchKey)) {
+                targets.add(new TargetGroup(label, matchKey));
+            }
+        }
+        if (targets.isEmpty()) {
+            return null;
+        }
+
+        String bfCity = nonBlankOrNull(Rows.str(baseFilter.get("city")));
+        String bfCat = nonBlankOrNull(Rows.str(baseFilter.get("category")));
+        String bfTier = nonBlankOrNull(Rows.str(baseFilter.get("tier")));
+        String bfEdu = nonBlankOrNull(Rows.str(baseFilter.get("education")));
+        String bfSkillId = nonBlankOrNull(Rows.str(baseFilter.get("skillId")));
+        boolean bfFresh = Boolean.TRUE.equals(baseFilter.get("fresh"));
+
+        Map<String, List<Snapshot.Job>> buckets = new LinkedHashMap<>();
+        for (TargetGroup tg : targets) {
+            buckets.put(tg.matchKey(), new ArrayList<>());
+        }
+        for (Snapshot.Job j : snap.jobs) {
+            if (j.lvTotal() <= 0) {
+                continue;
+            }
+            if ((bfCity != null && !bfCity.equals(j.city()))
+                    || (bfCat != null && !bfCat.equals(j.category()))
+                    || (bfTier != null && !bfTier.equals(j.tier()))
+                    || (bfEdu != null && !bfEdu.equals(j.educationLevel()))
+                    || (bfSkillId != null && !j.lv().containsKey(bfSkillId))
+                    || (bfFresh && !j.fresh())) {
+                continue;
+            }
+            String key = switch (dim) {
+                case "city" -> j.city();
+                case "category" -> j.category();
+                default -> j.tier();
+            };
+            List<Snapshot.Job> bucket = key == null ? null : buckets.get(key);
+            if (bucket != null) {
+                bucket.add(j);
+            }
+        }
+
+        Set<String> mine = userLevels.keySet();
+        List<Map<String, Object>> items = new ArrayList<>(targets.size());
+        Map<String, Object> bestItem = null;
+        int bestEligible = -1;
+        int bestTotal = -1;
+        for (TargetGroup tg : targets) {
+            List<Snapshot.Job> bucket = buckets.get(tg.matchKey());
+            int totalJobs = bucket.size();
+            int eligibleJobs = 0;
+            Map<String, Integer> unlockCnt = new HashMap<>();
+            for (Snapshot.Job j : bucket) {
+                if (j.eduRank() > myRank) {
+                    continue;
+                }
+                double s = JobService.score(j, mine);
+                if (s >= theta - 1e-9) {
+                    eligibleJobs++;
+                } else {
+                    double haveW = s * j.lvTotal();
+                    for (Map.Entry<String, Double> e : j.lv().entrySet()) {
+                        String sid = e.getKey();
+                        if (!mine.contains(sid) && (haveW + e.getValue()) / j.lvTotal() >= theta - 1e-9) {
+                            unlockCnt.merge(sid, 1, Integer::sum);
+                        }
+                    }
+                }
+            }
+            String bestSid = null;
+            int bestUnlock = 0;
+            double bestPen = -1.0;
+            for (Map.Entry<String, Integer> e : unlockCnt.entrySet()) {
+                String sid = e.getKey();
+                int cnt = e.getValue();
+                Snapshot.Market mk = snap.market.get(sid);
+                double pen = mk == null ? 0.0 : mk.pen();
+                if (cnt > bestUnlock
+                        || (cnt == bestUnlock && pen > bestPen)
+                        || (cnt == bestUnlock && pen == bestPen && (bestSid == null || sid.compareTo(bestSid) < 0))) {
+                    bestSid = sid;
+                    bestUnlock = cnt;
+                    bestPen = pen;
+                }
+            }
+            SkillDict.Skill gapSk = bestSid == null || snap.dict == null ? null : snap.dict.skill(bestSid);
+            String topGapSkill = bestSid == null ? null : (gapSk != null ? gapSk.name() : bestSid);
+            double eligibleRatio = totalJobs > 0 ? Rows.round((double) eligibleJobs / totalJobs, 4) : 0.0;
+
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("label", tg.label());
+            item.put("totalJobs", totalJobs);
+            item.put("eligibleJobs", eligibleJobs);
+            item.put("eligibleRatio", eligibleRatio);
+            item.put("topGapSkill", topGapSkill);
+            item.put("topGapUnlock", bestUnlock);
+            items.add(item);
+
+            if (bestItem == null || eligibleJobs > bestEligible || (eligibleJobs == bestEligible && totalJobs > bestTotal)) {
+                bestItem = item;
+                bestEligible = eligibleJobs;
+                bestTotal = totalJobs;
+            }
+        }
+
+        List<String> summaryParts = new ArrayList<>();
+        for (int i = 0; i < Math.min(3, items.size()); i++) {
+            Map<String, Object> it = items.get(i);
+            String lbl = Rows.str(it.get("label"));
+            int el = ((Number) it.get("eligibleJobs")).intValue();
+            int tot = ((Number) it.get("totalJobs")).intValue();
+            double ratio = ((Number) it.get("eligibleRatio")).doubleValue();
+            summaryParts.add(lbl + "可投 " + el + "/" + tot + " 岗（" + String.format(Locale.ROOT, "%.1f%%", ratio * 100.0) + "）");
+        }
+        String bestLabel = bestItem == null ? null : Rows.str(bestItem.get("label"));
+        String bestGap = bestItem == null ? null : Rows.str(bestItem.get("topGapSkill"));
+        int bestUnlock = bestItem == null ? 0 : ((Number) bestItem.get("topGapUnlock")).intValue();
+        String summary = "结合你的 " + userLevels.size() + " 项技能（" + edu + "，阈值 60%）：" + String.join("、", summaryParts)
+                + (bestGap != null && bestUnlock > 0
+                ? "；在" + bestLabel + "优先补齐 " + bestGap + " 可额外解锁 +" + bestUnlock + " 岗。"
+                : "。");
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("hasProfile", true);
+        out.put("ownedCount", userLevels.size());
+        out.put("educationLevel", edu);
+        out.put("theta", theta);
+        out.put("dim", dim);
+        out.put("summary", summary);
+        out.put("items", items);
+        return out;
+    }
+
+    private static String nonBlankOrNull(String s) {
+        return s == null || s.isBlank() ? null : s.strip();
     }
 
     @Transactional

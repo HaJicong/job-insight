@@ -214,6 +214,128 @@ public class JdService {
         return out;
     }
 
+    /** 最近 JD 解析历史（按 text_hash 去重，批量补齐缓存命中行的抽取结果，按当前技能档案实时重算匹配度；不存也不返原文）。 */
+    public List<Map<String, Object>> history(AuthUser user, Integer limitReq) {
+        if (user == null) {
+            throw ApiException.unauthorized("未登录");
+        }
+        int lim = Math.max(1, Math.min(20, limitReq == null ? 10 : limitReq));
+        int scanLimit = Math.max(60, lim * 5);
+        int dedupCap = Math.min(scanLimit, Math.max(lim * 2, lim + 10));
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT id, text_hash, method, category, result_json, cached, elapsed_ms, created_at "
+                        + "FROM jd_parse_record WHERE user_id = ? ORDER BY id DESC LIMIT ?",
+                user.id(), scanLimit);
+        if (rows == null || rows.isEmpty()) {
+            return List.of();
+        }
+        List<Map<String, Object>> deduped = new ArrayList<>();
+        Set<String> seenHash = new HashSet<>();
+        List<String> needHashes = new ArrayList<>();
+        for (Map<String, Object> r : rows) {
+            String hash = Rows.str(r.get("text_hash"));
+            if (hash == null || hash.isBlank() || !seenHash.add(hash)) {
+                continue;
+            }
+            deduped.add(r);
+            String rj = Rows.str(r.get("result_json"));
+            if (rj == null || rj.isBlank()) {
+                needHashes.add(hash);
+            }
+            if (deduped.size() >= dedupCap) {
+                break;
+            }
+        }
+        if (deduped.isEmpty()) {
+            return List.of();
+        }
+
+        Map<String, String> resolvedJson = new HashMap<>();
+        if (!needHashes.isEmpty()) {
+            List<Map<String, Object>> batch = named.queryForList(
+                    "SELECT text_hash, result_json FROM jd_parse_record WHERE text_hash IN (:hashes) AND result_json IS NOT NULL ORDER BY id DESC",
+                    Map.of("hashes", needHashes));
+            if (batch != null) {
+                for (Map<String, Object> br : batch) {
+                    String h = Rows.str(br.get("text_hash"));
+                    String rj = Rows.str(br.get("result_json"));
+                    if (h != null && rj != null && !rj.isBlank()) {
+                        resolvedJson.putIfAbsent(h, rj);
+                    }
+                }
+            }
+        }
+
+        Snapshot snap = index.get();
+        Map<String, String> userLevels = loadUserLevels(user.id());
+        List<Map<String, Object>> out = new ArrayList<>(Math.min(lim, deduped.size()));
+        for (Map<String, Object> r : deduped) {
+            if (out.size() >= lim) {
+                break;
+            }
+            String hash = Rows.str(r.get("text_hash"));
+            String rj = Rows.str(r.get("result_json"));
+            if (rj == null || rj.isBlank()) {
+                rj = resolvedJson.get(hash);
+            }
+            if (rj == null || rj.isBlank()) {
+                continue;
+            }
+            Map<String, Object> extraction = Rows.readJson(rj, new TypeReference<Map<String, Object>>() {
+            }, null);
+            if (extraction == null || !(extraction.get("skills") instanceof List<?> rawList)) {
+                continue;
+            }
+            List<Map<String, Object>> rawSkills = new ArrayList<>(rawList.size());
+            for (Object el : rawList) {
+                if (el instanceof Map<?, ?> sm) {
+                    Map<String, Object> copy = new LinkedHashMap<>();
+                    sm.forEach((k, v) -> copy.put(String.valueOf(k), v));
+                    rawSkills.add(copy);
+                }
+            }
+            List<Map<String, Object>> lensSkills = lens(snap, rawSkills, userLevels);
+            Map<String, Object> fit = computeFit(snap, rawSkills, userLevels);
+
+            List<String> topSkills = new ArrayList<>();
+            Set<String> seenName = new HashSet<>();
+            for (Map<String, Object> sk : lensSkills) {
+                String sName = Rows.str(sk.get("name"));
+                if ((sName == null || sName.isBlank()) && sk.get("skillId") != null) {
+                    SkillDict.Skill ds = snap.dict.skill(Rows.str(sk.get("skillId")));
+                    sName = ds != null ? ds.name() : Rows.str(sk.get("skillId"));
+                }
+                if (sName != null && !sName.isBlank() && seenName.add(sName)) {
+                    topSkills.add(sName);
+                    if (topSkills.size() >= 6) {
+                        break;
+                    }
+                }
+            }
+
+            String cat = Rows.str(r.get("category"));
+            if (cat == null || cat.isBlank()) {
+                cat = Rows.str(extraction.get("category"));
+            }
+            String catCn = (cat == null || cat.isBlank()) ? null : snap.categoryCn.get(cat);
+
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", Rows.lng(r.get("id")));
+            item.put("category", cat);
+            item.put("categoryCn", catCn);
+            item.put("method", Rows.str(r.get("method")));
+            item.put("cached", Rows.truthy(r.get("cached")));
+            item.put("elapsedMs", r.get("elapsed_ms") instanceof Number n ? n.intValue() : null);
+            item.put("createdAt", Rows.value(r.get("created_at")));
+            item.put("skillCount", lensSkills.size());
+            item.put("topSkills", topSkills);
+            item.put("skills", lensSkills);
+            item.put("fit", fit);
+            out.add(item);
+        }
+        return out;
+    }
+
     /** 按需生成简历优化、高频面试题与补齐行动计划（原文与证据仅在内存中处理，绝不落库或写日志）。 */
     public Map<String, Object> advice(AuthUser user, AdviceReq req) {
         if (req == null || req.skills() == null || req.skills().isEmpty() || req.skills().size() > 60) {
