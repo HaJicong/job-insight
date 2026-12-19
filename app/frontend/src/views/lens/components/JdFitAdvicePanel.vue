@@ -7,10 +7,10 @@
 import { computed, ref, watch } from 'vue';
 import { NButton, useMessage } from 'naive-ui';
 import {
-  CheckCircle2,
   ChevronDown,
   Cpu,
   Layers,
+  Loader2,
   PenLine,
   Plus,
   Route,
@@ -23,6 +23,7 @@ import { fetchJdAdvice } from '@/api/jd';
 import type { JdAdviceRes, JdFitSummary, LensSkill } from '@/api/types';
 import GlassCard from '@/components/common/GlassCard.vue';
 import GaugeRing from '@/components/common/GaugeRing.vue';
+import SegmentedRail, { type SegmentedTabItem } from '@/components/common/SegmentedRail.vue';
 import SkeletonBlock from '@/components/common/SkeletonBlock.vue';
 
 const props = withDefaults(
@@ -66,18 +67,80 @@ const gaugeColors = computed<[string, string]>(() => {
   return ['var(--risk)', 'var(--gap)'];
 });
 
+// ---------- Part A: 技能芯片行默认上限（6 项 + 展开/收起） ----------
+const CHIP_CAP = 6;
+const expandedRows = ref<{ have: boolean; req: boolean; pref: boolean }>({
+  have: false,
+  req: false,
+  pref: false,
+});
+
+const visibleHaveSkills = computed(() =>
+  expandedRows.value.have ? props.fit.haveSkills : props.fit.haveSkills.slice(0, CHIP_CAP),
+);
+const visibleMissingRequired = computed(() =>
+  expandedRows.value.req ? props.fit.missingRequired : props.fit.missingRequired.slice(0, CHIP_CAP),
+);
+const visibleMissingPreferred = computed(() =>
+  expandedRows.value.pref ? props.fit.missingPreferred : props.fit.missingPreferred.slice(0, CHIP_CAP),
+);
+
+const jdSkillSig = computed(() =>
+  props.skills.map((s) => `${s.skillId ?? s.name}:${s.level}`).join('|'),
+);
+watch(jdSkillSig, () => {
+  expandedRows.value = { have: false, req: false, pref: false };
+});
+
 // ---------- Part B: 按需建议 ----------
+type AdviceTab = 'resume' | 'interview';
 const loadingAdvice = ref(false);
 const advice = ref<JdAdviceRes | null>(null);
 const adviceOpen = ref(false);
+const adviceTab = ref<AdviceTab>('resume');
 const expandedQuestions = ref<Set<number>>(new Set([0]));
 let adviceSeq = 0;
+
+const adviceTabs = computed<SegmentedTabItem[]>(() => {
+  const a = advice.value;
+  if (!a) return [];
+  return [
+    {
+      key: 'resume',
+      label: '简历改写',
+      badge: a.resumeTips.length,
+      disabled: !a.resumeTips.length,
+    },
+    {
+      key: 'interview',
+      label: '面试突击',
+      badge: a.interviewQuestions.length,
+      disabled: !a.interviewQuestions.length,
+    },
+  ];
+});
+
+const effectiveAdviceTab = computed<AdviceTab | null>(() => {
+  const a = advice.value;
+  if (!a) return null;
+  const hasResume = a.resumeTips.length > 0;
+  const hasInterview = a.interviewQuestions.length > 0;
+  if (!hasResume && !hasInterview) return null;
+  if (adviceTab.value === 'resume' && !hasResume) return 'interview';
+  if (adviceTab.value === 'interview' && !hasInterview) return 'resume';
+  return adviceTab.value;
+});
+
+function onSwitchAdviceTab(key: string) {
+  if (key === 'resume' || key === 'interview') adviceTab.value = key;
+}
 
 function resetAdvice() {
   adviceSeq += 1;
   loadingAdvice.value = false;
   advice.value = null;
   adviceOpen.value = false;
+  adviceTab.value = 'resume';
   expandedQuestions.value = new Set([0]);
 }
 
@@ -118,6 +181,7 @@ async function onGenerateAdvice() {
     });
     if (mySeq !== adviceSeq) return;
     advice.value = res;
+    adviceTab.value = res.resumeTips.length ? 'resume' : 'interview';
     expandedQuestions.value = new Set(res.interviewQuestions.length ? [0] : []);
   } catch (e: unknown) {
     if (mySeq !== adviceSeq) return;
@@ -146,12 +210,8 @@ async function onGenerateAdvice() {
     title="个人契合度诊断"
     subtitle="结合你的个人技能档案与本 JD 必备/加分权重即时测算"
   >
-    <template #extra>
+    <template v-if="!fit.hasProfile || fit.matchScore == null" #extra>
       <span v-if="fit.hasProfile && fit.matchScore == null" class="fit-panel__tag" data-tone="neutral">未识别标准技能</span>
-      <span v-else-if="fit.hasProfile" class="fit-panel__tag" :data-tone="verdictTone">
-        <CheckCircle2 v-if="verdictTone === 'ok'" :size="12" />
-        {{ fit.verdict === 'strong' ? '建议直投' : fit.verdict === 'reach' ? '冲刺可投' : '建议先补短板' }}
-      </span>
       <span v-else class="fit-panel__tag" data-tone="neutral">未建档</span>
     </template>
 
@@ -218,7 +278,7 @@ async function onGenerateAdvice() {
             </span>
             <div class="fit-chips">
               <span
-                v-for="s in fit.haveSkills"
+                v-for="s in visibleHaveSkills"
                 :key="s.skillId"
                 class="fit-chip is-have"
               >
@@ -226,6 +286,14 @@ async function onGenerateAdvice() {
                 <span class="fit-chip__name">{{ s.skillName }}</span>
                 <span class="fit-chip__lv">{{ s.userLevel === 'proficient' ? '熟练' : '了解' }}</span>
               </span>
+              <button
+                v-if="fit.haveSkills.length > CHIP_CAP"
+                type="button"
+                class="fit-chip__more num"
+                @click="expandedRows.have = !expandedRows.have"
+              >
+                {{ expandedRows.have ? '收起' : `+${fit.haveSkills.length - CHIP_CAP} 展开` }}
+              </button>
               <span v-if="!fit.haveSkills.length" class="fit-row__empty">暂无已掌握项</span>
             </div>
           </div>
@@ -237,7 +305,7 @@ async function onGenerateAdvice() {
             </span>
             <div class="fit-chips">
               <span
-                v-for="s in fit.missingRequired"
+                v-for="s in visibleMissingRequired"
                 :key="s.skillId"
                 class="fit-chip is-missing-req"
               >
@@ -246,12 +314,23 @@ async function onGenerateAdvice() {
                 <button
                   type="button"
                   class="fit-chip__add"
+                  title="并入档案（了解）"
+                  :aria-label="`将 ${s.skillName} 并入个人档案`"
                   :disabled="addingSkillId === s.skillId"
                   @click="emit('addSkill', { skillId: s.skillId, skillName: s.skillName, categoryL1: s.categoryL1 })"
                 >
-                  <Plus :size="10" :stroke-width="2.6" />{{ addingSkillId === s.skillId ? '加入中…' : '并入档案' }}
+                  <Loader2 v-if="addingSkillId === s.skillId" :size="10" class="fit-spin" />
+                  <Plus v-else :size="11" :stroke-width="2.6" />
                 </button>
               </span>
+              <button
+                v-if="fit.missingRequired.length > CHIP_CAP"
+                type="button"
+                class="fit-chip__more num"
+                @click="expandedRows.req = !expandedRows.req"
+              >
+                {{ expandedRows.req ? '收起' : `+${fit.missingRequired.length - CHIP_CAP} 展开` }}
+              </button>
               <template v-if="!fit.missingRequired.length">
                 <span v-if="fit.requiredTotal > 0" class="fit-row__empty is-ok">必备技能已全部覆盖</span>
                 <span v-else class="fit-row__empty">该 JD 未识别到必备技能</span>
@@ -266,7 +345,7 @@ async function onGenerateAdvice() {
             </span>
             <div class="fit-chips">
               <span
-                v-for="s in fit.missingPreferred"
+                v-for="s in visibleMissingPreferred"
                 :key="s.skillId"
                 class="fit-chip is-missing-pref"
               >
@@ -274,12 +353,23 @@ async function onGenerateAdvice() {
                 <button
                   type="button"
                   class="fit-chip__add"
+                  title="并入档案（了解）"
+                  :aria-label="`将 ${s.skillName} 并入个人档案`"
                   :disabled="addingSkillId === s.skillId"
                   @click="emit('addSkill', { skillId: s.skillId, skillName: s.skillName, categoryL1: s.categoryL1 })"
                 >
-                  <Plus :size="10" :stroke-width="2.6" />{{ addingSkillId === s.skillId ? '加入中…' : '并入档案' }}
+                  <Loader2 v-if="addingSkillId === s.skillId" :size="10" class="fit-spin" />
+                  <Plus v-else :size="11" :stroke-width="2.6" />
                 </button>
               </span>
+              <button
+                v-if="fit.missingPreferred.length > CHIP_CAP"
+                type="button"
+                class="fit-chip__more num"
+                @click="expandedRows.pref = !expandedRows.pref"
+              >
+                {{ expandedRows.pref ? '收起' : `+${fit.missingPreferred.length - CHIP_CAP} 展开` }}
+              </button>
               <span v-if="!fit.missingPreferred.length" class="fit-row__empty">无加分缺口</span>
             </div>
           </div>
@@ -343,12 +433,27 @@ async function onGenerateAdvice() {
       <template v-else-if="advice">
         <p v-if="advice.summary" class="advice__summary">{{ advice.summary }}</p>
 
+        <!-- 2-tab 切换：简历改写 | 面试突击（任一为空时自动回退另一项） -->
+        <div v-if="effectiveAdviceTab" class="advice__tabs">
+          <SegmentedRail
+            :model-value="effectiveAdviceTab"
+            :items="adviceTabs"
+            size="sm"
+            id-prefix="jd-advice-tab"
+            panel-prefix="jd-advice-panel"
+            aria-label="简历改写与面试突击切换"
+            @update:model-value="onSwitchAdviceTab"
+          />
+        </div>
+
         <!-- 简历改写建议：2 列网格 -->
-        <section v-if="advice.resumeTips.length" class="advice__sec">
-          <header class="advice__sec-head">
-            <span>简历改写建议</span>
-            <b class="num">{{ advice.resumeTips.length }}</b>
-          </header>
+        <section
+          v-if="effectiveAdviceTab === 'resume' && advice.resumeTips.length"
+          id="jd-advice-panel-resume"
+          role="tabpanel"
+          aria-labelledby="jd-advice-tab-resume"
+          class="advice__sec"
+        >
           <div class="advice__tips">
             <article v-for="(item, idx) in advice.resumeTips" :key="`${item.skill}-${idx}`" class="advice__tip-card">
               <div class="advice__tip-skill">
@@ -361,11 +466,13 @@ async function onGenerateAdvice() {
         </section>
 
         <!-- 高频面试突击题：编号手风琴 -->
-        <section v-if="advice.interviewQuestions.length" class="advice__sec">
-          <header class="advice__sec-head">
-            <span>高频面试突击题</span>
-            <b class="num">{{ advice.interviewQuestions.length }}</b>
-          </header>
+        <section
+          v-else-if="effectiveAdviceTab === 'interview' && advice.interviewQuestions.length"
+          id="jd-advice-panel-interview"
+          role="tabpanel"
+          aria-labelledby="jd-advice-tab-interview"
+          class="advice__sec"
+        >
           <ol class="advice__qs">
             <li
               v-for="(q, idx) in advice.interviewQuestions"
@@ -663,15 +770,15 @@ async function onGenerateAdvice() {
   color: var(--gap);
 }
 .fit-chip__add {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 18px;
   height: 18px;
-  padding: 0 5px;
+  padding: 0;
   border-radius: 4px;
   border: 1px solid var(--line-strong);
   background: var(--surface-1, var(--surface));
-  font-size: 10.5px;
   color: var(--text-2);
   cursor: pointer;
   transition:
@@ -687,6 +794,34 @@ async function onGenerateAdvice() {
 .fit-chip__add:disabled {
   opacity: 0.55;
   cursor: wait;
+}
+.fit-chip__more {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--line-strong);
+  background: transparent;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-2);
+  cursor: pointer;
+  transition:
+    color var(--dur-1) var(--ease),
+    border-color var(--dur-1) var(--ease),
+    background var(--dur-1) var(--ease);
+}
+.fit-chip__more:hover {
+  color: var(--brand);
+  border-color: color-mix(in srgb, var(--brand) 52%, var(--line-strong));
+  background: color-mix(in srgb, var(--brand) 8%, transparent);
+}
+.fit-spin {
+  animation: fit-spin 900ms linear infinite;
+}
+@keyframes fit-spin {
+  to { transform: rotate(360deg); }
 }
 
 /* 操作行 */
@@ -803,26 +938,14 @@ async function onGenerateAdvice() {
   color: var(--text-1);
 }
 
+.advice__tabs {
+  display: flex;
+  align-items: center;
+}
 .advice__sec {
   display: flex;
   flex-direction: column;
   gap: 8px;
-}
-.advice__sec-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text-2);
-}
-.advice__sec-head b {
-  padding: 0 6px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-sunken);
-  border: 1px solid var(--line);
-  font-size: 11px;
-  color: var(--text-3);
 }
 
 /* 简历改写 2 列网格 */

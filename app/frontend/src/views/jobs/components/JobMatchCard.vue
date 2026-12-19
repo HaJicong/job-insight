@@ -70,6 +70,27 @@ const segments = computed(() => [
   ...props.job.missing.filter((m) => m.required).map((m) => ({ name: m.skillName, kind: 'miss-req' as const })),
   ...props.job.missing.filter((m) => !m.required).map((m) => ({ name: m.skillName, kind: 'miss-pref' as const })),
 ]);
+
+/** 卡片芯片最多展示 8 枚（已具备优先最多占 5 席，其余按缺失必备→加分补齐），保持双列行高均衡 */
+const MAX_VISIBLE_CHIPS = 8;
+const sortedMissing = computed(() => [
+  ...props.job.missing.filter((m) => m.required),
+  ...props.job.missing.filter((m) => !m.required),
+]);
+const visibleHave = computed(() => {
+  const maxHave = Math.max(5, MAX_VISIBLE_CHIPS - sortedMissing.value.length);
+  return props.job.have.slice(0, maxHave);
+});
+const visibleMissing = computed(() => {
+  const remain = Math.max(0, MAX_VISIBLE_CHIPS - visibleHave.value.length);
+  return sortedMissing.value.slice(0, remain);
+});
+const hiddenSkillNames = computed(() => [
+  ...props.job.have.slice(visibleHave.value.length),
+  ...sortedMissing.value.slice(visibleMissing.value.length).map((m) => m.skillName),
+]);
+const hiddenSkillCount = computed(() => hiddenSkillNames.value.length);
+
 const l1Of = (name: string) => dims.skillByName.get(name)?.categoryL1 ?? null;
 </script>
 
@@ -124,11 +145,11 @@ const l1Of = (name: string) => dims.skillByName.get(name)?.categoryL1 ?? null;
     </div>
 
     <div class="jm-card__flags">
-      <span v-if="isHigh" class="flag is-high"><Award :size="12" />高匹配优选</span>
-      <span v-if="eligible" class="flag is-ok"><Check :size="12" :stroke-width="3" />可投</span>
-      <span v-if="job.isFreshFriendly" class="flag is-brand"><Sparkles :size="12" />应届友好</span>
-      <span v-if="job.expWarn" class="flag is-gap"><AlertTriangle :size="12" />经验门槛偏高</span>
-      <span v-if="!job.eduOk" class="flag is-risk"><GraduationCap :size="12" />学历不达标（要求{{ job.educationLevel }}）</span>
+      <span v-if="isHigh" class="flag is-high"><Award :size="11" />高匹配优选</span>
+      <span v-if="eligible" class="flag is-ok"><Check :size="11" :stroke-width="3" />可投</span>
+      <span v-if="job.isFreshFriendly" class="flag is-brand"><Sparkles :size="11" />应届友好</span>
+      <span v-if="job.expWarn" class="flag is-gap"><AlertTriangle :size="11" />经验门槛偏高</span>
+      <span v-if="!job.eduOk" class="flag is-risk"><GraduationCap :size="11" />学历不达标（要求{{ job.educationLevel }}）</span>
       <span class="flag is-muted">{{ job.categoryCn }}</span>
     </div>
 
@@ -147,8 +168,22 @@ const l1Of = (name: string) => dims.skillByName.get(name)?.categoryL1 ?? null;
         <span class="is-miss">缺失 {{ job.missing.length }}</span>
       </div>
       <div class="jm-card__chips">
-        <SkillChip v-for="n in job.have" :key="`h-${n}`" :name="n" :l1="l1Of(n)" status="have" size="sm" />
-        <SkillChip v-for="m in job.missing" :key="`m-${m.skillId}`" :name="m.skillName" status="missing" size="sm" :level="m.required ? 'required' : undefined" />
+        <SkillChip v-for="n in visibleHave" :key="`h-${n}`" :name="n" :l1="l1Of(n)" status="have" size="sm" />
+        <SkillChip
+          v-for="m in visibleMissing"
+          :key="`m-${m.skillId}`"
+          :name="m.skillName"
+          status="missing"
+          size="sm"
+          :level="m.required ? 'required' : undefined"
+        />
+        <span
+          v-if="hiddenSkillCount > 0"
+          class="jm-chip-more num"
+          :title="`其余 ${hiddenSkillCount} 项技能：${hiddenSkillNames.join('、')}（点击卡片查看详情）`"
+        >
+          +{{ hiddenSkillCount }} 项
+        </span>
       </div>
     </div>
 
@@ -366,39 +401,42 @@ const l1Of = (name: string) => dims.skillByName.get(name)?.categoryL1 ?? null;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 22px;
-  padding: 0 8px;
+  height: 20px;
+  padding: 0 7px;
   border-radius: 999px;
   border: 1px solid var(--line);
   background: var(--surface-sunken);
   font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
   color: var(--text-2);
+  white-space: nowrap;
 }
 .flag.is-high {
   font-weight: 600;
   color: var(--text-1);
-  border-color: color-mix(in srgb, var(--brand) 48%, var(--line));
-  background: color-mix(in srgb, var(--brand) 14%, var(--surface-sunken));
+  border-color: color-mix(in srgb, var(--brand) 38%, transparent);
+  background: color-mix(in srgb, var(--brand) 12%, transparent);
 }
 .flag.is-ok {
   color: var(--ok);
-  border-color: color-mix(in srgb, var(--ok) 45%, transparent);
+  border-color: color-mix(in srgb, var(--ok) 34%, transparent);
   background: color-mix(in srgb, var(--ok) 10%, transparent);
 }
 .flag.is-brand {
   color: var(--brand);
-  border-color: color-mix(in srgb, var(--brand) 40%, transparent);
-  background: color-mix(in srgb, var(--brand) 8%, transparent);
+  border-color: color-mix(in srgb, var(--brand) 34%, transparent);
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
 }
 .flag.is-gap {
   color: var(--gap);
-  border-color: color-mix(in srgb, var(--gap) 45%, transparent);
-  background: color-mix(in srgb, var(--gap) 8%, transparent);
+  border-color: color-mix(in srgb, var(--gap) 34%, transparent);
+  background: color-mix(in srgb, var(--gap) 10%, transparent);
 }
 .flag.is-risk {
   color: var(--risk);
-  border-color: color-mix(in srgb, var(--risk) 45%, transparent);
-  background: color-mix(in srgb, var(--risk) 8%, transparent);
+  border-color: color-mix(in srgb, var(--risk) 34%, transparent);
+  background: color-mix(in srgb, var(--risk) 10%, transparent);
 }
 .flag.is-muted {
   color: var(--text-3);
@@ -454,7 +492,22 @@ const l1Of = (name: string) => dims.skillByName.get(name)?.categoryL1 ?? null;
   grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
+}
+.jm-chip-more {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-sunken);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--text-3);
+  white-space: nowrap;
 }
 
 /* 底部操作栏：对齐卡底，隔离卡片点击 */

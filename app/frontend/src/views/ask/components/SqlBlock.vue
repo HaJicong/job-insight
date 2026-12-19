@@ -244,4 +244,25 @@ async function copy() {
 .t-ident { color: var(--text-1); font-weight: 600; }
 .t-comment { color: var(--text-3); font-style: italic; }
 .t-punct { color: var(--text-2); }
+
+/* ========== Round 4: Obsidian SQL Terminal Overrides ========== */
+html[data-theme='obsidian'] .sql {
+  background: var(--surface-sunken);
+  box-shadow: none;
+}
+html[data-theme='obsidian'] .sql__head {
+  background: var(--surface-2);
+}
+html[data-theme='obsidian'] .sql__dots i.is-red,
+html[data-theme='obsidian'] .sql__dots i.is-amber,
+html[data-theme='obsidian'] .sql__dots i.is-green {
+  box-shadow: none;
+}
+html[data-theme='obsidian'] .sql__copy {
+  border-color: var(--line);
+  background: var(--surface-sunken);
+}
+html[data-theme='obsidian'] .t-view {
+  text-shadow: none;
+}
 </style>

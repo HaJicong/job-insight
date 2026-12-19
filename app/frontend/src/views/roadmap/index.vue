@@ -13,15 +13,20 @@ import { useDebounceFn } from '@vueuse/core';
 import type { EChartsOption, LineSeriesOption } from 'echarts';
 import {
   AlertTriangle,
+  Award,
   BarChart3,
+  BookOpen,
   CalendarRange,
   Check,
   ChevronDown,
   ChevronRight,
   Clock3,
+  Crosshair,
   Database,
   Flag,
   Layers,
+  Loader2,
+  RotateCcw,
   Route,
   Server,
   Sparkles,
@@ -30,7 +35,7 @@ import {
   TrendingUp,
   Zap,
 } from 'lucide-vue-next';
-import type { LearningPlan, Profile, ProfileSkill } from '@/api/types';
+import type { LearningPlan, PlanItem, Proficiency, Profile, ProfileSkill } from '@/api/types';
 import PageHeader from '@/components/common/PageHeader.vue';
 import GlassCard from '@/components/common/GlassCard.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
@@ -39,6 +44,7 @@ import SkillChip from '@/components/common/SkillChip.vue';
 import BaseChart from '@/components/charts/BaseChart.vue';
 import CountUpNumber from '@/components/effects/CountUpNumber.vue';
 import MetroRoute from './components/MetroRoute.vue';
+import SkillSprintDrawer from './components/SkillSprintDrawer.vue';
 import GoldenStacksPanel from '@/views/check/components/GoldenStacksPanel.vue';
 import { regionLabel } from '@/components/job/labels';
 import { useCareerStore } from '@/stores/career';
@@ -63,8 +69,35 @@ const planning = ref(false);
 const weeks = ref(8);
 const hoursPerWeek = ref(12);
 const togglingId = ref<number | null>(null);
+const promotingSkillId = ref<string | null>(null);
 const activeStage = ref<number | null>(null);
 const stacksOpen = ref(true);
+
+function parseFocusQuery(raw: unknown): string[] {
+  const val = Array.isArray(raw) ? raw[0] : raw;
+  if (typeof val !== 'string' || !val.trim()) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const part of val.split(',')) {
+    const id = part.trim();
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+    if (out.length >= 10) break;
+  }
+  return out;
+}
+
+const focusSkillIds = ref<string[]>(parseFocusQuery(route.query.focusSkills));
+
+interface GuideTarget {
+  skillId: string;
+  skillName: string;
+  done: boolean;
+  profileLevel: Proficiency | null;
+}
+const guideOpen = ref(false);
+const guideTarget = ref<GuideTarget | null>(null);
 
 const theta = computed(() => {
   const t = Number(route.query.theta);
@@ -98,8 +131,14 @@ async function generate() {
       theta: theta.value,
       weeks: weeks.value,
       hoursPerWeek: hoursPerWeek.value,
+      focusSkillIds: focusSkillIds.value.length ? [...focusSkillIds.value] : undefined,
     });
-    if (my === seq) plan.value = p;
+    if (my === seq) {
+      plan.value = p;
+      if (p.focusSkillIds !== undefined) {
+        focusSkillIds.value = [...p.focusSkillIds];
+      }
+    }
   } catch (e) {
     if (my === seq) message.error((e as Error).message);
   } finally {
@@ -108,6 +147,16 @@ async function generate() {
 }
 const regenerate = useDebounceFn(generate, 400);
 
+async function clearFocusSprint() {
+  focusSkillIds.value = [];
+  if (route.query.focusSkills !== undefined) {
+    const nextQuery = { ...route.query };
+    delete nextQuery.focusSkills;
+    await router.replace({ query: nextQuery });
+  }
+  if (profileReady.value) await generate();
+}
+
 /** 滑块变化 → 防抖重排（初始化赋值、与当前路线参数相同时不触发，避免无谓覆盖已勾选的进度） */
 let ready = false;
 watch([weeks, hoursPerWeek], ([w, h]) => {
@@ -115,14 +164,44 @@ watch([weeks, hoursPerWeek], ([w, h]) => {
   void regenerate();
 });
 
+watch(
+  () => route.query.focusSkills,
+  (raw) => {
+    if (!ready) return;
+    const next = parseFocusQuery(raw);
+    if (!next.length || next.join(',') === focusSkillIds.value.join(',')) return;
+    focusSkillIds.value = next;
+    if (profileReady.value) void generate();
+  },
+);
+
+watch(
+  () => [career.profile, career.plan] as const,
+  ([nextProfile, nextPlan]) => {
+    if (!ready || loading.value || planning.value || togglingId.value != null) return;
+    if (nextProfile && nextProfile !== profile.value) profile.value = nextProfile;
+    if (nextPlan && nextPlan !== plan.value) {
+      plan.value = nextPlan;
+      weeks.value = nextPlan.weeks;
+      hoursPerWeek.value = nextPlan.hoursPerWeek;
+      if (nextPlan.focusSkillIds !== undefined) {
+        focusSkillIds.value = [...nextPlan.focusSkillIds];
+      }
+    }
+  },
+);
+
 async function load(force = false) {
+  ready = false;
   loading.value = true;
   loadError.value = '';
+  const queryFocus = parseFocusQuery(route.query.focusSkills);
   try {
     const [p, cur] = await Promise.all([
       career.loadProfile(force),
       career.loadCurrentPlan(force),
       dims.loadDims().catch(() => null),
+      dims.loadSkills().catch(() => null),
     ]);
     profile.value = p;
     // 后端在路线上附带了生成时的目标（契约外字段）；与档案目标不一致说明档案改过，按新目标重排
@@ -132,25 +211,114 @@ async function load(force = false) {
       weeks.value = cur.weeks;
       hoursPerWeek.value = cur.hoursPerWeek;
     }
+    if (queryFocus.length) {
+      focusSkillIds.value = queryFocus;
+    } else if (!stale && cur?.focusSkillIds?.length) {
+      focusSkillIds.value = [...cur.focusSkillIds];
+    } else {
+      focusSkillIds.value = [];
+    }
     plan.value = stale ? null : cur;
-    if ((!cur || stale || theta.value != null) && profileReady.value) await generate();
+    if ((!cur || stale || theta.value != null || queryFocus.length > 0) && profileReady.value) await generate();
   } catch (e) {
     loadError.value = (e as Error).message;
   } finally {
     loading.value = false;
+    await nextTick();
     ready = true;
+  }
+}
+
+function itemProfileLevel(it: PlanItem): Proficiency | null {
+  if (it.profileLevel !== undefined) return it.profileLevel;
+  return profile.value?.skills.find((s) => s.skillId === it.skillId)?.level ?? null;
+}
+
+function syncPlanAfterPromote(skillId: string) {
+  if (career.plan) {
+    plan.value = career.plan;
+  } else if (plan.value) {
+    plan.value = {
+      ...plan.value,
+      stages: plan.value.stages.map((s) => ({
+        ...s,
+        items: s.items.map((it) => (it.skillId === skillId ? { ...it, profileLevel: 'proficient' } : it)),
+      })),
+    };
+  }
+  if (guideTarget.value?.skillId === skillId) {
+    guideTarget.value = { ...guideTarget.value, profileLevel: 'proficient' };
+  }
+}
+
+async function promoteItem(it: PlanItem) {
+  if (promotingSkillId.value) return;
+  promotingSkillId.value = it.skillId;
+  try {
+    const updatedProfile = await career.promoteSkillAndSync(it.skillId);
+    profile.value = updatedProfile;
+    syncPlanAfterPromote(it.skillId);
+    message.success(`已将「${it.skillName}」晋升为熟练掌握（权重 1.0）`);
+  } catch (e) {
+    message.error((e as Error).message);
+  } finally {
+    promotingSkillId.value = null;
+  }
+}
+
+function openGuide(it: PlanItem) {
+  guideTarget.value = {
+    skillId: it.skillId,
+    skillName: it.skillName,
+    done: it.done,
+    profileLevel: itemProfileLevel(it),
+  };
+  guideOpen.value = true;
+}
+
+async function onSkillPromoted(skillId: string) {
+  if (career.profile) profile.value = career.profile;
+  syncPlanAfterPromote(skillId);
+  const targetItem = plan.value?.stages.flatMap((s) => s.items).find((it) => it.skillId === skillId);
+  if (targetItem && !targetItem.done && targetItem.itemId != null) {
+    const itemId = targetItem.itemId;
+    togglingId.value = itemId;
+    try {
+      plan.value = await career.togglePlanItemAndSync(itemId);
+      if (guideTarget.value?.skillId === skillId) {
+        guideTarget.value = { ...guideTarget.value, done: true, profileLevel: 'proficient' };
+      }
+      const myProfileSeq = ++profileSeq;
+      void career
+        .loadProfile(true)
+        .then((p) => {
+          if (myProfileSeq === profileSeq) profile.value = p;
+        })
+        .catch(() => undefined);
+    } catch {
+      // 晋升已写入档案，若自动勾选失败不阻塞抽屉关闭，用户仍可手动勾选
+    } finally {
+      if (togglingId.value === itemId) togglingId.value = null;
+    }
   }
 }
 
 let profileSeq = 0;
 
-async function toggle(itemId: number | undefined, name: string, done: boolean) {
+async function toggle(it: PlanItem) {
+  const itemId = it.itemId;
   if (itemId == null) return;
+  const wasDone = it.done;
+  const prevLevel = itemProfileLevel(it);
   togglingId.value = itemId;
   try {
     plan.value = await career.togglePlanItemAndSync(itemId);
-    if (!done) {
-      message.success(`已完成「${name}」，已以「了解」加入技能档案`);
+    if (!wasDone) {
+      message.success(
+        prevLevel === 'proficient'
+          ? `已完成「${it.skillName}」（档案已为熟练掌握）`
+          : `已完成「${it.skillName}」，已以「了解」加入技能档案`,
+      );
       const myProfileSeq = ++profileSeq;
       void career
         .loadProfile(true)
@@ -168,6 +336,18 @@ async function toggle(itemId: number | undefined, name: string, done: boolean) {
 
 // ---------- 汇总 ----------
 const items = computed(() => plan.value?.stages.flatMap((s) => s.items) ?? []);
+const focusSkillChips = computed(() =>
+  focusSkillIds.value.map((id) => {
+    const fromDict = dims.skillById.get(id);
+    const fromPlan = items.value.find((it) => it.skillId === id);
+    const fromProfile = profile.value?.skills.find((s) => s.skillId === id);
+    return {
+      skillId: id,
+      skillName: fromDict?.skillName ?? fromPlan?.skillName ?? fromProfile?.skillName ?? id,
+      categoryL1: fromDict?.categoryL1 ?? fromPlan?.categoryL1 ?? fromProfile?.categoryL1 ?? null,
+    };
+  }),
+);
 const doneCnt = computed(() => items.value.filter((i) => i.done).length);
 const totalHours = computed(() => plan.value?.stages.reduce((a, s) => a + s.hours, 0) ?? 0);
 const finalEligible = computed(() => {
@@ -455,6 +635,27 @@ onMounted(() => {
         </p>
       </GlassCard>
 
+      <!-- 定向冲刺优先技能条 -->
+      <div v-if="focusSkillIds.length" class="rm__focus-bar" role="status">
+        <div class="rm__focus-main">
+          <span class="rm__focus-label"><Crosshair :size="14" />定向冲刺优先技能：</span>
+          <div class="rm__focus-chips">
+            <span
+              v-for="sk in focusSkillChips"
+              :key="sk.skillId"
+              class="rm__focus-chip"
+              :style="{ '--fc': colorOfL1(sk.categoryL1) }"
+            >
+              <i aria-hidden="true" />{{ sk.skillName }}
+            </span>
+          </div>
+        </div>
+        <n-button size="tiny" quaternary :disabled="planning" @click="clearFocusSprint">
+          <template #icon><RotateCcw :size="12" /></template>
+          恢复默认全局排课
+        </n-button>
+      </div>
+
       <EmptyState v-if="!plan && planning" :icon="Route" title="正在为你生成路线" description="按缺口优先级与前置依赖排阶段，并逐阶段重算可投岗位" />
       <GlassCard v-else-if="plan && !plan.stages.length" class="rm__guide">
         <EmptyState :icon="Flag" title="这段时间里排不出路线" :description="`在 ${weeks} 周 × 每周 ${hoursPerWeek} 小时内装不下任何一项缺口技能，或者目标岗位群已没有明显缺口。可以加大周数 / 学时，或回到体检确认缺口。`">
@@ -503,12 +704,38 @@ onMounted(() => {
                   :checked="it.done"
                   :disabled="it.itemId == null || togglingId != null"
                   :aria-label="`标记 ${it.skillName} 完成`"
-                  @update:checked="toggle(it.itemId, it.skillName, it.done)"
+                  @update:checked="toggle(it)"
                 />
                 <SkillChip :name="it.skillName" :l1="it.categoryL1" :status="it.done ? 'have' : 'neutral'" size="sm" />
                 <span class="rm-stage__hours num">{{ it.hours }} 学时</span>
-                <span v-if="it.done" class="rm-stage__done-tag"><Check :size="11" :stroke-width="3" />已完成</span>
+                <span v-if="itemProfileLevel(it) === 'proficient'" class="rm-stage__prof-tag">
+                  <Award :size="11" />已熟练
+                </span>
+                <span v-else-if="it.done" class="rm-stage__done-tag">
+                  <Check :size="11" :stroke-width="3" />已完成
+                </span>
                 <span v-if="it.prereqs.length" class="rm-stage__pre">前置：{{ it.prereqs.join('、') }}</span>
+                <span class="rm-stage__acts">
+                  <button
+                    v-if="it.done && itemProfileLevel(it) !== 'proficient'"
+                    type="button"
+                    class="rm-stage__act is-promote"
+                    :disabled="promotingSkillId != null"
+                    @click="promoteItem(it)"
+                  >
+                    <Loader2 v-if="promotingSkillId === it.skillId" :size="11" class="rm-spin" />
+                    <Award v-else :size="11" />
+                    <span>晋升熟练</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="rm-stage__act"
+                    @click="openGuide(it)"
+                  >
+                    <BookOpen :size="11" />
+                    <span>实战指南</span>
+                  </button>
+                </span>
               </li>
             </ul>
           </article>
@@ -544,6 +771,16 @@ onMounted(() => {
         </GlassCard>
       </template>
     </template>
+
+    <SkillSprintDrawer
+      v-model:show="guideOpen"
+      :skill-id="guideTarget?.skillId ?? null"
+      :skill-name="guideTarget?.skillName"
+      :category="profile?.target?.category"
+      :done="guideTarget?.done"
+      :profile-level="guideTarget?.profileLevel ?? null"
+      @promoted="onSkillPromoted"
+    />
   </div>
 </template>
 
@@ -812,9 +1049,9 @@ onMounted(() => {
   align-items: baseline;
   gap: 4px;
   font-family: var(--font-num-cond);
-  font-size: var(--fs-28);
+  font-size: clamp(22px, 1.8vw, 28px);
   font-weight: 600;
-  line-height: 34px;
+  line-height: 1.25;
   color: var(--text-1);
   white-space: nowrap;
 }
@@ -868,6 +1105,59 @@ onMounted(() => {
   background: var(--brand);
   box-shadow: 0 0 8px var(--brand);
   animation: pulse 1s ease-in-out infinite;
+}
+.rm__focus-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  margin-bottom: var(--gutter);
+  padding: 10px 14px;
+  border-radius: var(--radius-ctl);
+  border: 1px solid color-mix(in srgb, var(--brand) 38%, var(--line));
+  background: color-mix(in srgb, var(--brand) 8%, var(--surface-1, var(--surface)));
+}
+.rm__focus-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  min-width: 0;
+}
+.rm__focus-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--brand);
+  white-space: nowrap;
+}
+.rm__focus-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.rm__focus-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 23px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--fc, var(--brand)) 40%, var(--line));
+  background: var(--surface-sunken);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-1);
+}
+.rm__focus-chip i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--fc, var(--brand));
 }
 .rm__main {
   display: grid;
@@ -999,14 +1289,14 @@ onMounted(() => {
     background var(--dur-2) var(--ease);
 }
 .rm-stage__items li.is-done {
-  opacity: 0.72;
   background: color-mix(in srgb, var(--ok) 7%, transparent);
 }
 .rm-stage__hours {
   font-size: var(--fs-12);
   color: var(--text-2);
 }
-.rm-stage__done-tag {
+.rm-stage__done-tag,
+.rm-stage__prof-tag {
   display: inline-flex;
   align-items: center;
   gap: 3px;
@@ -1014,16 +1304,69 @@ onMounted(() => {
   border-radius: 999px;
   border: 1px solid color-mix(in srgb, var(--ok) 45%, transparent);
   background: color-mix(in srgb, var(--ok) 14%, transparent);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 500;
   color: var(--ok);
+}
+.rm-stage__prof-tag {
+  font-weight: 600;
 }
 .rm-stage__pre {
   font-size: 12px;
   color: var(--text-2);
 }
 .rm-stage__items li.is-done .rm-stage__hours,
-.rm-stage__items li.is-done .rm-stage__pre { text-decoration: line-through; }
+.rm-stage__items li.is-done .rm-stage__pre {
+  opacity: 0.7;
+  text-decoration: line-through;
+}
+.rm-stage__acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.rm-stage__act {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 23px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-sunken);
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-1) var(--ease),
+    background var(--dur-1) var(--ease),
+    color var(--dur-1) var(--ease);
+}
+.rm-stage__act:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--brand) 52%, var(--line));
+  background: color-mix(in srgb, var(--brand) 10%, var(--surface-2, var(--bg-2)));
+  color: var(--brand);
+}
+.rm-stage__act.is-promote {
+  border-color: color-mix(in srgb, var(--ok) 44%, var(--line));
+  background: color-mix(in srgb, var(--ok) 10%, var(--surface-sunken));
+  color: var(--ok);
+}
+.rm-stage__act.is-promote:hover:not(:disabled) {
+  border-color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 18%, var(--surface-sunken));
+  color: var(--ok);
+}
+.rm-stage__act:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.rm-spin {
+  animation: rm-spin 900ms linear infinite;
+}
 /* F4 黄金技术栈折叠参考区 */
 .rm__stacks {
   margin-top: var(--gutter);
@@ -1078,5 +1421,8 @@ onMounted(() => {
 }
 @keyframes pulse {
   50% { opacity: 0.3; }
+}
+@keyframes rm-spin {
+  to { transform: rotate(360deg); }
 }
 </style>

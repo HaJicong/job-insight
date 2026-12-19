@@ -5,13 +5,14 @@
  * 实时对比模拟前后匹配度、可投岗位、中位月薪与 P25–Median–P75 薪资带，并展示新解锁岗位样本。
  */
 import { computed, onMounted, ref, watch } from 'vue';
-import { NButton, NSelect, useMessage, type SelectOption } from 'naive-ui';
+import { NButton, NSelect, NTooltip, useMessage, type SelectOption } from 'naive-ui';
 import { useDebounceFn } from '@vueuse/core';
 import {
   AlertTriangle,
   ArrowRight,
   Briefcase,
   Check,
+  Info,
   MapPin,
   Plus,
   RotateCcw,
@@ -47,7 +48,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   openJob: [jobId: string];
-  goRoadmap: [theta: number];
+  goRoadmap: [theta: number, focusSkillIds: string[]];
 }>();
 
 const dims = useDimsStore();
@@ -93,30 +94,15 @@ const skillOptions = computed<SelectOption[]>(() => {
   const full = selectedAddIds.value.length >= MAX_ADD_SKILLS;
   const q = skillQuery.value.trim().toLowerCase();
   const out: SelectOption[] = [];
-  const seen = new Set<string>();
 
   for (const s of dims.skills) {
     if (q && !s.skillName.toLowerCase().includes(q)) continue;
     out.push({
       label: s.skillName,
       value: s.skillId,
-      disabled: owned.has(s.skillId) || (full && !picked.has(s.skillId)),
+      disabled: owned.has(s.skillId) || picked.has(s.skillId) || full,
     });
-    seen.add(s.skillId);
     if (out.length >= MAX_SKILL_OPTIONS) break;
-  }
-
-  for (const id of selectedAddIds.value) {
-    if (seen.has(id)) continue;
-    const fromDict = dims.skillById.get(id);
-    const fromGap = props.gaps.find((g) => g.skillId === id);
-    const fromRes = result.value?.delta.addedSkills.find((s) => s.skillId === id);
-    out.push({
-      label: fromDict?.skillName ?? fromGap?.skillName ?? fromRes?.skillName ?? id,
-      value: id,
-      disabled: owned.has(id),
-    });
-    seen.add(id);
   }
 
   return out;
@@ -168,8 +154,15 @@ function setSelectedIds(nextIds: string[]) {
   selectedAddIds.value = deduped;
 }
 
-function onSelectSkills(val: unknown) {
-  setSelectedIds(Array.isArray(val) ? val.map(String) : []);
+function onPickSingleSkill(val: string | null) {
+  skillQuery.value = '';
+  if (!val) return;
+  if (ownedSet.value.has(val) || selectedAddIds.value.includes(val)) return;
+  if (selectedAddIds.value.length >= MAX_ADD_SKILLS) {
+    message.warning(`最多同时模拟新增 ${MAX_ADD_SKILLS} 项技能`);
+    return;
+  }
+  setSelectedIds([...selectedAddIds.value, val]);
 }
 
 function toggleQuickGap(skillId: string) {
@@ -389,8 +382,34 @@ function rangeGeometry(state: SimState) {
   };
 }
 
+function formatCompactSalaryDelta(delta: number): string {
+  const sign = delta > 0 ? '+' : '-';
+  const abs = Math.abs(delta);
+  if (abs >= 10_000) return `${sign}¥${(abs / 10_000).toFixed(2).replace(/\.?0+$/, '')}万`;
+  if (abs >= 1_000) return `${sign}¥${(abs / 1_000).toFixed(1).replace(/\.0$/, '')}k`;
+  return `${sign}¥${Math.round(abs)}`;
+}
+
 const beforeGeom = computed(() => (result.value ? rangeGeometry(result.value.before) : null));
 const afterGeom = computed(() => (result.value ? rangeGeometry(result.value.after) : null));
+
+const medianBridge = computed(() => {
+  const b = beforeGeom.value;
+  const a = afterGeom.value;
+  const delta = result.value?.delta.salaryMedianDelta;
+  if (!b || !a || delta == null || !Number.isFinite(delta) || Math.abs(delta) < 1) return null;
+  const left = Math.min(b.median, a.median);
+  const right = Math.max(b.median, a.median);
+  return {
+    left,
+    width: Math.max(0.6, right - left),
+    mid: Math.max(9, Math.min(91, (left + right) / 2)),
+    beforeX: b.median,
+    afterX: a.median,
+    isUp: delta > 0,
+    label: formatCompactSalaryDelta(delta),
+  };
+});
 </script>
 
 <template>
@@ -465,17 +484,20 @@ const afterGeom = computed(() => (result.value ? rangeGeometry(result.value.afte
                 </span>
               </div>
               <n-select
-                :value="selectedAddIds"
+                :value="null"
                 :options="skillOptions"
-                multiple
                 filterable
                 remote
                 clearable
-                :max-tag-count="3"
-                placeholder="从全量技能字典搜索并添加（最多 5 项）"
+                :disabled="selectedAddIds.length >= MAX_ADD_SKILLS"
+                :placeholder="
+                  selectedAddIds.length >= MAX_ADD_SKILLS
+                    ? `已达上限（最多 ${MAX_ADD_SKILLS} 项）`
+                    : '从全量技能字典搜索并添加（最多 5 项）'
+                "
                 @search="(q: string) => (skillQuery = q)"
                 @update:show="(show: boolean) => { if (!show) skillQuery = ''; }"
-                @update:value="onSelectSkills"
+                @update:value="onPickSingleSkill"
               />
             </div>
 
@@ -630,13 +652,25 @@ const afterGeom = computed(() => (result.value ? rangeGeometry(result.value.afte
                   每 15h 解锁 {{ result.delta.unlockPer15h.toFixed(1) }} 岗
                 </template>
                 <template v-else-if="hasRegionOrEduOverride">
-                  ROI — · 跨地区/学历假设不计单技能学时 ROI
+                  <span>跨条件假设 · 不计学时 ROI</span>
+                  <n-tooltip placement="top" :style="{ maxWidth: '260px' }">
+                    <template #trigger>
+                      <Info :size="12" class="sim-kpi__tip" tabindex="0" />
+                    </template>
+                    跨地区档或学历假设下，岗位数变化由外部条件与技能共同驱动，不单独折算单技能学时 ROI。
+                  </n-tooltip>
                 </template>
                 <template v-else-if="hasUpgradeAction">
-                  ROI — · 技能升级/非纯新增不计学时 ROI
+                  <span>含技能升级 · 不计学时 ROI</span>
+                  <n-tooltip placement="top" :style="{ maxWidth: '260px' }">
+                    <template #trigger>
+                      <Info :size="12" class="sim-kpi__tip" tabindex="0" />
+                    </template>
+                    包含已有技能的熟练度升级项（非纯新增学习成本），不计入纯新增学时 ROI。
+                  </n-tooltip>
                 </template>
                 <template v-else-if="result.delta.addedHours > 0">
-                  ROI — · 已计入 {{ result.delta.addedSkills.length }} 项技能学时
+                  已计入 {{ result.delta.addedSkills.length }} 项技能学时
                 </template>
                 <template v-else>添加技能即可测算学时 ROI</template>
               </span>
@@ -681,6 +715,32 @@ const afterGeom = computed(() => (result.value ? rangeGeometry(result.value.afte
                 </div>
               </div>
 
+              <div
+                v-if="medianBridge"
+                class="sim-range__bridge"
+                :class="medianBridge.isUp ? 'is-up' : 'is-down'"
+                aria-label="中位月薪变化桥接指示"
+              >
+                <span
+                  class="sim-range__bridge-span"
+                  :style="{ left: `${medianBridge.left}%`, width: `${medianBridge.width}%` }"
+                />
+                <span
+                  class="sim-range__bridge-tick is-from"
+                  :style="{ left: `${medianBridge.beforeX}%` }"
+                />
+                <span
+                  class="sim-range__bridge-tick is-to"
+                  :style="{ left: `${medianBridge.afterX}%` }"
+                />
+                <span
+                  class="sim-range__bridge-badge num-cond"
+                  :style="{ left: `${medianBridge.mid}%` }"
+                >
+                  {{ medianBridge.label }}
+                </span>
+              </div>
+
               <div class="sim-range__row">
                 <div class="sim-range__meta">
                   <b class="is-after">模拟方案</b>
@@ -693,6 +753,12 @@ const afterGeom = computed(() => (result.value ? rangeGeometry(result.value.afte
                 </div>
                 <div class="sim-range__track">
                   <template v-if="afterGeom">
+                    <span
+                      v-if="medianBridge"
+                      class="sim-range__ref"
+                      :style="{ left: `${medianBridge.beforeX}%` }"
+                      :title="`原中位月薪参考线：${formatSalary(result.before.salaryMedian)}`"
+                    />
                     <span
                       class="sim-range__bar is-after"
                       :style="{ left: `${afterGeom.left}%`, width: `${afterGeom.width}%` }"
@@ -716,7 +782,7 @@ const afterGeom = computed(() => (result.value ? rangeGeometry(result.value.afte
             subtitle="在模拟条件下从「未达标」跃升为「可投」的代表岗位（最多展示 5 个，点击打开岗位详情抽屉）"
           >
             <template #extra>
-              <n-button type="primary" size="small" @click="emit('goRoadmap', theta)">
+              <n-button type="primary" size="small" @click="emit('goRoadmap', theta, [...selectedAddIds])">
                 <template #icon><Route :size="14" /></template>
                 去学习路线排期
               </n-button>
@@ -989,6 +1055,7 @@ const afterGeom = computed(() => (result.value ? rangeGeometry(result.value.afte
   align-items: baseline;
   flex-wrap: wrap;
   gap: 6px;
+  min-height: 31px;
   line-height: 1.1;
 }
 .sim-kpi__before {
@@ -1008,8 +1075,29 @@ const afterGeom = computed(() => (result.value ? rangeGeometry(result.value.afte
   color: var(--ok);
 }
 .sim-kpi__delta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 18px;
   font-size: 12px;
+  line-height: 1.4;
   color: var(--text-3);
+  white-space: nowrap;
+}
+.sim-kpi__delta > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sim-kpi__tip {
+  flex-shrink: 0;
+  color: var(--text-3);
+  cursor: pointer;
+  transition: color var(--dur-1) var(--ease);
+}
+.sim-kpi__tip:hover,
+.sim-kpi__tip:focus-visible {
+  color: var(--brand);
+  outline: none;
 }
 .sim-kpi__delta.is-up {
   color: var(--ok);
@@ -1095,6 +1183,73 @@ const afterGeom = computed(() => (result.value ? rangeGeometry(result.value.afte
 }
 .sim-range__med.is-after {
   background: var(--ok);
+}
+.sim-range__bridge {
+  --bc: var(--ok);
+  position: relative;
+  height: 22px;
+  margin: -6px 0;
+}
+.sim-range__bridge.is-down {
+  --bc: var(--risk);
+}
+.sim-range__bridge-span {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  border-radius: 4px;
+  border-top: 1px dashed color-mix(in srgb, var(--bc) 55%, transparent);
+  border-bottom: 1px dashed color-mix(in srgb, var(--bc) 55%, transparent);
+  background: color-mix(in srgb, var(--bc) 14%, transparent);
+  transition:
+    left var(--dur-2) var(--ease),
+    width var(--dur-2) var(--ease);
+}
+.sim-range__bridge-tick {
+  position: absolute;
+  width: 1.5px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--bc) 65%, transparent);
+  transform: translateX(-50%);
+  transition: left var(--dur-2) var(--ease);
+}
+.sim-range__bridge-tick.is-from {
+  top: 0;
+  height: 11px;
+  background: var(--text-3);
+}
+.sim-range__bridge-tick.is-to {
+  bottom: 0;
+  height: 11px;
+}
+.sim-range__bridge-badge {
+  position: absolute;
+  top: 50%;
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--bc) 52%, var(--line));
+  background: var(--surface-1, var(--surface));
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--bc);
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+  transition: left var(--dur-2) var(--ease);
+}
+.sim-range__ref {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  width: 1px;
+  border-left: 1px dashed var(--text-3);
+  opacity: 0.7;
+  transform: translateX(-50%);
+  pointer-events: none;
+  transition: left var(--dur-2) var(--ease);
 }
 .sim-range__empty {
   margin: 0;

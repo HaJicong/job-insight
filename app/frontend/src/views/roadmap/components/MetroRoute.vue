@@ -12,6 +12,7 @@ import { useElementSize } from '@vueuse/core';
 import type { LearningPlan } from '@/api/types';
 import { colorOfL1 } from '@/theme/skillColors';
 import { cssVar } from '@/theme/cssVar';
+import { formatNumber } from '@/utils/format';
 import { prefersReducedMotion } from '@/utils/motion';
 
 const props = withDefaults(defineProps<{ plan: LearningPlan; activeStage?: number | null }>(), { activeStage: null });
@@ -29,10 +30,29 @@ interface Node {
   hours?: number;
   done?: boolean;
   /** 阶段首站（挂阶段牌） */
-  stageHead?: { index: number; weeks: string };
+  stageHead?: { index: number; label: string; pillW: number };
   /** 阶段末站：学完后的可投岗位 */
-  stageTail?: number;
+  stageTail?: { label: string; pillW: number };
   prereqs?: string[];
+}
+
+function estimateTextWidth(text: string, cjkPx: number, asciiPx: number): number {
+  let w = 0;
+  for (const ch of text) {
+    if (/[\u3000-\u9fff\uff00-\uffef]/.test(ch)) w += cjkPx;
+    else if (ch === ' ') w += asciiPx * 0.55;
+    else if (ch === '·' || ch === '–' || ch === ',') w += asciiPx * 0.85;
+    else w += asciiPx;
+  }
+  return w;
+}
+
+function stagePillWidth(text: string): number {
+  return Math.max(96, Math.ceil(estimateTextWidth(text, 11.5, 6.8) + 22));
+}
+
+function eligPillWidth(text: string): number {
+  return Math.max(66, Math.ceil(estimateTextWidth(text, 11.5, 6.6) + 18));
 }
 
 const rowH = 142;
@@ -45,6 +65,9 @@ const nodes = computed<Node[]>(() => {
   const p = props.plan;
   const list: Node[] = [{ key: '__start', kind: 'start', stage: p.stages[0]?.index ?? 1, name: '现在', color: cssVar('--brand') }];
   for (const s of p.stages) {
+    const weeksText = s.weekFrom === s.weekTo ? `第 ${s.weekTo} 周` : `第 ${s.weekFrom}–${s.weekTo} 周`;
+    const stageLabel = `阶段 ${s.index} · ${weeksText}`;
+    const tailLabel = `可投 ${formatNumber(s.eligibleAfter)}`;
     s.items.forEach((it, i) => {
       list.push({
         key: it.skillId,
@@ -55,8 +78,8 @@ const nodes = computed<Node[]>(() => {
         hours: it.hours,
         done: it.done,
         prereqs: it.prereqs,
-        stageHead: i === 0 ? { index: s.index, weeks: s.weekFrom === s.weekTo ? `第 ${s.weekTo} 周` : `第 ${s.weekFrom}–${s.weekTo} 周` } : undefined,
-        stageTail: i === s.items.length - 1 ? s.eligibleAfter : undefined,
+        stageHead: i === 0 ? { index: s.index, label: stageLabel, pillW: stagePillWidth(stageLabel) } : undefined,
+        stageTail: i === s.items.length - 1 ? { label: tailLabel, pillW: eligPillWidth(tailLabel) } : undefined,
       });
     });
   }
@@ -205,8 +228,8 @@ const stationIndex = (key: string) => nodes.value.findIndex((n) => n.key === key
         <g class="metro__pop">
           <!-- 阶段牌 -->
           <g v-if="n.stageHead" class="metro__stage" transform="translate(0, -38)">
-            <rect x="-58" y="-11" width="116" height="22" rx="11" :style="{ stroke: stageColor.get(n.stageHead.index) }" />
-            <text y="4" text-anchor="middle">阶段 {{ n.stageHead.index }} · {{ n.stageHead.weeks }}</text>
+            <rect :x="-n.stageHead.pillW / 2" y="-11" :width="n.stageHead.pillW" height="22" rx="11" :style="{ stroke: stageColor.get(n.stageHead.index) }" />
+            <text y="4" text-anchor="middle">{{ n.stageHead.label }}</text>
           </g>
 
           <template v-if="n.kind === 'station'">
@@ -216,9 +239,9 @@ const stationIndex = (key: string) => nodes.value.findIndex((n) => n.key === key
             <path v-if="n.done" d="M-4.5,0.5 L-1.2,3.8 L5,-3.2" class="metro__check" />
             <text y="36" text-anchor="middle" class="metro__name">{{ n.name }}</text>
             <text y="52" text-anchor="middle" class="metro__sub">{{ n.hours }} 学时</text>
-            <g v-if="n.stageTail != null" transform="translate(0, 66)">
-              <rect x="-34" y="-10" width="68" height="18" rx="9" class="metro__tail-pill" />
-              <text y="3" text-anchor="middle" class="metro__tail">可投 {{ n.stageTail }}</text>
+            <g v-if="n.stageTail" transform="translate(0, 66)">
+              <rect :x="-n.stageTail.pillW / 2" y="-10" :width="n.stageTail.pillW" height="18" rx="9" class="metro__tail-pill" />
+              <text y="3" text-anchor="middle" class="metro__tail">{{ n.stageTail.label }}</text>
             </g>
           </template>
           <template v-else>
@@ -226,7 +249,7 @@ const stationIndex = (key: string) => nodes.value.findIndex((n) => n.key === key
             <circle r="5" class="metro__terminal-core" />
             <text y="34" text-anchor="middle" class="metro__name">{{ n.name }}</text>
             <text y="50" text-anchor="middle" class="metro__sub" :class="{ 'is-ok': n.kind === 'end' }">
-              {{ n.kind === 'start' ? `可投 ${plan.baseline}` : `可投 ${plan.stages.length ? plan.stages[plan.stages.length - 1].eligibleAfter : plan.baseline}` }}
+              {{ n.kind === 'start' ? `可投 ${formatNumber(plan.baseline)}` : `可投 ${formatNumber(plan.stages.length ? plan.stages[plan.stages.length - 1].eligibleAfter : plan.baseline)}` }}
             </text>
           </template>
         </g>
@@ -359,5 +382,11 @@ const stationIndex = (key: string) => nodes.value.findIndex((n) => n.key === key
     opacity: 0;
     transform: scale(0.4);
   }
+}
+html[data-theme='obsidian'] .metro__halo {
+  opacity: 0.07;
+}
+html[data-theme='obsidian'] .metro__halo.is-dim {
+  opacity: 0.025;
 }
 </style>

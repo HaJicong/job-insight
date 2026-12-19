@@ -7,7 +7,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { NButton, NDrawer, NDrawerContent, NInput, NTooltip, useMessage } from 'naive-ui';
-import { ArrowRight, ArrowUp, Lightbulb, MessageCircleQuestion, RotateCcw, Shield, ShieldCheck, Sparkles, TriangleAlert, Waypoints } from 'lucide-vue-next';
+import { ArrowRight, ArrowUp, MessageCircleQuestion, RotateCcw, Shield, ShieldCheck, Sparkles, TriangleAlert, Waypoints } from 'lucide-vue-next';
 import PageHeader from '@/components/common/PageHeader.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
 import SkeletonBlock from '@/components/common/SkeletonBlock.vue';
@@ -337,7 +337,6 @@ function goSkillScope(category: string) {
               >
                 <span class="ex-card__head">
                   <span class="ex-card__idx num-cond">Q{{ i + 1 }}</span>
-                  <Lightbulb :size="14" class="ex-card__icon" />
                   <ArrowRight :size="13" class="ex-card__go" aria-hidden="true" />
                 </span>
                 <span class="ex-card__q">{{ ex.question }}</span>
@@ -438,7 +437,7 @@ function goSkillScope(category: string) {
 .ask-page {
   display: flex;
   flex-direction: column;
-  height: calc(100vh - var(--topbar-h) - 48px);
+  height: calc(100vh - var(--topbar-h) - 76px);
   min-height: 640px;
 }
 .ask-page :deep(.page-header) { margin-bottom: 16px; }
@@ -656,9 +655,6 @@ function goSkillScope(category: string) {
   font-weight: 700;
   letter-spacing: 0.06em;
 }
-.ex-card__icon {
-  color: var(--gap);
-}
 .ex-card__go {
   margin-left: auto;
   color: var(--brand);
@@ -692,7 +688,7 @@ function goSkillScope(category: string) {
   margin-top: 28px;
   padding: 8px 16px 8px 12px;
   border: 1px solid color-mix(in srgb, var(--ok) 36%, var(--line));
-  border-radius: 999px;
+  border-radius: var(--radius-ctl);
   background: var(--surface-1, var(--surface));
   box-shadow: var(--specular-top);
   color: var(--text-2);
@@ -864,4 +860,21 @@ function goSkillScope(category: string) {
   color: var(--text-1);
 }
 .lab-head svg { color: var(--risk); }
+
+/* ========== Round 4: Obsidian Ask Stage Overrides ========== */
+html[data-theme='obsidian'] .chat {
+  background: var(--surface-1);
+}
+html[data-theme='obsidian'] .ex-card,
+html[data-theme='obsidian'] .welcome__shield {
+  background: var(--surface-2);
+}
+html[data-theme='obsidian'] .ex-card:hover,
+html[data-theme='obsidian'] .welcome__shield:hover {
+  background: var(--surface-hover);
+}
+html[data-theme='obsidian'] .send {
+  background: var(--brand);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
 </style>

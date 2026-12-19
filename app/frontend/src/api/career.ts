@@ -3,6 +3,7 @@ import { del, get, llmTimeout, post, put } from './http';
 import type {
   BookmarkListRes,
   BookmarkStatus,
+  CareerReportRes,
   CompareTracksReq,
   CompareTracksRes,
   DeleteBookmarkRes,
@@ -15,10 +16,12 @@ import type {
   PlanReq,
   Profile,
   ProfileInput,
+  PromoteSkillRes,
   SaveBookmarkReq,
   SaveBookmarkRes,
   SimulateReq,
   SimulateRes,
+  SkillSprintGuide,
   UpdateBookmarkReq,
   UpdateBookmarkRes,
 } from './types';
@@ -67,3 +70,19 @@ export const updateBookmark = (req: UpdateBookmarkReq) => put<UpdateBookmarkRes>
 /** DELETE /api/career/bookmarks?jobId=：取消收藏岗位 */
 export const deleteBookmark = (jobId: string) =>
   del<DeleteBookmarkRes>(`/career/bookmarks?jobId=${encodeURIComponent(jobId)}`);
+
+/** POST /api/career/profile/skills/{skillId}/promote：将某项技能晋升为熟练掌握 */
+export const promoteProfileSkill = (skillId: string) =>
+  post<PromoteSkillRes>(`/career/profile/skills/${encodeURIComponent(skillId)}/promote`);
+
+/** GET /api/career/skills/{skillId}/guide：基于真实 JD 证据生成技能实战冲刺指南 */
+export const getSkillSprintGuide = (skillId: string, category?: string) =>
+  get<SkillSprintGuide>(
+    `/career/skills/${encodeURIComponent(skillId)}/guide`,
+    category ? { category } : undefined,
+    { timeout: llmTimeout },
+  );
+
+/** GET /api/career/report：聚合个人职业竞争力诊断与冲刺报告（结构化 JSON + Markdown） */
+export const getCareerReport = (theta?: number) =>
+  get<CareerReportRes>('/career/report', theta != null ? { theta } : undefined, { timeout: llmTimeout });

@@ -6,8 +6,9 @@
  * 事件：ask(question)；ready（新回答打字结束、SQL 与图表展开时，用于滚动定位）
  */
 import { computed, ref, watch } from 'vue';
+import { RouterLink } from 'vue-router';
 import { NTooltip } from 'naive-ui';
-import { Bot, CornerDownRight, Link2, ShieldAlert, ShieldCheck, SlidersHorizontal, Sparkles, Timer, Waypoints } from 'lucide-vue-next';
+import { Bot, Check, CornerDownRight, Link2, ShieldAlert, ShieldCheck, SlidersHorizontal, Sparkles, Timer, UserCheck, Waypoints } from 'lucide-vue-next';
 import type { AgentDrilldown } from '@/api/types';
 import SqlBlock from './SqlBlock.vue';
 import ResultView from './ResultView.vue';
@@ -98,6 +99,21 @@ const slotChips = computed<{ key: string; label: string; value?: string; accent?
 
   return list;
 });
+
+const insight = computed(() => (!rejected.value ? props.item.personalInsight ?? null : null));
+const insightMeta = computed(() => {
+  const ins = insight.value;
+  if (!ins?.hasProfile) return '';
+  const parts: string[] = [];
+  if (typeof ins.ownedCount === 'number') parts.push(`已登记 ${ins.ownedCount} 项技能`);
+  if (ins.educationLevel) parts.push(ins.educationLevel);
+  return parts.join(' · ');
+});
+const insightItems = computed(() => {
+  const ins = insight.value;
+  if (!ins?.hasProfile || !ins.items?.length) return [];
+  return ins.dim === 'skill' ? ins.items.slice(0, 6) : ins.items.slice(0, 4);
+});
 </script>
 
 <template>
@@ -123,17 +139,19 @@ const slotChips = computed<{ key: string; label: string; value?: string; accent?
           <Link2 :size="11" />
           已衔接上文
         </span>
-        <button
-          v-if="!rejected && item.sql"
-          type="button"
-          class="guard-pill"
-          title="点击打开 SQL 安全实验室检视五层防线"
-          @click="emit('open-lab')"
-        >
-          <ShieldCheck :size="12" />
-          <span>AST 五层护栏通过 · 只读视图</span>
-        </button>
-        <span v-if="item.elapsedMs != null" class="answer__time num"><Timer :size="12" />{{ formatElapsed(item.elapsedMs) }}</span>
+        <div v-if="(!rejected && item.sql) || item.elapsedMs != null" class="answer__right">
+          <button
+            v-if="!rejected && item.sql"
+            type="button"
+            class="guard-pill"
+            title="AST 五层护栏通过 · 只读视图"
+            @click="emit('open-lab')"
+          >
+            <ShieldCheck :size="12" />
+            <span>只读校验通过</span>
+          </button>
+          <span v-if="item.elapsedMs != null" class="answer__time num"><Timer :size="12" />{{ formatElapsed(item.elapsedMs) }}</span>
+        </div>
       </header>
 
       <div v-if="!rejected && slotChips.length" class="slot-bar" aria-label="已识别查询槽位">
@@ -159,6 +177,51 @@ const slotChips = computed<{ key: string; label: string; value?: string; accent?
       <template v-else>
         <TypewriterText class="answer__text" :text="item.content" :animate="item.fresh" @done="typed = true" />
         <div v-if="typed" class="answer__extra">
+          <section
+            v-if="insight"
+            class="insight-strip"
+            :class="{ 'is-empty': !insight.hasProfile }"
+            aria-label="结合你的技能档案"
+          >
+            <header class="insight-strip__head">
+              <span class="insight-strip__title">
+                <UserCheck :size="13" />
+                <span>结合你的技能档案</span>
+              </span>
+              <span v-if="insight.hasProfile && insightMeta" class="insight-strip__meta num">{{ insightMeta }}</span>
+              <RouterLink v-else-if="!insight.hasProfile" to="/app/check" class="insight-strip__link">去建档 →</RouterLink>
+            </header>
+            <p v-if="insight.summary" class="insight-strip__summary">{{ insight.summary }}</p>
+            <div v-if="insight.hasProfile && insightItems.length" class="insight-strip__chips">
+              <template v-if="insight.dim === 'skill'">
+                <span
+                  v-for="(it, idx) in insightItems"
+                  :key="it.skillId || `${it.label}-${idx}`"
+                  class="insight-chip is-skill"
+                  :class="it.owned ? 'is-owned' : 'is-missing'"
+                >
+                  <Check v-if="it.owned" :size="11" :stroke-width="2.6" />
+                  <i v-else class="insight-chip__dot" />
+                  <span>{{ it.label }}</span>
+                </span>
+              </template>
+              <template v-else-if="insight.dim === 'city' || insight.dim === 'category' || insight.dim === 'tier'">
+                <span
+                  v-for="(it, idx) in insightItems"
+                  :key="`${it.label}-${idx}`"
+                  class="insight-chip is-scope"
+                >
+                  <b class="insight-chip__label">{{ it.label }}</b>
+                  <span class="insight-chip__ratio num">可投 <b>{{ it.eligibleJobs ?? 0 }}</b>/{{ it.totalJobs ?? 0 }}</span>
+                  <span
+                    v-if="it.topGapSkill && (it.topGapUnlock ?? 0) > 0"
+                    class="insight-chip__unlock num"
+                    :title="`补齐 ${it.topGapSkill} 可多解锁 ${it.topGapUnlock} 个可投岗位`"
+                  >+{{ it.topGapUnlock }} ({{ it.topGapSkill }})</span>
+                </span>
+              </template>
+            </div>
+          </section>
           <SqlBlock v-if="item.sql" :sql="item.sql" :default-open="item.fresh" />
           <ResultView
             v-if="hasRows"
@@ -291,13 +354,14 @@ const slotChips = computed<{ key: string; label: string; value?: string; accent?
   align-items: center;
   gap: 4px;
   height: 22px;
-  padding: 0 9px;
+  padding: 0 8px;
   border-radius: 999px;
   border: 1px solid color-mix(in srgb, var(--ok) 42%, transparent);
   background: color-mix(in srgb, var(--ok) 10%, transparent);
   color: var(--ok);
   font-size: 11px;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
   transition: border-color var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
 }
@@ -348,11 +412,18 @@ const slotChips = computed<{ key: string; label: string; value?: string; accent?
 .slot-chip[data-accent='gap'] .slot-chip__v {
   color: var(--gap);
 }
+.answer__right {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
 .answer__time {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  margin-left: auto;
+  white-space: nowrap;
 }
 .answer__text {
   font-size: var(--fs-14);
@@ -363,6 +434,122 @@ const slotChips = computed<{ key: string; label: string; value?: string; accent?
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+.insight-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: var(--radius-ctl);
+  border: 1px solid color-mix(in srgb, var(--brand) 28%, var(--line));
+  border-left: 3px solid var(--brand);
+  background: color-mix(in srgb, var(--brand) 6%, var(--surface-2, var(--bg-2)));
+}
+.insight-strip.is-empty {
+  border-color: var(--line);
+  border-left-color: var(--text-3);
+  background: var(--surface-sunken);
+}
+.insight-strip__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+.insight-strip__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--fs-12);
+  font-weight: 600;
+  color: var(--brand);
+}
+.insight-strip.is-empty .insight-strip__title {
+  color: var(--text-2);
+}
+.insight-strip__meta {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+.insight-strip__link {
+  font-size: var(--fs-12);
+  font-weight: 600;
+  color: var(--brand);
+  text-decoration: none;
+  transition: opacity var(--dur-1) var(--ease);
+}
+.insight-strip__link:hover {
+  text-decoration: underline;
+  opacity: 0.9;
+}
+.insight-strip__summary {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-1);
+}
+.insight-strip__chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.insight-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 22px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--surface-sunken);
+  font-size: 11.5px;
+  line-height: 1.2;
+  color: var(--text-2);
+}
+.insight-chip.is-owned {
+  border-color: color-mix(in srgb, var(--ok) 38%, var(--line));
+  background: color-mix(in srgb, var(--ok) 10%, var(--surface-sunken));
+  color: var(--ok);
+  font-weight: 500;
+}
+.insight-chip.is-missing {
+  border-color: color-mix(in srgb, var(--gap) 48%, var(--line));
+  background: color-mix(in srgb, var(--gap) 7%, var(--surface-sunken));
+  color: var(--gap);
+}
+.insight-chip__dot {
+  width: 5px;
+  height: 5px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: currentColor;
+}
+.insight-chip.is-scope {
+  padding: 2px 9px;
+  border-radius: 999px;
+  border-color: color-mix(in srgb, var(--brand) 26%, var(--line));
+  background: var(--surface-1, var(--surface));
+}
+.insight-chip__label {
+  font-weight: 600;
+  color: var(--text-1);
+}
+.insight-chip__ratio {
+  color: var(--text-2);
+}
+.insight-chip__ratio b {
+  color: var(--ok);
+  font-weight: 600;
+}
+.insight-chip__unlock {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--gap) 14%, transparent);
+  color: var(--gap);
+  font-size: 11px;
+  font-weight: 600;
 }
 .answer.is-fresh .answer__extra { animation: card-in var(--dur-3) var(--ease) both; }
 .answer__suggest {
@@ -450,5 +637,10 @@ const slotChips = computed<{ key: string; label: string; value?: string; accent?
   margin: 0;
   font-size: var(--fs-12);
   color: var(--text-3);
+}
+
+html[data-theme='obsidian'] .answer__card {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 </style>

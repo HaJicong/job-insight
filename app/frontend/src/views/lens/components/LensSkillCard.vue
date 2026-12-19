@@ -84,7 +84,7 @@ const isAdding = computed(() => Boolean(props.skill.skillId && props.addingId ==
           :disabled="isAdding"
           @click.stop="$emit('addSkill', skill)"
         >
-          <Plus :size="11" :stroke-width="2.5" />{{ isAdding ? '加入中…' : '加入档案' }}
+          <Plus :size="11" :stroke-width="2.5" />{{ isAdding ? '并入中…' : '并入档案' }}
         </button>
       </template>
     </div>
@@ -225,9 +225,9 @@ const isAdding = computed(() => Boolean(props.skill.skillId && props.addingId ==
 .lsc__status {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   height: 20px;
-  padding: 0 7px;
+  padding: 0 6px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--line);
   font-size: 11px;

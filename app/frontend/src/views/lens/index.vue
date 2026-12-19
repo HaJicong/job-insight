@@ -7,14 +7,14 @@
  * 顶部角标：解析方式（大模型 / 规则降级 + 原因）、是否命中缓存、耗时、今日配额。
  * 路由参数 ?jobId= 时自动载入该岗位原文并解析（岗位详情抽屉「用 JD 透镜重新解析」）。
  */
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { NButton, NInput, useMessage } from 'naive-ui';
-import { ArrowLeft, ArrowRight, ArrowUpRight, CheckCircle2, Clock3, Cpu, Database, FileText, Gauge, Layers, PenLine, ScanSearch, Shuffle, Sparkles, Star } from 'lucide-vue-next';
-import { parseJd } from '@/api/jd';
+import { ArrowLeft, ArrowRight, ArrowUpRight, CheckCircle2, ChevronDown, Clock3, Cpu, Database, FileText, Gauge, History, Layers, Lock, PenLine, Route, ScanSearch, Shuffle, Sparkles, Star } from 'lucide-vue-next';
+import { listJdHistory, parseJd } from '@/api/jd';
 import { getJob, searchJobs } from '@/api/jobs';
 import { ApiError } from '@/api/http';
-import type { JdFitSummary, JdHaveSkill, JdParseResult, LensSkill, Proficiency } from '@/api/types';
+import type { JdFitSummary, JdHaveSkill, JdHistoryItem, JdParseResult, LensSkill, Proficiency } from '@/api/types';
 import PageHeader from '@/components/common/PageHeader.vue';
 import GlassCard from '@/components/common/GlassCard.vue';
 import EvidenceHighlighter, { type EvidenceMark } from '@/components/common/EvidenceHighlighter.vue';
@@ -29,7 +29,7 @@ import { useCareerStore } from '@/stores/career';
 import { useDimsStore } from '@/stores/dims';
 import { useShortlistStore } from '@/stores/shortlist';
 import { colorOfL1 } from '@/theme/skillColors';
-import { formatNumber, formatPercent } from '@/utils/format';
+import { formatDateTime, formatNumber, formatPercent } from '@/utils/format';
 import { prefersReducedMotion } from '@/utils/motion';
 
 const route = useRoute();
@@ -64,6 +64,9 @@ function useExample(i: number) {
   source.value = null;
   phase.value = 'edit';
   showCards.value = false;
+  result.value = null;
+  hovered.value = null;
+  resultHistoryOpen.value = false;
 }
 
 let totalJobs = 0;
@@ -93,6 +96,9 @@ async function pickRandom() {
       source.value = { jobId: detail.jobId, label: `${detail.jobTitle} · ${detail.companyName} · ${detail.city}` };
       phase.value = 'edit';
       showCards.value = false;
+      result.value = null;
+      hovered.value = null;
+      resultHistoryOpen.value = false;
       return;
     }
     message.warning('连续取到的岗位原文过短，请再试一次');
@@ -116,6 +122,9 @@ async function loadJob(jobId: string, autoParse: boolean) {
     source.value = { jobId: detail.jobId, label: `${detail.jobTitle} · ${detail.companyName} · ${detail.city}` };
     phase.value = 'edit';
     showCards.value = false;
+    result.value = null;
+    hovered.value = null;
+    resultHistoryOpen.value = false;
     if (myPick === pickSeq) picking.value = false;
     if (autoParse && canParse.value) await parse();
   } catch (e) {
@@ -152,9 +161,78 @@ const parseGuideSteps = [
     desc: '双向悬停定位原文句段，关联渗透率与薪资溢价',
   },
 ] as const;
-const result = ref<JdParseResult | null>(null);
+type LensResultView = JdParseResult & {
+  historyReplay?: boolean;
+  historyId?: number;
+  historyCreatedAt?: string;
+};
+const result = ref<LensResultView | null>(null);
+const lastQuota = ref<{ used: number; limit: number }>({ used: 0, limit: 30 });
 const showCards = ref(false);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// ---------- 最近解析记录（v0.5） ----------
+const history = ref<JdHistoryItem[]>([]);
+const historyExpanded = ref(true);
+const resultHistoryOpen = ref(false);
+let alive = true;
+onBeforeUnmount(() => {
+  alive = false;
+});
+
+async function loadHistory() {
+  try {
+    const items = await listJdHistory(8);
+    if (alive) history.value = items;
+  } catch {
+    // 静默忽略，不阻塞主流程
+  }
+}
+
+function formatShortTime(iso?: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const diffMs = Date.now() - d.getTime();
+  const diffMin = Math.floor(diffMs / 60_000);
+  if (diffMs >= 0 && diffMin < 1) return '刚刚';
+  if (diffMs >= 0 && diffMin < 60) return `${diffMin}分钟前`;
+  if (diffMs >= 0 && diffMin < 24 * 60) return `${Math.floor(diffMin / 60)}小时前`;
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+function historyScoreTone(fit?: JdFitSummary | null): 'ok' | 'gap' | 'risk' | 'neutral' {
+  if (!fit?.hasProfile || fit.matchScore == null) return 'neutral';
+  if (fit.verdict === 'strong') return 'ok';
+  if (fit.verdict === 'reach') return 'gap';
+  return 'risk';
+}
+
+function openHistoryItem(item: JdHistoryItem) {
+  parseSeq += 1;
+  hovered.value = null;
+  source.value = null;
+  resultHistoryOpen.value = false;
+  result.value = {
+    hash: `history:${item.id}`,
+    cached: true,
+    method: item.method,
+    text: '',
+    category: item.category ?? undefined,
+    categoryCn: item.categoryCn ?? undefined,
+    skills: item.skills ?? [],
+    fit: item.fit,
+    similarJobs: [],
+    quota: lastQuota.value,
+    elapsedMs: item.elapsedMs ?? 0,
+    historyReplay: true,
+    historyId: item.id,
+    historyCreatedAt: item.createdAt,
+  };
+  phase.value = 'result';
+  showCards.value = true;
+}
 
 async function parse() {
   if (!canParse.value) {
@@ -168,6 +246,7 @@ async function parse() {
   showCards.value = false;
   result.value = null;
   hovered.value = null;
+  resultHistoryOpen.value = false;
   const t1 = reduced ? 0 : window.setTimeout(() => {
     if (my === parseSeq) scanStep.value = 2;
   }, 450);
@@ -178,8 +257,10 @@ async function parse() {
     // 扫描线至少完整掠过一遍（命中缓存时接口只要几十毫秒）
     const [r] = await Promise.all([parseJd({ text: text.value.trim(), title: title.value.trim() || undefined }), sleep(reduced ? 0 : 1400)]);
     if (my !== parseSeq) return;
+    lastQuota.value = r.quota;
     result.value = r;
     phase.value = 'result';
+    void loadHistory();
     await sleep(reduced ? 0 : 280);
     if (my !== parseSeq || phase.value !== 'result') return;
     showCards.value = true;
@@ -198,6 +279,9 @@ function edit() {
   parseSeq += 1;
   phase.value = 'edit';
   showCards.value = false;
+  result.value = null;
+  hovered.value = null;
+  resultHistoryOpen.value = false;
 }
 
 // ---------- 结果加工 ----------
@@ -246,6 +330,12 @@ const marks = computed<EvidenceMark[]>(() => {
     return cachedMarks;
   }
   const body = r.text ?? '';
+  if (!body) {
+    cachedMarksHash = r.hash;
+    cachedMarksText = '';
+    cachedMarks = [];
+    return cachedMarks;
+  }
   if (r.hash && r.hash === cachedMarksHash && body === cachedMarksText) {
     return cachedMarks;
   }
@@ -387,6 +477,7 @@ async function onAddSkill(payload: AddSkillInput) {
     if (result.value?.hash === targetHash) {
       applySkillAdded(skillId, skillName, payload.categoryL1, 'familiar');
     }
+    void loadHistory();
     message.success(`已将「${skillName}」以「了解」加入个人技能档案`);
   } catch (e: unknown) {
     message.error(e instanceof Error ? e.message : '加入个人档案失败，请稍后重试');
@@ -425,8 +516,31 @@ const methodBadge = computed(() => {
 });
 const quotaRatio = computed(() => (result.value ? Math.min(result.value.quota.used / Math.max(result.value.quota.limit, 1), 1) : 0));
 
+const missingRequired = computed(() => result.value?.fit?.missingRequired ?? []);
+const missingRequiredIds = computed(() =>
+  missingRequired.value.map((m) => m.skillId).filter((id): id is string => Boolean(id)),
+);
+const missingRequiredPreview = computed(() =>
+  missingRequired.value
+    .slice(0, 3)
+    .map((m) => m.skillName)
+    .join(' · '),
+);
+function goTargetedSprint() {
+  const ids = missingRequiredIds.value.slice(0, 6);
+  if (!ids.length) {
+    void router.push('/app/roadmap');
+    return;
+  }
+  void router.push({
+    path: '/app/roadmap',
+    query: { focusSkills: ids.join(',') },
+  });
+}
+
 onMounted(() => {
   void shortlist.ensureLoaded();
+  void loadHistory();
   const id = route.query.jobId;
   if (typeof id === 'string' && id) void loadJob(id, true);
 });
@@ -442,12 +556,13 @@ watch(
   <div class="lens">
     <PageHeader eyebrow="S1 · JD Lens" title="JD 透镜" description="粘贴任意岗位描述：抽取必备与加分技能、在原文标出证据，并给出每项技能的全市场渗透率与薪资溢价。">
       <template #meta>
-        <template v-if="result && methodBadge">
+        <template v-if="phase === 'result' && result && methodBadge">
+          <span v-if="result.historyReplay" class="badge" data-tone="brand"><History :size="13" />历史结构化回放</span>
           <span class="badge" :data-tone="methodBadge.tone"><component :is="methodBadge.icon" :size="13" />{{ methodBadge.text }}</span>
-          <span v-if="methodBadge.sub" class="badge-text">{{ methodBadge.sub }}</span>
-          <span v-if="result.cached" class="badge" data-tone="ok"><Database :size="13" />缓存命中 · 不计配额</span>
-          <span class="badge"><Clock3 :size="13" /><span class="num">{{ formatNumber(result.elapsedMs) }} ms</span></span>
-          <span class="badge" :data-tone="quotaRatio >= 0.9 ? 'gap' : undefined">
+          <span v-if="methodBadge.sub && !result.historyReplay" class="badge-text">{{ methodBadge.sub }}</span>
+          <span v-if="result.cached && !result.historyReplay" class="badge" data-tone="ok"><Database :size="13" />缓存命中 · 不计配额</span>
+          <span v-if="!result.historyReplay || result.elapsedMs > 0" class="badge"><Clock3 :size="13" /><span class="num">{{ formatNumber(result.elapsedMs) }} ms</span></span>
+          <span v-if="!result.historyReplay" class="badge" :data-tone="quotaRatio >= 0.9 ? 'gap' : undefined">
             <Gauge :size="13" />今日配额 <span class="num">{{ result.quota.used }} / {{ result.quota.limit }}</span>
             <i class="badge__bar"><i :style="{ width: `${quotaRatio * 100}%` }" /></i>
           </span>
@@ -460,13 +575,31 @@ watch(
       <!-- 左：原文 -->
       <GlassCard class="lens__src" tone="brand" padding="none" :glow="phase === 'scanning'">
         <template #title>
-          <h3 class="lens__src-title"><FileText :size="16" />岗位原文</h3>
+          <h3 class="lens__src-title">
+            <History v-if="phase === 'result' && result?.historyReplay" :size="16" />
+            <FileText v-else :size="16" />
+            {{ phase === 'result' && result?.historyReplay ? '历史结构化回放' : '岗位原文' }}
+          </h3>
         </template>
         <template #extra>
-          <n-button v-if="phase === 'result'" size="small" secondary @click="edit">
-            <template #icon><PenLine :size="14" /></template>
-            编辑原文
-          </n-button>
+          <div v-if="phase === 'result'" class="lens__src-extra">
+            <button
+              v-if="history.length"
+              type="button"
+              class="lens__hist-pill"
+              :class="{ 'is-open': resultHistoryOpen }"
+              :aria-expanded="resultHistoryOpen"
+              @click="resultHistoryOpen = !resultHistoryOpen"
+            >
+              <History :size="13" />
+              <span>历史记录</span>
+              <b class="num">{{ history.length }}</b>
+            </button>
+            <n-button size="small" secondary @click="edit">
+              <template #icon><PenLine :size="14" /></template>
+              {{ result?.historyReplay ? '解析新 JD' : '编辑原文' }}
+            </n-button>
+          </div>
           <span v-else class="lens__count num" :class="{ 'is-warn': len > parseLimit }">{{ formatNumber(len) }} 字</span>
         </template>
 
@@ -475,6 +608,29 @@ watch(
             <span>来自岗位库：{{ source.label }}</span>
             <ArrowUpRight :size="14" />
           </button>
+
+          <!-- 结果态快捷历史切换条 -->
+          <div v-if="phase === 'result' && resultHistoryOpen && history.length" class="lens__hist-drawer">
+            <div class="lens__hist-list">
+              <button
+                v-for="item in history"
+                :key="item.id"
+                type="button"
+                class="lens__hist-item"
+                :class="{ 'is-active': result?.historyReplay && result.historyId === item.id }"
+                @click="openHistoryItem(item)"
+              >
+                <div class="lens__hist-top">
+                  <b class="lens__hist-cat">{{ item.categoryCn || '通用岗位' }}</b>
+                  <span class="lens__hist-score num" :data-tone="historyScoreTone(item.fit)">
+                    {{ item.fit?.hasProfile && item.fit.matchScore != null ? `${Math.round(item.fit.matchScore * 100)}%` : '未建档' }}
+                  </span>
+                  <span class="lens__hist-time">{{ formatShortTime(item.createdAt) }}</span>
+                </div>
+                <span class="lens__hist-skills">{{ item.topSkills.slice(0, 3).join(' · ') || `识别 ${item.skillCount} 项技能` }}</span>
+              </button>
+            </div>
+          </div>
 
           <!-- 编辑态 -->
           <template v-if="phase === 'edit'">
@@ -504,6 +660,41 @@ watch(
                 <Sparkles :size="12" />{{ ex.label }}
               </button>
             </div>
+
+            <!-- 最近解析记录 -->
+            <section v-if="history.length" class="lens__history" aria-label="最近解析记录">
+              <button
+                type="button"
+                class="lens__hist-head"
+                :aria-expanded="historyExpanded"
+                @click="historyExpanded = !historyExpanded"
+              >
+                <span class="lens__hist-title">
+                  <History :size="13" />
+                  <span>最近解析记录</span>
+                  <em class="num">{{ history.length }}</em>
+                </span>
+                <ChevronDown :size="14" class="lens__hist-chevron" :class="{ 'is-open': historyExpanded }" />
+              </button>
+              <div v-if="historyExpanded" class="lens__hist-list">
+                <button
+                  v-for="item in history"
+                  :key="item.id"
+                  type="button"
+                  class="lens__hist-item"
+                  @click="openHistoryItem(item)"
+                >
+                  <div class="lens__hist-top">
+                    <b class="lens__hist-cat">{{ item.categoryCn || '通用岗位' }}</b>
+                    <span class="lens__hist-score num" :data-tone="historyScoreTone(item.fit)">
+                      {{ item.fit?.hasProfile && item.fit.matchScore != null ? `${Math.round(item.fit.matchScore * 100)}%` : '未建档' }}
+                    </span>
+                    <span class="lens__hist-time">{{ formatShortTime(item.createdAt) }}</span>
+                  </div>
+                  <span class="lens__hist-skills">{{ item.topSkills.slice(0, 3).join(' · ') || `识别 ${item.skillCount} 项技能` }}</span>
+                </button>
+              </div>
+            </section>
           </template>
 
           <!-- 扫描 / 结果态 -->
@@ -516,8 +707,29 @@ watch(
                 <span>{{ st }}</span>
               </div>
             </div>
+            <div v-if="phase === 'result' && result?.historyReplay" class="lens__replay">
+              <div class="lens__replay-head">
+                <span class="lens__replay-icon"><Lock :size="16" /></span>
+                <div class="lens__replay-titles">
+                  <b>结构化回放 · 原文已脱敏不落库</b>
+                  <span v-if="result.historyCreatedAt" class="num">{{ formatDateTime(result.historyCreatedAt) }}</span>
+                </div>
+              </div>
+              <p class="lens__replay-desc">来自历史结构化回放（系统不保存 JD 原文，保护隐私），右侧可直接查看实时匹配诊断并生成 AI 建议。</p>
+              <div class="lens__replay-meta">
+                <span>归类 <b>{{ result.categoryCn || '通用岗位' }}</b></span>
+                <span>识别 <b class="num">{{ skills.length }}</b> 项技能</span>
+                <span>必备 <b class="num">{{ required.length }}</b> · 加分 <b class="num">{{ preferred.length }}</b></span>
+              </div>
+              <div class="lens__replay-foot">
+                <n-button size="small" secondary @click="edit">
+                  <template #icon><PenLine :size="13" /></template>
+                  粘贴新的 JD 解析
+                </n-button>
+              </div>
+            </div>
             <EvidenceHighlighter
-              v-if="phase === 'result' && result"
+              v-else-if="phase === 'result' && result"
               :text="result.text"
               :marks="marks"
               :stagger="60"
@@ -531,10 +743,10 @@ watch(
 
       <!-- 右：技能卡 -->
       <div ref="outEl" class="lens__out">
-        <div class="lens__summary glass" :class="{ 'is-idle': !result }">
+        <div class="lens__summary glass" :class="{ 'is-idle': phase !== 'result' || !result }">
           <div class="lens__summary-main">
             <span class="lens__summary-k">识别技能</span>
-            <b v-if="result" class="lens__summary-v">
+            <b v-if="phase === 'result' && result" class="lens__summary-v">
               <CountUpNumber :value="skills.length" :duration="900" />
             </b>
             <span v-else class="lens__idle-badge" :class="{ 'is-scanning': phase === 'scanning' }">
@@ -543,7 +755,7 @@ watch(
             </span>
           </div>
           <div class="lens__summary-split">
-            <template v-if="result">
+            <template v-if="phase === 'result' && result">
               <span><i class="dot is-req" />必备 <b class="num">{{ required.length }}</b></span>
               <span><i class="dot" />加分 <b class="num">{{ preferred.length }}</b></span>
               <span><i class="dot is-new" />新技能 <b class="num">{{ newCnt }}</b></span>
@@ -555,7 +767,7 @@ watch(
               <span><i class="dot is-new" />新技能入候选</span>
             </template>
           </div>
-          <div v-if="result && composition.length" class="lens__compo">
+          <div v-if="phase === 'result' && result && composition.length" class="lens__compo">
             <div class="lens__compo-bar">
               <i v-for="c in composition" :key="c.cn" :style="{ flex: c.n, background: c.color }" :title="`${c.cn} ${c.n} 项`" />
             </div>
@@ -571,7 +783,7 @@ watch(
         <JdFitAdvicePanel
           v-if="phase === 'result' && result?.fit"
           :fit="result.fit"
-          :title="title.trim() || undefined"
+          :title="result.historyReplay ? (result.categoryCn || undefined) : (title.trim() || undefined)"
           :category="result.category"
           :skills="result.skills"
           :adding-skill-id="addingSkillId"
@@ -579,6 +791,21 @@ watch(
           @go-check="router.push('/app/check')"
           @go-roadmap="router.push('/app/roadmap')"
         />
+
+        <!-- 定向冲刺入口：把本 JD 必备缺口带入 S3 学习路线置顶排期 -->
+        <div v-if="phase === 'result' && result?.fit?.hasProfile && missingRequiredIds.length" class="lens__sprint-bar">
+          <div class="lens__sprint-info">
+            <span class="lens__sprint-icon"><Route :size="14" /></span>
+            <div class="lens__sprint-copy">
+              <b>针对本 JD 的 <em class="num">{{ missingRequiredIds.length }}</em> 项必备缺口定向冲刺</b>
+              <span v-if="missingRequiredPreview">优先排期：{{ missingRequiredPreview }}<template v-if="missingRequired.length > 3"> 等</template></span>
+            </div>
+          </div>
+          <n-button size="small" type="warning" secondary @click="goTargetedSprint">
+            <template #icon><Route :size="14" /></template>
+            缺口技能生成冲刺路线
+          </n-button>
+        </div>
 
         <!-- 解析前：三步解析说明条 + 2 张幽灵技能卡剪影 -->
         <template v-if="phase === 'edit' && !showCards">
@@ -664,7 +891,7 @@ watch(
     </div>
 
     <!-- 相似岗位 -->
-    <GlassCard v-if="result" class="mt-gutter" title="相似岗位 Top 5" subtitle="按技能集合 Jaccard 相似度在岗位库中检索；点击查看详情与证据来源链">
+    <GlassCard v-if="phase === 'result' && result && !result.historyReplay" class="mt-gutter" title="相似岗位 Top 5" subtitle="按技能集合 Jaccard 相似度在岗位库中检索；点击查看详情与证据来源链">
       <ol v-if="result.similarJobs.length" class="similar">
         <li v-for="(j, i) in result.similarJobs.slice(0, 5)" :key="j.jobId" class="similar__item" :style="{ '--i': i }">
           <div
@@ -873,6 +1100,293 @@ watch(
     border-color var(--dur-1) var(--ease);
 }
 .lens__example:hover { color: var(--brand); border-color: var(--brand); }
+.lens__src-extra {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.lens__hist-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-sunken);
+  color: var(--text-2);
+  font-size: var(--fs-12);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    color var(--dur-1) var(--ease),
+    border-color var(--dur-1) var(--ease),
+    background var(--dur-1) var(--ease);
+}
+.lens__hist-pill b {
+  font-size: 11px;
+  color: var(--brand);
+}
+.lens__hist-pill:hover,
+.lens__hist-pill.is-open {
+  color: var(--brand);
+  border-color: color-mix(in srgb, var(--brand) 48%, var(--line));
+  background: color-mix(in srgb, var(--brand) 10%, var(--surface-sunken));
+}
+.lens__history {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 2px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.lens__hist-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font-size: var(--fs-12);
+  cursor: pointer;
+}
+.lens__hist-head:hover {
+  color: var(--text-1);
+}
+.lens__hist-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.lens__hist-title em {
+  font-style: normal;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--surface-2, var(--bg-2));
+  border: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--text-3);
+}
+.lens__hist-chevron {
+  color: var(--text-3);
+  transition: transform var(--dur-1) var(--ease);
+}
+.lens__hist-chevron.is-open {
+  transform: rotate(180deg);
+}
+.lens__hist-drawer {
+  padding: 8px;
+  border-radius: var(--radius-ctl);
+  border: 1px solid var(--line);
+  background: var(--surface-sunken);
+}
+.lens__hist-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 216px;
+  overflow-y: auto;
+}
+.lens__hist-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--surface-2, var(--bg-2));
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-1) var(--ease),
+    background var(--dur-1) var(--ease);
+}
+.lens__hist-item:hover {
+  border-color: color-mix(in srgb, var(--brand) 48%, var(--line-strong));
+  background: var(--surface-hover);
+}
+.lens__hist-item.is-active {
+  border-color: color-mix(in srgb, var(--brand) 60%, var(--line));
+  background: color-mix(in srgb, var(--brand) 10%, var(--surface-2, var(--bg-2)));
+}
+.lens__hist-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.lens__hist-cat {
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lens__hist-score {
+  flex-shrink: 0;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-sunken);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  color: var(--text-2);
+}
+.lens__hist-score[data-tone='ok'] {
+  color: var(--ok);
+  border-color: color-mix(in srgb, var(--ok) 42%, var(--line));
+  background: color-mix(in srgb, var(--ok) 10%, var(--surface-sunken));
+}
+.lens__hist-score[data-tone='gap'] {
+  color: var(--gap);
+  border-color: color-mix(in srgb, var(--gap) 42%, var(--line));
+  background: color-mix(in srgb, var(--gap) 10%, var(--surface-sunken));
+}
+.lens__hist-score[data-tone='risk'] {
+  color: var(--risk);
+  border-color: color-mix(in srgb, var(--risk) 42%, var(--line));
+  background: color-mix(in srgb, var(--risk) 10%, var(--surface-sunken));
+}
+.lens__hist-time {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--text-3);
+}
+.lens__hist-skills {
+  overflow: hidden;
+  font-size: 11.5px;
+  color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lens__replay {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 6px 2px;
+}
+.lens__replay-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.lens__replay-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--brand) 36%, var(--line));
+  background: color-mix(in srgb, var(--brand) 10%, var(--surface-2, var(--bg-2)));
+  color: var(--brand);
+}
+.lens__replay-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.lens__replay-titles b {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-1);
+}
+.lens__replay-titles span {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+.lens__replay-desc {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--surface-2, var(--bg-2));
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--text-2);
+}
+.lens__replay-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lens__replay-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-1, var(--surface));
+  font-size: 12px;
+  color: var(--text-2);
+}
+.lens__replay-meta b {
+  color: var(--text-1);
+}
+.lens__replay-foot {
+  padding-top: 4px;
+}
+.lens__sprint-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 10px 14px;
+  border-radius: var(--radius-ctl);
+  border: 1px solid color-mix(in srgb, var(--gap) 38%, var(--line));
+  background: color-mix(in srgb, var(--gap) 8%, var(--surface-1, var(--surface)));
+}
+.lens__sprint-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.lens__sprint-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--gap) 42%, transparent);
+  background: color-mix(in srgb, var(--gap) 14%, var(--surface-sunken));
+  color: var(--gap);
+}
+.lens__sprint-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.lens__sprint-copy b {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-1);
+}
+.lens__sprint-copy em {
+  font-style: normal;
+  color: var(--gap);
+}
+.lens__sprint-copy span {
+  overflow: hidden;
+  font-size: 11.5px;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .lens__paper {
   position: relative;
   max-height: calc(100vh - 250px);
@@ -1408,5 +1922,25 @@ watch(
     opacity: 0;
     transform: translateY(8px);
   }
+}
+
+/* ========== Obsidian Lens Precision Overrides ========== */
+html[data-theme='obsidian'] .badge {
+  height: 24px;
+  padding: 0 9px;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1;
+}
+html[data-theme='obsidian'] .badge:not([data-tone]) {
+  background: var(--surface-sunken);
+  border-color: var(--line);
+}
+html[data-theme='obsidian'] .badge__bar i,
+html[data-theme='obsidian'] .similar__jac-bar i {
+  background: var(--brand);
+}
+html[data-theme='obsidian'] .badge[data-tone='gap'] .badge__bar i {
+  background: var(--gap);
 }
 </style>

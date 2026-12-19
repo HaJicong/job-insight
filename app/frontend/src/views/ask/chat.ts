@@ -1,7 +1,7 @@
 /**
  * 问数助手页内的视图模型与常量（不含任何数据，只是展示用的映射与演示输入）。
  */
-import type { AgentChart, AgentDrilldown, AgentMessage, AgentRoute, AskResult } from '@/api/types';
+import type { AgentChart, AgentDrilldown, AgentMessage, AgentPersonalInsight, AgentRoute, AskResult } from '@/api/types';
 
 /** 对话流里的一项：用户气泡 / 助手回答 / 等待中 / 请求失败 */
 export interface ChatItem {
@@ -19,6 +19,7 @@ export interface ChatItem {
   contextUsed?: boolean;
   matchedSlots?: Record<string, unknown>;
   drilldown?: AgentDrilldown | null;
+  personalInsight?: AgentPersonalInsight | null;
   /** 刚收到的回答：打字机效果 + SQL 默认展开 */
   fresh?: boolean;
   createdAt?: string;
@@ -39,6 +40,7 @@ export function fromMessage(m: AgentMessage): ChatItem {
     contextUsed: m.contextUsed ?? false,
     matchedSlots: m.matchedSlots,
     drilldown: m.drilldown ?? null,
+    personalInsight: m.personalInsight ?? null,
     createdAt: m.createdAt,
   };
 }
@@ -59,6 +61,7 @@ export function fromAskResult(r: AskResult): ChatItem {
     contextUsed: r.contextUsed ?? false,
     matchedSlots: r.matchedSlots,
     drilldown: r.drilldown ?? null,
+    personalInsight: r.personalInsight ?? null,
     fresh: true,
   };
 }

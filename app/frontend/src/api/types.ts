@@ -465,6 +465,8 @@ export interface ProfileSkill {
   level: Proficiency;
 }
 
+export type JobMatchSort = 'match' | 'salary' | 'salaryPct' | 'recent';
+
 export interface JobMatchReq extends PageQuery {
   /** 缺省用本人档案 */
   skills?: ProfileSkill[];
@@ -474,6 +476,18 @@ export interface JobMatchReq extends PageQuery {
   freshOnly?: boolean;
   /** 缺省 0.6 */
   theta?: number;
+  /** v0.5：仅看当前可投（学历达标且匹配度 ≥ θ） */
+  eligibleOnly?: boolean;
+  /** v0.5：仅看学历达标 */
+  eduOkOnly?: boolean;
+  /** v0.5：隐藏经验下限 > 1 年的社招岗 */
+  hideExpWarn?: boolean;
+  /** v0.5：期望最低月薪（元） */
+  minSalary?: number;
+  /** v0.5：标题或公司名关键词（≤ 100 字） */
+  keyword?: string;
+  /** v0.5：排序方式 */
+  sort?: JobMatchSort;
 }
 
 export interface JobMatch extends JobBrief {
@@ -682,6 +696,20 @@ export interface JdAdviceRes {
   fit: JdFitSummary;
 }
 
+export interface JdHistoryItem {
+  id: number;
+  category?: string | null;
+  categoryCn?: string | null;
+  method: ExtractMethod;
+  cached: boolean;
+  elapsedMs?: number | null;
+  createdAt: string;
+  skillCount: number;
+  topSkills: string[];
+  skills: LensSkill[];
+  fit: JdFitSummary;
+}
+
 // ============================== 2.5 S2 技能体检 / S3 学习路线 / 档案 ==============================
 
 export interface ProfileTarget {
@@ -765,6 +793,8 @@ export interface PlanReq extends DiagnoseReq {
   weeks?: number;
   /** 4–40，缺省 12 */
   hoursPerWeek?: number;
+  /** v0.5：定向冲刺技能 ID 列表（置顶优先排入路线，并自动补齐未掌握的前置技能） */
+  focusSkillIds?: string[];
 }
 
 export interface PlanItem {
@@ -777,6 +807,8 @@ export interface PlanItem {
   /** 前置技能名 */
   prereqs: string[];
   done: boolean;
+  /** v0.5：当前个人技能档案中该技能的掌握程度 */
+  profileLevel?: Proficiency | null;
 }
 
 export interface PlanStage {
@@ -799,6 +831,58 @@ export interface LearningPlan {
   stages: PlanStage[];
   curve: { week: number; eligible: number }[];
   createdAt?: string;
+  /** v0.5：本次定向冲刺置顶的技能 ID 列表 */
+  focusSkillIds?: string[];
+}
+
+export interface PromoteSkillRes {
+  skillId: string;
+  skillName: string;
+  level: Proficiency;
+  profile: Profile;
+}
+
+export interface SkillSprintGuide {
+  method: 'llm' | 'template';
+  skillId: string;
+  skillName: string;
+  categoryL1: string | null;
+  categoryL1Cn: string | null;
+  category: string;
+  categoryCn: string;
+  learnCost: number;
+  hours: number;
+  market: {
+    jobCnt: number;
+    pen: number;
+    reqRatio: number;
+    prem: number | null;
+  } | null;
+  prereqs: string[];
+  cooccurs: string[];
+  evidences: string[];
+  keyTopics: string[];
+  miniProject: {
+    title: string;
+    goal: string;
+    deliverables: string[];
+    resumeBullet: string;
+  };
+  selfCheck: Array<{ question: string; hint: string }>;
+}
+
+export interface CareerReportRes {
+  generatedAt: string;
+  batchId: string | null;
+  dt: string | null;
+  theta: number;
+  profile: Profile;
+  diagnosis: Diagnosis;
+  topTracks: TrackCompareItem[];
+  goldenStacks: GoldenStackItem[];
+  plan: LearningPlan | null;
+  bookmarks: BookmarkListRes;
+  markdown: string;
 }
 
 export interface CompareTracksReq {
@@ -1058,6 +1142,30 @@ export interface AskReq {
   resetContext?: boolean;
 }
 
+export interface AgentPersonalInsightItem {
+  label: string;
+  // skill 维度
+  skillId?: string | null;
+  owned?: boolean;
+  userLevel?: Proficiency | null;
+  // city / category / tier 维度
+  totalJobs?: number;
+  eligibleJobs?: number;
+  eligibleRatio?: number;
+  topGapSkill?: string | null;
+  topGapUnlock?: number | null;
+}
+
+export interface AgentPersonalInsight {
+  hasProfile: boolean;
+  summary: string;
+  ownedCount?: number;
+  educationLevel?: string;
+  theta?: number;
+  dim?: 'city' | 'category' | 'tier' | 'skill';
+  items?: AgentPersonalInsightItem[];
+}
+
 export interface AskResult {
   sessionId: number;
   messageId: number;
@@ -1074,6 +1182,8 @@ export interface AskResult {
   contextUsed?: boolean;
   matchedSlots?: Record<string, unknown>;
   drilldown?: AgentDrilldown | null;
+  /** v0.5：结合个人技能档案的实时可投测算/技能覆盖解读 */
+  personalInsight?: AgentPersonalInsight | null;
 }
 
 export interface SqlValidateResult {
@@ -1106,6 +1216,7 @@ export interface AgentMessage {
   elapsedMs?: number;
   createdAt: string;
   drilldown?: AgentDrilldown | null;
+  personalInsight?: AgentPersonalInsight | null;
   contextUsed?: boolean;
   matchedSlots?: Record<string, unknown>;
 }

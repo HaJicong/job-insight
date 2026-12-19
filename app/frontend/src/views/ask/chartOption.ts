@@ -7,6 +7,7 @@ import type { EChartsOption } from 'echarts';
 import type { AgentChart } from '@/api/types';
 import { brandGradient, gradientOf } from '@/theme/echarts';
 import { alpha, readTokens } from '@/theme/cssVar';
+import { isObsidian } from '@/theme/mode';
 import { salaryStops } from '@/theme/skillColors';
 import { formatCompact, formatNumber, formatPercent } from '@/utils/format';
 import { escapeHtml } from '@/utils/escape';
@@ -124,6 +125,7 @@ function barOption(ctx: Ctx): EChartsOption {
 
 function lineOption(ctx: Ctx): EChartsOption {
   const t = readTokens();
+  const obsidian = isObsidian.value;
   const xi = xCol(ctx);
   const ys = yCols(ctx);
   const palette = [t.brand, t.brand2, t.ok, t.gap];
@@ -142,7 +144,7 @@ function lineOption(ctx: Ctx): EChartsOption {
         showSymbol: true,
         symbolSize: 6,
         data: ctx.rows.map((r) => (isNum(r[ci]) ? (r[ci] as number) : null)),
-        lineStyle: { width: 2.5, color: c, shadowBlur: 12, shadowColor: alpha(c, 0.5) },
+        lineStyle: { width: 2.5, color: c, shadowBlur: obsidian ? 0 : 12, shadowColor: alpha(c, 0.5) },
         itemStyle: { color: c },
         areaStyle: { color: gradientOf(c, { from: 0.32, to: 0 }) },
       };

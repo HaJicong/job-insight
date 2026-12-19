@@ -3,7 +3,7 @@
  * F3A 全赛道适配罗盘（TrackCompassPanel）：
  * 对照当前技能画像横评全部岗位赛道，输出各赛道匹配度、可投岗位、薪资中位数、核心优势/缺口与短期冲刺预览，支持一键切换目标赛道。
  */
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { NButton } from 'naive-ui';
 import { useDebounceFn } from '@vueuse/core';
 import type { EChartsOption } from 'echarts';
@@ -20,6 +20,7 @@ import { regionLabel } from '@/components/job/labels';
 import { alpha, cssVar } from '@/theme/cssVar';
 import { escapeHtml } from '@/utils/escape';
 import { formatNumber, formatPercent, formatSalary } from '@/utils/format';
+import { prefersReducedMotion } from '@/utils/motion';
 
 const props = defineProps<{
   regionScope: RegionScope;
@@ -130,7 +131,38 @@ const sortedTracks = computed<TrackCompareItem[]>(() => {
   return [...list].sort((a, b) => b.match - a.match || b.eligible - a.eligible);
 });
 
-const hasRecommended = computed(() => sortedTracks.value.some((t) => t.recommended));
+const isCurrentAlsoRecommended = computed(() =>
+  sortedTracks.value.some((t) => t.recommended && t.category === activeCategory.value),
+);
+const hasNonCurrentRecommended = computed(() =>
+  sortedTracks.value.some((t) => t.recommended && t.category !== activeCategory.value),
+);
+
+const gridEl = ref<HTMLElement | null>(null);
+const pingedCategory = ref<string | null>(null);
+let pingTimer: number | null = null;
+
+onBeforeUnmount(() => {
+  if (pingTimer != null) clearTimeout(pingTimer);
+});
+
+function onBarClick(params: { dataIndex?: number }) {
+  const idx = params.dataIndex;
+  if (idx == null) return;
+  const track = sortedTracks.value[idx];
+  if (!track) return;
+  const card = gridEl.value?.querySelector<HTMLElement>(`[data-category="${CSS.escape(track.category)}"]`);
+  card?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'center' });
+  if (pingTimer != null) clearTimeout(pingTimer);
+  pingedCategory.value = null;
+  void nextTick(() => {
+    pingedCategory.value = track.category;
+    pingTimer = window.setTimeout(() => {
+      pingedCategory.value = null;
+      pingTimer = null;
+    }, 1400);
+  });
+}
 
 const chartHeight = computed(() => {
   const count = sortedTracks.value.length;
@@ -204,6 +236,7 @@ const barOption = computed<EChartsOption>(() => {
     series: [
       {
         type: 'bar',
+        cursor: 'pointer',
         barMaxWidth: 16,
         data: list.map((t) => {
           const isCur = t.category === cur;
@@ -270,8 +303,9 @@ function displaySalary(t: TrackCompareItem): { value: string; label: string } {
       >
         <template #extra>
           <div class="tc__legend">
-            <span v-if="hasRecommended" class="tc__legend-item"><i class="is-rec" />推荐赛道</span>
-            <span class="tc__legend-item"><i class="is-cur" />当前目标</span>
+            <span v-if="isCurrentAlsoRecommended" class="tc__legend-item"><i class="is-rec-cur" />当前目标 (推荐)</span>
+            <span v-if="hasNonCurrentRecommended" class="tc__legend-item"><i class="is-rec" />推荐赛道</span>
+            <span v-if="!isCurrentAlsoRecommended" class="tc__legend-item"><i class="is-cur" />当前目标</span>
             <span class="tc__legend-item"><i class="is-other" />其他赛道</span>
           </div>
         </template>
@@ -282,6 +316,7 @@ function displaySalary(t: TrackCompareItem): { value: string; label: string } {
           :empty="!loading && !sortedTracks.length"
           empty-text="暂无可对比赛道数据"
           not-merge
+          @click="onBarClick"
         />
       </GlassCard>
 
@@ -289,12 +324,17 @@ function displaySalary(t: TrackCompareItem): { value: string; label: string } {
         <SkeletonBlock v-for="n in 4" :key="n" :height="184" radius="var(--radius-card)" />
       </div>
 
-      <div v-else-if="sortedTracks.length" class="tc__grid" :class="{ 'is-busy': loading }">
+      <div v-else-if="sortedTracks.length" ref="gridEl" class="tc__grid" :class="{ 'is-busy': loading }">
         <article
           v-for="t in sortedTracks"
           :key="t.category"
+          :data-category="t.category"
           class="tc-card"
-          :class="{ 'is-rec': t.recommended, 'is-cur': t.category === activeCategory }"
+          :class="{
+            'is-rec': t.recommended,
+            'is-cur': t.category === activeCategory,
+            'is-pinged': pingedCategory === t.category,
+          }"
         >
           <header class="tc-card__head">
             <div class="tc-card__title-wrap">
@@ -322,11 +362,12 @@ function displaySalary(t: TrackCompareItem): { value: string; label: string } {
               <span>{{ displaySalary(t).label }}</span>
               <b class="num">{{ displaySalary(t).value }}</b>
             </div>
-            <div class="tc-metric is-sprint">
-              <span><Zap :size="11" />冲刺预览</span>
-              <b class="num">
-                {{ t.sprintHours }}h → <em>{{ formatNumber(t.eligibleAfterSprint) }}</em> 岗
-              </b>
+            <div class="tc-metric is-ratio">
+              <span>可投占比</span>
+              <b class="num">{{ formatPercent(t.eligibleRatio, 0) }}</b>
+              <span class="tc-metric__bar" aria-hidden="true">
+                <i :style="{ width: `${Math.max(0, Math.min(100, (t.eligibleRatio ?? 0) * 100))}%` }" />
+              </span>
             </div>
           </div>
 
@@ -365,6 +406,7 @@ function displaySalary(t: TrackCompareItem): { value: string; label: string } {
 
           <footer class="tc-card__foot">
             <span class="tc-card__sprint-note num">
+              <Zap :size="12" class="tc-card__sprint-icon" aria-hidden="true" />
               冲刺 {{ t.sprintHours }}h → 可投 {{ formatNumber(t.eligibleAfterSprint) }} 岗
               <template v-if="t.eligibleAfterSprint > t.eligible">
                 （<b class="is-ok">+{{ formatNumber(t.eligibleAfterSprint - t.eligible) }}</b>）
@@ -411,6 +453,10 @@ function displaySalary(t: TrackCompareItem): { value: string; label: string } {
   height: 10px;
   border-radius: 2px;
 }
+.tc__legend-item i.is-rec-cur {
+  background: var(--brand);
+  box-shadow: inset 0 0 0 1.5px var(--text-1);
+}
 .tc__legend-item i.is-rec {
   background: var(--brand);
 }
@@ -448,7 +494,8 @@ function displaySalary(t: TrackCompareItem): { value: string; label: string } {
   box-shadow: var(--shadow-card);
   transition:
     border-color var(--dur-1) var(--ease),
-    background var(--dur-1) var(--ease);
+    background var(--dur-1) var(--ease),
+    box-shadow var(--dur-2) var(--ease);
 }
 .tc-card:hover {
   border-color: var(--line-strong);
@@ -460,6 +507,19 @@ function displaySalary(t: TrackCompareItem): { value: string; label: string } {
 .tc-card.is-cur {
   border-color: color-mix(in srgb, var(--ok) 56%, var(--line));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ok) 24%, transparent), var(--shadow-card);
+}
+.tc-card.is-pinged {
+  border-color: var(--brand);
+  background: var(--surface-2, var(--bg-2));
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--brand) 38%, transparent),
+    var(--shadow-pop);
+}
+.tc-card.is-cur.is-pinged {
+  border-color: var(--ok);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--ok) 40%, transparent),
+    var(--shadow-pop);
 }
 .tc-card__head {
   display: flex;
@@ -566,9 +626,24 @@ function displaySalary(t: TrackCompareItem): { value: string; label: string } {
   font-weight: 400;
   color: var(--text-3);
 }
-.tc-metric.is-sprint b em {
-  font-style: normal;
-  color: var(--ok);
+.tc-metric__bar {
+  display: block;
+  width: 100%;
+  height: 4px;
+  margin-top: 3px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+.tc-metric__bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand);
+  transition: width var(--dur-2) var(--ease);
+}
+.tc-card.is-cur .tc-metric__bar i {
+  background: var(--ok);
 }
 .tc-card__skills {
   display: flex;
@@ -611,8 +686,15 @@ function displaySalary(t: TrackCompareItem): { value: string; label: string } {
   border-top: 1px solid var(--line);
 }
 .tc-card__sprint-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 12px;
   color: var(--text-2);
+}
+.tc-card__sprint-icon {
+  flex-shrink: 0;
+  color: var(--gap);
 }
 .tc-card__sprint-note b.is-ok {
   color: var(--ok);

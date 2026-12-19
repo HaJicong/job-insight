@@ -10,6 +10,7 @@ import {
   fetchGoldenStacks,
   getCurrentPlan,
   getProfile,
+  promoteProfileSkill,
   saveProfile,
   togglePlanItem,
 } from '@/api/career';
@@ -249,6 +250,28 @@ export const useCareerStore = defineStore('career', () => {
     return runCachedMap(stacksCache, stacksInflight, key, () => fetchGoldenStacks(req), force);
   }
 
+  /** 将某项技能晋升为熟练掌握并同步档案与派生缓存 */
+  async function promoteSkillAndSync(skillId: string): Promise<Profile> {
+    const res = await promoteProfileSkill(skillId);
+    profileEpoch += 1;
+    profilePending = null;
+    profile.value = res.profile;
+    profileLoaded = true;
+    // 同步当前路线条目中的 profileLevel 标记，避免额外刷新闪烁
+    if (plan.value) {
+      plan.value = {
+        ...plan.value,
+        stages: plan.value.stages.map((s) => ({
+          ...s,
+          items: s.items.map((it) => (it.skillId === res.skillId ? { ...it, profileLevel: 'proficient' } : it)),
+        })),
+      };
+    }
+    invalidateDiagnosis();
+    profileVersion.value += 1;
+    return res.profile;
+  }
+
   /** 退出登录或切换账号时清空全部用户相关状态与缓存 */
   function reset(): void {
     profileEpoch += 1;
@@ -272,6 +295,7 @@ export const useCareerStore = defineStore('career', () => {
     loadCurrentPlan,
     createPlanAndSync,
     togglePlanItemAndSync,
+    promoteSkillAndSync,
     diagnoseCached,
     fetchGoldenStacksCached,
     invalidateDiagnosis,

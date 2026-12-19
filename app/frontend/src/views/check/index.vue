@@ -6,7 +6,7 @@
  *     优势清单、缺口 Top10 琥珀卡片（可解锁岗位对比条）、解读文字打字机效果（标注大模型 / 模板）、「生成学习路线」。
  * 档案有未保存改动时「开始体检」先保存再体检（学习路线与岗位匹配都读已保存的档案）。
  */
-import { computed, defineAsyncComponent, nextTick, onMounted, reactive, ref, watch, type Component } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { NButton, NSlider, useDialog, useMessage } from 'naive-ui';
 import { useDebounceFn } from '@vueuse/core';
@@ -29,6 +29,7 @@ import PageHeader from '@/components/common/PageHeader.vue';
 import GlassCard from '@/components/common/GlassCard.vue';
 import GaugeRing from '@/components/common/GaugeRing.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
+import SegmentedRail, { type SegmentedTabItem } from '@/components/common/SegmentedRail.vue';
 import SkeletonBlock from '@/components/common/SkeletonBlock.vue';
 import SkillChip from '@/components/common/SkillChip.vue';
 import BaseChart from '@/components/charts/BaseChart.vue';
@@ -49,7 +50,7 @@ import { formatNumber, formatPercent } from '@/utils/format';
 const JobDetailDrawer = defineAsyncComponent(() => import('@/components/job/JobDetailDrawer.vue'));
 
 type CheckView = 'diag' | 'tracks' | 'simulate' | 'stacks';
-const checkTabs: { key: CheckView; code: string; label: string; icon: Component }[] = [
+const viewTabs: readonly SegmentedTabItem[] = [
   { key: 'diag', code: 'C1', label: '缺口诊断', icon: Stethoscope },
   { key: 'tracks', code: 'C2', label: '全赛道罗盘', icon: Compass },
   { key: 'simulate', code: 'C3', label: '薪资模拟器', icon: SlidersHorizontal },
@@ -80,7 +81,13 @@ const profileSkills = computed<ProfileSkill[]>(() => skills.value.map(({ skillId
 const ready = computed(() => Boolean(target.category && target.educationLevel && skills.value.length));
 
 // ---------- 多视图分段导航 & 抽屉 ----------
-const activeView = ref<CheckView>('diag');
+const currentView = ref<CheckView>('diag');
+const activeView = computed<string>({
+  get: () => currentView.value,
+  set: (key) => {
+    if (isCheckView(key)) setView(key);
+  },
+});
 const visitedViews = reactive<Record<CheckView, boolean>>({
   diag: true,
   tracks: false,
@@ -96,7 +103,7 @@ function isCheckView(v: unknown): v is CheckView {
 }
 
 function setView(key: CheckView) {
-  activeView.value = key;
+  currentView.value = key;
   const nextQueryView = key === 'diag' ? undefined : key;
   const rawCur = Array.isArray(route.query.view) ? route.query.view[0] : route.query.view;
   const curQueryView = rawCur || undefined;
@@ -105,26 +112,13 @@ function setView(key: CheckView) {
   }
 }
 
-watch(activeView, (v, old) => {
+watch(currentView, (v, old) => {
   visitedViews[v] = true;
   if (old === 'simulate' && v !== 'simulate') simPresetIds.value = [];
   if ((v === 'diag' || v === 'simulate') && !loading.value && !loadError.value && ready.value && !diag.value && !diagnosing.value) {
     void runDiagnose();
   }
 });
-
-function onSegKeydown(e: KeyboardEvent, idx: number) {
-  let nextIdx = -1;
-  if (e.key === 'ArrowRight') nextIdx = (idx + 1) % checkTabs.length;
-  else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + checkTabs.length) % checkTabs.length;
-  else if (e.key === 'Home') nextIdx = 0;
-  else if (e.key === 'End') nextIdx = checkTabs.length - 1;
-  if (nextIdx < 0) return;
-  e.preventDefault();
-  setView(checkTabs[nextIdx].key);
-  const buttons = (e.currentTarget as HTMLElement | null)?.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
-  buttons?.[nextIdx]?.focus();
-}
 
 function openJobDetail(jobId: string) {
   drawerJobId.value = jobId;
@@ -240,7 +234,11 @@ function toRoadmap() {
   toRoadmapWithTheta(theta.value);
 }
 
-function toRoadmapWithTheta(t: number) {
+function toRoadmapWithTheta(t: number, focusSkillIds?: string[]) {
+  if (focusSkillIds?.length) {
+    void router.push({ path: '/app/roadmap', query: { theta: String(t), focusSkills: focusSkillIds.join(',') } });
+    return;
+  }
   void router.push({ path: '/app/roadmap', query: t !== 0.6 ? { theta: String(t) } : undefined });
 }
 
@@ -260,8 +258,8 @@ async function onSwitchTrack(categoryCode: string) {
 
 function applyRouteViewQuery() {
   const rawView = Array.isArray(route.query.view) ? route.query.view[0] : route.query.view;
-  if (isCheckView(rawView)) activeView.value = rawView;
-  else if (!rawView) activeView.value = 'diag';
+  if (isCheckView(rawView)) currentView.value = rawView;
+  else if (!rawView) currentView.value = 'diag';
   const rawSkills = Array.isArray(route.query.simSkills) ? route.query.simSkills[0] : route.query.simSkills;
   if (typeof rawSkills === 'string' && rawSkills.trim()) {
     const ids = rawSkills
@@ -270,7 +268,7 @@ function applyRouteViewQuery() {
       .filter(Boolean);
     if (ids.length) {
       simPresetIds.value = ids;
-      activeView.value = 'simulate';
+      currentView.value = 'simulate';
     }
     void router.replace({ query: { ...route.query, view: ids.length ? 'simulate' : route.query.view, simSkills: undefined } });
   }
@@ -358,11 +356,11 @@ onMounted(async () => {
   await load();
   if (!loadError.value) {
     applyRouteViewQuery();
-    visitedViews[activeView.value] = true;
+    visitedViews[currentView.value] = true;
     if (route.query.preset) {
       await handlePresetQuery(route.query.preset);
     }
-    if (ready.value && (activeView.value === 'diag' || activeView.value === 'simulate')) {
+    if (ready.value && (currentView.value === 'diag' || currentView.value === 'simulate')) {
       void runDiagnose();
     }
   }
@@ -398,27 +396,17 @@ onMounted(async () => {
       <p v-if="dirty" class="ck__dirty"><i />档案有未保存的改动</p>
     </GlassCard>
 
-    <!-- 46px 紧凑 Obsidian 分段分析栏 -->
-    <div v-if="!loading && !loadError && (ready || diag)" class="ck__seg-wrap">
-      <div class="seg-rail" role="tablist" aria-label="技能体检分析视图">
-        <button
-          v-for="(tab, idx) in checkTabs"
-          :key="tab.key"
-          type="button"
-          role="tab"
-          class="seg-tab"
-          :class="{ 'is-active': activeView === tab.key }"
-          :aria-selected="activeView === tab.key"
-          :tabindex="activeView === tab.key ? 0 : -1"
-          @click="setView(tab.key)"
-          @keydown="onSegKeydown($event, idx)"
-        >
-          <span class="seg-tab__code">{{ tab.code }}</span>
-          <component :is="tab.icon" :size="14" class="seg-tab__icon" />
-          <span class="seg-tab__label">{{ tab.label }}</span>
-        </button>
-      </div>
-    </div>
+    <!-- 统一 Obsidian 吸顶分段分析栏 -->
+    <SegmentedRail
+      v-if="!loading && !loadError && (ready || diag)"
+      v-model="activeView"
+      :items="viewTabs"
+      sticky
+      class="ck__seg"
+      id-prefix="check-tab"
+      panel-prefix="check-panel"
+      aria-label="体检分析视图切换"
+    />
 
     <!-- 体检结果：空档案幽灵报告预览 -->
     <div v-if="!loading && !loadError && !diag && !diagnosing && !ready" class="ck__ghost-wrap">
@@ -497,6 +485,9 @@ onMounted(async () => {
       <TrackCompassPanel
         v-if="visitedViews.tracks"
         v-show="activeView === 'tracks'"
+        id="check-panel-tracks"
+        role="tabpanel"
+        aria-labelledby="check-tab-tracks"
         :region-scope="target.regionScope"
         :education-level="target.educationLevel"
         :theta="theta"
@@ -510,6 +501,9 @@ onMounted(async () => {
       <WhatIfSimulator
         v-if="visitedViews.simulate"
         v-show="activeView === 'simulate'"
+        id="check-panel-simulate"
+        role="tabpanel"
+        aria-labelledby="check-tab-simulate"
         :category="target.category"
         :region-scope="target.regionScope"
         :education-level="target.educationLevel"
@@ -526,6 +520,9 @@ onMounted(async () => {
       <GoldenStacksPanel
         v-if="visitedViews.stacks"
         v-show="activeView === 'stacks'"
+        id="check-panel-stacks"
+        role="tabpanel"
+        aria-labelledby="check-tab-stacks"
         :category="target.category"
         :region-scope="target.regionScope"
         :education-level="target.educationLevel"
@@ -536,7 +533,13 @@ onMounted(async () => {
       />
 
       <!-- C1 缺口诊断 -->
-      <div v-if="visitedViews.diag" v-show="activeView === 'diag'">
+      <div
+        v-if="visitedViews.diag"
+        v-show="activeView === 'diag'"
+        id="check-panel-diag"
+        role="tabpanel"
+        aria-labelledby="check-tab-diag"
+      >
         <EmptyState
           v-if="!diag && !diagnosing"
           class="ck__empty"
@@ -676,115 +679,9 @@ onMounted(async () => {
   border-radius: 50%;
   background: var(--gap);
 }
-/* 46px 紧凑 Obsidian 分段栏 */
-.ck__seg-wrap {
+/* 统一分段栏底距 */
+.ck .ck__seg.sr-deck {
   margin-bottom: var(--gutter);
-}
-.seg-rail {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
-  padding: 4px;
-  border-radius: 12px;
-  border: 1px solid var(--line);
-  background: var(--surface-sunken);
-}
-.seg-tab {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  min-width: 0;
-  height: 36px;
-  padding: 0 10px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-2);
-  font-size: var(--fs-14);
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    color var(--dur-1) var(--ease),
-    background var(--dur-1) var(--ease),
-    border-color var(--dur-1) var(--ease);
-}
-.seg-tab::after {
-  content: '';
-  position: absolute;
-  left: 16px;
-  right: 16px;
-  bottom: 0;
-  height: 2px;
-  border-radius: 999px;
-  background: var(--brand);
-  opacity: 0;
-  transform: scaleX(0.45);
-  transition:
-    opacity var(--dur-1) var(--ease),
-    transform var(--dur-2) var(--ease);
-  pointer-events: none;
-}
-.seg-tab:hover {
-  color: var(--text-1);
-  background: color-mix(in srgb, var(--surface-2, var(--bg-2)) 55%, transparent);
-}
-.seg-tab:focus-visible {
-  outline: 2px solid var(--brand);
-  outline-offset: -2px;
-}
-.seg-tab.is-active {
-  background: var(--surface-2, var(--bg-2));
-  border-color: var(--line);
-  color: var(--text-1);
-  font-weight: 600;
-  box-shadow: var(--specular-top);
-}
-.seg-tab.is-active::after {
-  opacity: 1;
-  transform: scaleX(1);
-}
-.seg-tab__code {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  color: var(--text-3);
-  transition: color var(--dur-1) var(--ease);
-}
-.seg-tab:hover .seg-tab__code,
-.seg-tab.is-active .seg-tab__code {
-  color: var(--brand);
-}
-.seg-tab__icon {
-  flex-shrink: 0;
-  color: var(--text-3);
-  transition: color var(--dur-1) var(--ease);
-}
-.seg-tab:hover .seg-tab__icon,
-.seg-tab.is-active .seg-tab__icon {
-  color: var(--brand);
-}
-.seg-tab__label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-@media (max-width: 760px) {
-  .seg-rail {
-    display: flex;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .seg-rail::-webkit-scrollbar {
-    display: none;
-  }
-  .seg-tab {
-    flex: 0 0 auto;
-    padding: 0 14px;
-  }
 }
 .ck__ghost-wrap {
   position: relative;

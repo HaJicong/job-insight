@@ -7,7 +7,7 @@
  */
 import { computed, ref, watch } from 'vue';
 import { NButton, NCheckbox, NInput, NModal, NSpin, useMessage } from 'naive-ui';
-import { AlertTriangle, Cpu, FileSearch, FileText, FileUp, ShieldCheck, X } from 'lucide-vue-next';
+import { AlertTriangle, Cpu, FileSearch, FileText, FileUp, ShieldCheck, Sparkles, X } from 'lucide-vue-next';
 import { extractSkills } from '@/api/career';
 import type { ExtractedSkill, ExtractSkillsResult, Proficiency } from '@/api/types';
 import SkillChip from '@/components/common/SkillChip.vue';
@@ -36,6 +36,11 @@ const result = ref<ExtractSkillsResult | null>(null);
 const rows = ref<(ExtractedSkill & { checked: boolean })[]>([]);
 const maxLen = 4000;
 let sessionSeq = 0;
+
+/** 演示用计算机大三学生示例简历（无任何个人隐私信息，覆盖数据开发与轻量后端常见技能） */
+const SAMPLE_RESUME = `【教育背景】计算机科学与技术专业，本科大三在读，主修数据结构、数据库系统原理、操作系统与大数据计算框架等课程。
+【专业技能】熟练掌握 Python 与 SQL 数据分析与脚本开发，熟悉 Spark、Hive 离线数仓分层建模（ODS/DWD/ADS）及 MySQL 索引优化；掌握 Linux 常用命令、Git 协作开发与 Docker 容器化部署，了解 Kafka 消息队列与 FastAPI 轻量后端接口开发。
+【项目经历】校园招聘岗位数据洞察平台：负责基于 Spark 与 Hive 清洗十万级招聘数据并构建指标宽表，使用 MySQL 存储统计结果，通过 FastAPI 封装查询接口，配合 Docker 与 Kafka 完成日志采集与本地联调。`;
 
 // 关闭即清空：原文与解析记录不在页面里多留一秒
 watch(show, (v) => {
@@ -110,6 +115,16 @@ function onDrop(e: DragEvent) {
 
 function clearPdfStatus() {
   pdfStatus.value = null;
+}
+
+function fillSampleResume() {
+  if (loading.value || pdfParsing.value) return;
+  text.value = SAMPLE_RESUME;
+  pdfStatus.value = null;
+  result.value = null;
+  rows.value = [];
+  if (fileInputRef.value) fileInputRef.value.value = '';
+  message.success('已填入示例简历，点击「识别技能」即可提取');
 }
 
 async function run() {
@@ -221,6 +236,19 @@ function confirm() {
         <AlertTriangle :size="14" />
         <span>原文超过 4000 字，已智能截断保留前 4000 字，可在下方手动裁剪敏感信息</span>
       </div>
+    </div>
+
+    <div class="xd__text-head">
+      <span class="xd__text-label">简历 / 课程 / 项目经历文本</span>
+      <n-button
+        size="tiny"
+        secondary
+        :disabled="loading || pdfParsing"
+        @click="fillSampleResume"
+      >
+        <template #icon><Sparkles :size="13" /></template>
+        填入示例简历
+      </n-button>
     </div>
 
     <n-input
@@ -406,6 +434,18 @@ function confirm() {
 }
 .xd__pdf-warn svg {
   flex-shrink: 0;
+}
+.xd__text-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.xd__text-label {
+  font-size: var(--fs-12);
+  font-weight: 500;
+  color: var(--text-2);
 }
 .xd__run {
   display: flex;

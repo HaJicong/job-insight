@@ -8,11 +8,11 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { NButton } from 'naive-ui';
+import { NButton, NTooltip } from 'naive-ui';
 import type { EChartsOption } from 'echarts';
-import { ArrowRight, BarChart3, BookOpenCheck, Briefcase, ChevronRight, Compass, Database, IdCard, MonitorPlay, Radar, Route, ScanSearch, Server, Sparkles, Stethoscope, Target, Wallet, Zap } from 'lucide-vue-next';
+import { ArrowRight, BarChart3, BookmarkCheck, BookOpenCheck, Briefcase, ChevronRight, Compass, Database, FileText, GitCompareArrows, IdCard, MonitorPlay, Radar, Route, ScanSearch, Server, Sparkles, Stethoscope, Target, Wallet, Zap } from 'lucide-vue-next';
 import { getEmergingTrend, getOverview } from '@/api/market';
-import type { Diagnosis, EmergingTrend, LearningPlan, Overview, Profile } from '@/api/types';
+import type { BookmarkItem, BookmarkStatus, Diagnosis, EmergingTrend, LearningPlan, Overview, Profile } from '@/api/types';
 import GlassCard from '@/components/common/GlassCard.vue';
 import GaugeRing from '@/components/common/GaugeRing.vue';
 import KpiTile from '@/components/common/KpiTile.vue';
@@ -25,14 +25,19 @@ import { emergingGroupLabel, regionLabel } from '@/components/job/labels';
 import { useAuthStore } from '@/stores/auth';
 import { useCareerStore } from '@/stores/career';
 import { useDimsStore } from '@/stores/dims';
+import { useShortlistStore } from '@/stores/shortlist';
 import { cssVar } from '@/theme/cssVar';
 import { colorOfL1 } from '@/theme/skillColors';
 import { formatCompact, formatNumber, formatPercent } from '@/utils/format';
+import CareerReportModal from './components/CareerReportModal.vue';
 
 const router = useRouter();
 const auth = useAuthStore();
 const career = useCareerStore();
 const dims = useDimsStore();
+const shortlist = useShortlistStore();
+
+const reportOpen = ref(false);
 
 const loading = ref(true);
 const diagLoading = ref(false);
@@ -132,6 +137,9 @@ onMounted(() => {
 
   const dimsTask = dims.loadDims().catch(() => undefined);
 
+  // 备选池并行预热，不阻塞首屏主数据渲染
+  void shortlist.ensureLoaded().catch(() => undefined);
+
   void Promise.all([profileTask, planTask, ovTask, trTask, dimsTask]).finally(() => {
     if (alive) loading.value = false;
   });
@@ -188,6 +196,41 @@ const steps = computed(() => {
 
 // ---------- 雷达 ----------
 const radarOption = computed(() => (diag.value ? meVsMarketRadar(diag.value.radar, { mini: true }) : {}));
+
+// ---------- 意向备选池 & 投递漏斗 ----------
+const funnelStages: Array<{ key: BookmarkStatus; label: string; tone: 'brand' | 'violet' | 'gap' | 'ok' }> = [
+  { key: 'saved', label: '已收藏', tone: 'brand' },
+  { key: 'applied', label: '已投递', tone: 'violet' },
+  { key: 'interview', label: '面试中', tone: 'gap' },
+  { key: 'offer', label: '已拿 Offer', tone: 'ok' },
+];
+
+const bookmarkStatusLabel: Record<BookmarkStatus, string> = {
+  saved: '已收藏',
+  applied: '已投递',
+  interview: '面试中',
+  offer: '已拿 Offer',
+};
+
+const recentBookmarks = computed<BookmarkItem[]>(() => {
+  const active = shortlist.items.filter((it) => it.available !== false);
+  const list = active.length ? active : shortlist.items;
+  return [...list]
+    .sort((a, b) => (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || ''))
+    .slice(0, 3);
+});
+
+const funnelSubtitle = computed(() => {
+  const total = shortlist.counts.all;
+  if (!total) return '追踪收藏、投递、面试与 Offer 进度';
+  return `共收藏 ${formatNumber(total)} 个意向岗位${shortlist.compareCount ? ` · 已勾选 ${shortlist.compareCount}/4 项对比` : ''}`;
+});
+
+function bookmarkMatchTone(item: BookmarkItem): 'is-ok' | 'is-gap' | 'is-risk' | 'is-muted' {
+  if (item.eduOk === false) return 'is-risk';
+  if (item.matchScore == null) return 'is-muted';
+  return item.matchScore >= 0.6 ? 'is-ok' : 'is-gap';
+}
 
 // ---------- 市场要闻 ----------
 const newsKpis = computed(() =>
@@ -293,6 +336,10 @@ const trendOption = computed<EChartsOption>(() => {
               <template #icon><IdCard :size="16" /></template>
               编辑技能档案
             </n-button>
+            <n-button secondary @click="reportOpen = true">
+              <template #icon><FileText :size="16" /></template>
+              诊断报告
+            </n-button>
             <n-button secondary tag="a" href="/screen" target="_blank" rel="noopener">
               <template #icon><MonitorPlay :size="16" /></template>
               3D 数据大屏
@@ -323,14 +370,28 @@ const trendOption = computed<EChartsOption>(() => {
           <p class="cp__next-k"><Sparkles :size="14" />下一步最值得学</p>
           <SkeletonBlock v-if="loading || diagLoading" :lines="3" :height="16" />
           <template v-else-if="next && diag">
-            <p class="cp__next-line">
-              再学 <b class="cp__next-skill" :style="{ color: colorOfL1(next.categoryL1) }">{{ next.skillName }}</b>，可投岗位
-              <b class="cp__next-num num">+{{ formatNumber(next.unlock) }}</b><span class="cp__next-pct num">（+{{ formatPercent(next.unlockPct, 1) }}）</span>
+            <div class="cp__next-head">
+              <div class="cp__next-skill-wrap">
+                <i class="cp__next-dot" :style="{ background: colorOfL1(next.categoryL1) }" aria-hidden="true" />
+                <b class="cp__next-skill" :style="{ color: colorOfL1(next.categoryL1) }" :title="next.skillName">{{ next.skillName }}</b>
+              </div>
+              <n-tooltip placement="top" :style="{ maxWidth: '280px' }">
+                <template #trigger>
+                  <span class="cp__next-pill" tabindex="0">
+                    <b class="cp__next-num num-cond">+{{ formatNumber(next.unlock) }} 岗</b>
+                    <span class="cp__next-pct num">+{{ formatPercent(next.unlockPct, 1) }}</span>
+                  </span>
+                </template>
+                +{{ formatPercent(next.unlockPct, 1) }} = 新增可投 {{ formatNumber(next.unlock) }} ÷ 目标群 {{ formatNumber(diag.totalInGroup) }} 个岗位
+              </n-tooltip>
+            </div>
+            <p class="cp__next-sub num">
+              <span>{{ formatPercent(next.pen, 1) }} 目标岗要求</span>
+              <span aria-hidden="true">·</span>
+              <span>约 {{ next.learnCost * 15 }}h</span>
+              <span aria-hidden="true">·</span>
+              <span class="cp__next-range">可投 {{ formatNumber(diag.eligible) }} → {{ formatNumber(diag.eligible + next.unlock) }}</span>
             </p>
-            <p class="cp__next-sub">
-              {{ formatPercent(next.pen, 1) }} 的目标岗位要求 · 约 {{ next.learnCost * 15 }} 学时 · 可投 {{ formatNumber(diag.eligible) }} → {{ formatNumber(diag.eligible + next.unlock) }}
-            </p>
-            <p class="cp__next-note">+P% = 新增可投 ÷ 目标群 {{ formatNumber(diag.totalInGroup) }} 个岗位</p>
             <div class="cp__next-actions">
               <n-button type="primary" size="small" @click="router.push('/app/roadmap')">
                 排进学习路线<template #icon><ArrowRight :size="14" /></template>
@@ -452,6 +513,64 @@ const trendOption = computed<EChartsOption>(() => {
       </GlassCard>
     </div>
 
+    <!-- 意向备选池 & 投递漏斗 -->
+    <GlassCard class="cp__funnel" title="意向备选池 & 投递漏斗" :subtitle="funnelSubtitle">
+      <template #extra>
+        <n-button v-if="shortlist.counts.all >= 2" secondary size="small" @click="router.push('/app/shortlist?tab=compare')">
+          <template #icon><GitCompareArrows :size="14" /></template>
+          去横向对比
+        </n-button>
+        <n-button quaternary size="small" @click="router.push('/app/shortlist')">
+          备选池<template #icon><ArrowRight :size="14" /></template>
+        </n-button>
+      </template>
+
+      <div class="cp__funnel-grid">
+        <div class="funnel-stages" aria-label="投递状态漏斗">
+          <template v-for="(st, idx) in funnelStages" :key="st.key">
+            <RouterLink to="/app/shortlist" class="funnel-pill" :data-tone="st.tone">
+              <b class="funnel-pill__num num">{{ formatNumber(shortlist.counts[st.key]) }}</b>
+              <span class="funnel-pill__label"><i aria-hidden="true" />{{ st.label }}</span>
+            </RouterLink>
+            <ChevronRight v-if="idx < funnelStages.length - 1" :size="13" class="funnel-arrow" aria-hidden="true" />
+          </template>
+        </div>
+
+        <div class="funnel-recent">
+          <SkeletonBlock v-if="shortlist.loading && !shortlist.loaded" :lines="3" :height="22" />
+          <ul v-else-if="recentBookmarks.length" class="funnel-list">
+            <li v-for="bm in recentBookmarks" :key="bm.jobId">
+              <RouterLink to="/app/shortlist" class="funnel-row">
+                <div class="funnel-row__main">
+                  <b class="funnel-row__title" :title="bm.jobTitle || bm.jobId">{{ bm.jobTitle || bm.jobId }}</b>
+                  <span class="funnel-row__meta">
+                    {{ bm.companyName || '未知企业' }} · {{ bm.city || '未知城市' }}
+                    <template v-if="bm.salaryText"> · {{ bm.salaryText }}</template>
+                  </span>
+                </div>
+                <div class="funnel-row__badges">
+                  <span v-if="bm.matchScore != null" class="funnel-badge num" :class="bookmarkMatchTone(bm)">
+                    {{ formatPercent(bm.matchScore, 0) }}
+                  </span>
+                  <span class="funnel-status" :data-status="bm.status">
+                    {{ bookmarkStatusLabel[bm.status] ?? bm.status }}
+                  </span>
+                </div>
+              </RouterLink>
+            </li>
+          </ul>
+          <div v-else class="funnel-empty">
+            <span class="funnel-empty__icon"><BookmarkCheck :size="16" /></span>
+            <p class="funnel-empty__text">暂未收藏意向岗位，收藏后可在这里追踪投递进展或一键横向对比。</p>
+            <n-button size="small" secondary @click="router.push('/app/jobs')">
+              <template #icon><Target :size="14" /></template>
+              去岗位匹配挑选意向岗
+            </n-button>
+          </div>
+        </div>
+      </div>
+    </GlassCard>
+
     <!-- 市场要闻 -->
     <GlassCard class="cp__news" title="市场要闻" :subtitle="overview?.batch.dt ? `数据批次 ${overview.batch.dt}${postedRange ? ` · 岗位发布于 ${postedRange}` : ''}` : ''">
       <template #extra>
@@ -460,9 +579,20 @@ const trendOption = computed<EChartsOption>(() => {
       <div class="cp__news-grid">
         <div class="cp__news-left">
           <ul v-if="newsKpis.length" class="news-kpis">
-            <li v-for="k in newsKpis" :key="k.key" :title="k.kpi?.text || ''">
-              <span>{{ k.label }}</span>
-              <b class="num">{{ k.fmt(k.kpi!.value!) }}<small v-if="k.unit">{{ k.unit }}</small></b>
+            <li v-for="k in newsKpis" :key="k.key">
+              <n-tooltip v-if="k.kpi?.text" placement="top" :style="{ maxWidth: '280px' }">
+                <template #trigger>
+                  <div class="news-kpi has-tip" tabindex="0">
+                    <span>{{ k.label }}</span>
+                    <b class="num">{{ k.fmt(k.kpi!.value!) }}<small v-if="k.unit">{{ k.unit }}</small></b>
+                  </div>
+                </template>
+                {{ k.kpi.text }}
+              </n-tooltip>
+              <div v-else class="news-kpi">
+                <span>{{ k.label }}</span>
+                <b class="num">{{ k.fmt(k.kpi!.value!) }}<small v-if="k.unit">{{ k.unit }}</small></b>
+              </div>
             </li>
           </ul>
           <SkeletonBlock v-else-if="loading" :lines="3" :height="20" />
@@ -484,6 +614,8 @@ const trendOption = computed<EChartsOption>(() => {
         </div>
       </div>
     </GlassCard>
+
+    <CareerReportModal v-model:show="reportOpen" />
   </div>
 </template>
 
@@ -674,36 +806,78 @@ const trendOption = computed<EChartsOption>(() => {
   letter-spacing: 0.08em;
   color: var(--gap);
 }
+.cp__next-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  min-width: 0;
+}
+.cp__next-skill-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.cp__next-dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 50%;
+}
 .cp__next-line {
   margin: 0;
-  font-size: var(--fs-16);
-  line-height: 30px;
+  font-size: var(--fs-14);
+  line-height: 1.5;
   color: var(--text-1);
 }
 .cp__next-skill {
+  overflow: hidden;
   font-size: var(--fs-20);
+  font-weight: 700;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   text-shadow: 0 0 14px currentColor;
+}
+.cp__next-pill {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-shrink: 0;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid color-mix(in srgb, var(--gap) 44%, var(--line));
+  background: color-mix(in srgb, var(--gap) 12%, var(--surface-sunken));
+  white-space: nowrap;
 }
 .cp__next-num {
   font-family: var(--font-num-cond);
-  font-size: var(--fs-28);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.2;
   color: var(--gap);
-  text-shadow: 0 0 16px color-mix(in srgb, var(--gap) 55%, transparent);
+  text-shadow: 0 0 12px color-mix(in srgb, var(--gap) 45%, transparent);
 }
 .cp__next-pct {
-  font-size: var(--fs-14);
-  color: var(--gap);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--gap) 86%, var(--text-1));
 }
 .cp__next-sub {
-  margin: 0;
-  font-size: 12.5px;
-  line-height: 1.55;
-  color: var(--text-2);
-}
-.cp__next-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 5px;
   margin: 0;
   font-size: 12px;
+  line-height: 1.5;
   color: var(--text-2);
+}
+.cp__next-range {
+  white-space: nowrap;
 }
 .cp__next-actions {
   display: flex;
@@ -965,6 +1139,10 @@ const trendOption = computed<EChartsOption>(() => {
   color: var(--text-2);
 }
 .step__desc {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
   margin-bottom: 12px;
   padding: 0 4px;
   font-size: var(--fs-12);
@@ -1004,6 +1182,203 @@ const trendOption = computed<EChartsOption>(() => {
   .step__status { margin: 0 0 0 auto; }
   .step__go { position: static; opacity: 1; }
 }
+/* 意向备选池 & 投递漏斗 */
+.cp__funnel-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  align-items: center;
+  gap: 16px 24px;
+}
+@media (max-width: 1080px) {
+  .cp__funnel-grid { grid-template-columns: 1fr; }
+}
+.funnel-stages {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.funnel-arrow {
+  flex-shrink: 0;
+  color: var(--text-3);
+  opacity: 0.65;
+}
+.funnel-pill {
+  --tone: var(--brand);
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 10px 8px;
+  border-radius: var(--radius-ctl);
+  border: 1px solid var(--line);
+  background: var(--surface-sunken);
+  text-decoration: none;
+  transition:
+    transform var(--dur-1) var(--ease),
+    border-color var(--dur-1) var(--ease),
+    background-color var(--dur-1) var(--ease);
+}
+.funnel-pill[data-tone='violet'] { --tone: var(--brand-2); }
+.funnel-pill[data-tone='gap'] { --tone: var(--gap); }
+.funnel-pill[data-tone='ok'] { --tone: var(--ok); }
+.funnel-pill:hover {
+  transform: translateY(-1.5px);
+  border-color: color-mix(in srgb, var(--tone) 52%, var(--line-strong));
+  background: var(--surface-hover);
+}
+.funnel-pill__num {
+  font-size: var(--fs-20);
+  font-weight: 700;
+  line-height: 24px;
+  color: var(--tone);
+}
+.funnel-pill__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.funnel-pill__label i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tone);
+}
+@media (max-width: 560px) {
+  .funnel-stages {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .funnel-arrow { display: none; }
+}
+.funnel-recent {
+  min-width: 0;
+}
+.funnel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.funnel-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 11px;
+  border-radius: var(--radius-ctl);
+  border: 1px solid var(--line);
+  background: var(--surface-sunken);
+  text-decoration: none;
+  transition:
+    border-color var(--dur-1) var(--ease),
+    background-color var(--dur-1) var(--ease);
+}
+.funnel-row:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-hover);
+}
+.funnel-row__main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.funnel-row__title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.funnel-row__meta {
+  font-size: 12px;
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.funnel-row__badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.funnel-badge {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.funnel-badge.is-ok {
+  color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+}
+.funnel-badge.is-gap {
+  color: var(--gap);
+  background: color-mix(in srgb, var(--gap) 14%, transparent);
+}
+.funnel-badge.is-risk {
+  color: var(--risk);
+  background: color-mix(in srgb, var(--risk) 14%, transparent);
+}
+.funnel-badge.is-muted {
+  color: var(--text-3);
+  background: var(--surface-2, var(--bg-2));
+}
+.funnel-status {
+  --st: var(--brand);
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--st) 32%, var(--line));
+  background: color-mix(in srgb, var(--st) 10%, transparent);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--st);
+  white-space: nowrap;
+}
+.funnel-status[data-status='applied'] { --st: var(--brand-2); }
+.funnel-status[data-status='interview'] { --st: var(--gap); }
+.funnel-status[data-status='offer'] { --st: var(--ok); }
+.funnel-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-ctl);
+  border: 1px dashed var(--line);
+  background: var(--surface-sunken);
+}
+.funnel-empty__icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 12%, var(--surface-1, var(--surface)));
+  border: 1px solid color-mix(in srgb, var(--brand) 30%, var(--line));
+}
+.funnel-empty__text {
+  flex: 1;
+  min-width: 180px;
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+
 /* 市场要闻 */
 .cp__news-grid {
   display: grid;
@@ -1025,25 +1400,34 @@ const trendOption = computed<EChartsOption>(() => {
   .news-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .news-kpis li {
+  min-width: 0;
+}
+.news-kpi {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  height: 100%;
   padding: 10px 12px;
   border-radius: var(--radius-ctl);
   background: var(--surface-sunken);
   border: 1px solid var(--line);
-  cursor: help;
+  transition: border-color var(--dur-1) var(--ease);
 }
-.news-kpis span {
+.news-kpi.has-tip:hover,
+.news-kpi.has-tip:focus-visible {
+  border-color: var(--line-strong);
+  outline: none;
+}
+.news-kpi span {
   font-size: 12px;
   color: var(--text-2);
 }
-.news-kpis b {
+.news-kpi b {
   font-size: var(--fs-20);
   font-weight: 600;
   color: var(--text-1);
 }
-.news-kpis small {
+.news-kpi small {
   margin-left: 2px;
   font-size: 12px;
   font-weight: 400;
@@ -1112,7 +1496,7 @@ html[data-theme='obsidian'] .cp__hero.grad-border::before {
   display: none;
 }
 html[data-theme='obsidian'] .cp__hero::after {
-  background: radial-gradient(circle, rgba(45, 212, 230, 0.08), rgba(124, 140, 255, 0.025) 45%, transparent 70%);
+  display: none;
 }
 html[data-theme='obsidian'] .cp__watermark {
   opacity: 0.035;
@@ -1203,8 +1587,18 @@ html[data-theme='obsidian'] .step__icon {
   box-shadow: none;
 }
 
-/* Tier 2 — Market News (.cp__news) */
-html[data-theme='obsidian'] .news-kpis li {
+/* Tier 2 — Funnel & Market News (.cp__funnel, .cp__news) */
+html[data-theme='obsidian'] .funnel-pill,
+html[data-theme='obsidian'] .funnel-row,
+html[data-theme='obsidian'] .funnel-empty {
+  background: var(--surface-sunken);
+  border-color: var(--line);
+}
+html[data-theme='obsidian'] .funnel-pill:hover,
+html[data-theme='obsidian'] .funnel-row:hover {
+  background: var(--surface-hover);
+}
+html[data-theme='obsidian'] .news-kpi {
   background: var(--surface-sunken);
   border-color: var(--line);
 }

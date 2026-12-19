@@ -3,13 +3,17 @@
  * 领航顶栏：页面面包屑、五步求职领航快捷轨（答辩串讲一键跳步）、全局技能搜索、答辩导览指令舱（Ctrl+K）、数仓沙箱遥测徽标、「我的技能档案」入口、用户菜单。
  * 事件：menu（窄屏打开导航抽屉）、openPalette（打开全局答辩领航面板）
  */
-import { computed, h } from 'vue';
+import { computed, h, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { NButton, NDropdown, type DropdownOption } from 'naive-ui';
-import { ChevronRight, Compass, IdCard, LogOut, Menu, UserRound } from 'lucide-vue-next';
+import { NButton, NDropdown, useMessage, type DropdownOption } from 'naive-ui';
+import { ChevronRight, Compass, IdCard, LogOut, Menu, RotateCcw, UserRound } from 'lucide-vue-next';
+import { resetDemoData } from '@/api/auth';
 import DataModeBadge from '@/components/common/DataModeBadge.vue';
 import GlobalSkillSearch from './GlobalSkillSearch.vue';
 import { useAuthStore } from '@/stores/auth';
+import { useCareerStore } from '@/stores/career';
+import { useShortlistStore } from '@/stores/shortlist';
+import { useSystemStore } from '@/stores/system';
 import { prefetchRoute } from '@/router';
 import { navGroups } from '@/router/nav';
 import { isObsidian } from '@/theme/mode';
@@ -18,12 +22,18 @@ defineEmits<{ menu: []; openPalette: [] }>();
 
 const route = useRoute();
 const router = useRouter();
+const message = useMessage();
 const auth = useAuthStore();
+const system = useSystemStore();
+const career = useCareerStore();
+const shortlist = useShortlistStore();
+const resettingDemo = ref(false);
 
 /** 面包屑：所在导航分组 / 页面名 */
 const groupTitle = computed(() => navGroups.find((g) => g.items.some((i) => route.path.startsWith(i.to)))?.title ?? '');
 const initial = computed(() => (auth.displayName || '访').slice(0, 1).toUpperCase());
 const roleText = computed(() => (auth.isAdmin ? '管理员' : '学生'));
+const canResetDemo = computed(() => Boolean(system.info?.demoLogin && (auth.isAdmin || auth.user?.username === 'demo')));
 
 /** 五步求职领航快捷轨（方便答辩按 01→05 故事线丝滑串讲） */
 const voyageSteps = [
@@ -40,11 +50,36 @@ const menuOptions = computed<DropdownOption[]>(() => [
   { key: 'who', type: 'render', render: () => h('div', { class: 'user-head' }, [h('b', auth.displayName), h('small', `@${auth.user?.username ?? ''} · ${roleText.value}`)]) },
   { key: 'divider-1', type: 'divider' },
   { key: 'profile', label: '我的技能档案', icon: icon(IdCard) },
+  ...(canResetDemo.value
+    ? [{ key: 'reset-demo', label: '重置体验数据', icon: icon(RotateCcw), disabled: resettingDemo.value }]
+    : []),
   { key: 'logout', label: '退出登录', icon: icon(LogOut) },
 ]);
 
+async function handleResetDemo() {
+  if (resettingDemo.value) return;
+  resettingDemo.value = true;
+  try {
+    await resetDemoData();
+    const isDemoUser = auth.user?.username === 'demo';
+    if (isDemoUser) {
+      career.reset();
+      shortlist.reset();
+      message.success('已重置体验账号 demo 的演示数据，正在刷新页面…');
+      window.setTimeout(() => window.location.reload(), 350);
+      return;
+    }
+    message.success('已重置演示账号 demo 的体验数据');
+    resettingDemo.value = false;
+  } catch (e) {
+    message.error(e instanceof Error ? e.message : '重置体验数据失败');
+    resettingDemo.value = false;
+  }
+}
+
 function onMenu(key: string) {
   if (key === 'profile') void router.push('/app/check');
+  if (key === 'reset-demo') void handleResetDemo();
   if (key === 'logout') {
     auth.logout();
     void router.replace('/login');
@@ -333,6 +368,11 @@ html[data-theme='obsidian'] .topbar {
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
 }
+html[data-theme='obsidian'] .topbar__menu {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+}
 html[data-theme='obsidian'] .voyage-rail {
   gap: 4px;
   padding: 0;
@@ -342,9 +382,12 @@ html[data-theme='obsidian'] .voyage-rail {
 }
 html[data-theme='obsidian'] .voyage-rail__step {
   position: relative;
-  padding: 4px 6px;
-  border-radius: var(--radius-sm);
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 8px;
   color: var(--text-3);
+  overflow: hidden;
 }
 html[data-theme='obsidian'] .voyage-rail__step:hover {
   color: var(--text-1);
@@ -356,17 +399,18 @@ html[data-theme='obsidian'] .voyage-rail__step.is-passed {
 html[data-theme='obsidian'] .voyage-rail__step.is-active {
   color: var(--text-1);
   font-weight: 600;
-  background: transparent;
-  box-shadow: none;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  box-shadow: var(--specular-top);
 }
 html[data-theme='obsidian'] .voyage-rail__step.is-active::after {
   content: '';
   position: absolute;
-  left: 6px;
-  right: 6px;
-  bottom: -2px;
+  left: 9px;
+  right: 9px;
+  bottom: 0;
   height: 2px;
-  border-radius: 999px;
+  border-radius: 2px 2px 0 0;
   background: var(--brand);
 }
 html[data-theme='obsidian'] .voyage-rail__sep {
@@ -377,9 +421,15 @@ html[data-theme='obsidian'] .voyage-rail__sep {
     display: inline-flex;
   }
 }
+@media (min-width: 1281px) and (max-width: 1600px) {
+  html[data-theme='obsidian'] .voyage-rail__step {
+    padding: 0 7px;
+  }
+}
 html[data-theme='obsidian'] .topbar__cmd {
-  height: 30px;
-  border-radius: var(--radius-sm);
+  height: 32px;
+  padding: 0 7px 0 10px;
+  border-radius: 8px;
   border: 1px solid var(--line);
   background: var(--surface-1);
   box-shadow: none;
@@ -399,11 +449,25 @@ html[data-theme='obsidian'] .topbar__cmd:hover .topbar__cmd-icon {
   color: var(--brand);
 }
 html[data-theme='obsidian'] .topbar__cmd-kbd {
-  border-color: var(--line);
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
   background: var(--surface-sunken);
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1;
   color: var(--text-3);
 }
 html[data-theme='obsidian'] .topbar__user {
+  height: 32px;
+  padding: 0 10px 0 4px;
+  gap: 7px;
+  border-radius: 8px;
   border-color: var(--line);
   background: var(--surface-1);
 }
@@ -412,11 +476,35 @@ html[data-theme='obsidian'] .topbar__user:hover {
   background: var(--surface-2);
 }
 html[data-theme='obsidian'] .topbar__avatar {
-  width: 26px;
-  height: 26px;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
   background: var(--brand-soft);
   border: 1px solid rgba(45, 212, 230, 0.28);
   color: var(--brand);
+}
+@media (min-width: 1461px) and (max-width: 1600px) {
+  html[data-theme='obsidian'] .topbar__cmd-kbd { display: none; }
+  html[data-theme='obsidian'] .topbar__cmd { padding: 0 10px; }
+}
+@media (max-width: 1120px) {
+  html[data-theme='obsidian'] .topbar__cmd-kbd { display: none; }
+  html[data-theme='obsidian'] .topbar__cmd { padding: 0 10px; }
+}
+@media (max-width: 1024px) {
+  html[data-theme='obsidian'] .topbar__user {
+    width: 32px;
+    padding: 0;
+    justify-content: center;
+  }
+}
+@media (max-width: 640px) {
+  html[data-theme='obsidian'] .topbar__cmd {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    justify-content: center;
+  }
 }
 </style>
 

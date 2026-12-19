@@ -5,7 +5,7 @@
  * - Tab 2（?tab=compare）：对 2–4 个目标岗位调用 POST /api/jobs/compare，生成核心维度横向对比表、
  *   技能需求矩阵（支持全部/共同必备/我的缺口过滤）与共同缺口补齐跃迁推演。
  */
-import { computed, onMounted, reactive, ref, shallowRef, watch, type Component } from 'vue';
+import { computed, onMounted, reactive, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { NButton, NInput, NSelect, NSlider, useMessage } from 'naive-ui';
 import { useDebounceFn } from '@vueuse/core';
@@ -33,6 +33,7 @@ import { ApiError } from '@/api/http';
 import { compareJobs } from '@/api/jobs';
 import type { BookmarkItem, BookmarkStatus, CompareJobItem, JobCompareRes } from '@/api/types';
 import PageHeader from '@/components/common/PageHeader.vue';
+import SegmentedRail, { type SegmentedTabItem } from '@/components/common/SegmentedRail.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
 import SkeletonBlock from '@/components/common/SkeletonBlock.vue';
 import CompareDockBar from '@/components/job/CompareDockBar.vue';
@@ -60,28 +61,14 @@ const shortlist = useShortlistStore();
 const firstQuery = (v: unknown) => (Array.isArray(v) ? v[0] : v) as string | null | undefined;
 const activeTab = computed<TabKey>(() => (firstQuery(route.query.tab) === 'compare' ? 'compare' : 'pool'));
 
-const tabs = computed<Array<{ key: TabKey; label: string; icon: Component; count: number }>>(() => [
-  { key: 'pool', label: '备选池追踪', icon: BookmarkCheck, count: shortlist.counts.all },
-  { key: 'compare', label: '多岗位横向对比', icon: GitCompareArrows, count: shortlist.compareCount },
+const segTabs = computed<SegmentedTabItem[]>(() => [
+  { key: 'pool', label: '备选池追踪', icon: BookmarkCheck, badge: shortlist.counts.all },
+  { key: 'compare', label: '多岗位横向对比', icon: GitCompareArrows, badge: shortlist.compareCount },
 ]);
 
 function setTab(tab: TabKey) {
   if (activeTab.value === tab && route.query.tab === tab) return;
   void router.replace({ query: { ...route.query, tab } });
-}
-
-function onTabKeydown(e: KeyboardEvent, idx: number) {
-  let nextIdx = -1;
-  if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') nextIdx = (idx + 1) % tabs.value.length;
-  else if (e.key === 'Home') nextIdx = 0;
-  else if (e.key === 'End') nextIdx = tabs.value.length - 1;
-  if (nextIdx < 0) return;
-  e.preventDefault();
-  const target = tabs.value[nextIdx];
-  if (!target) return;
-  setTab(target.key);
-  const buttons = (e.currentTarget as HTMLElement | null)?.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
-  buttons?.[nextIdx]?.focus();
 }
 
 // ---------------- Tab 1：备选池追踪 ----------------
@@ -332,6 +319,26 @@ watch(theta, () => {
   }
 });
 
+const bestSalaryAvg = computed<number | null>(() => {
+  const vals = (compareData.value?.jobs ?? [])
+    .map((j) => j.salaryAvg)
+    .filter((v): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0);
+  if (vals.length < 2) return null;
+  const max = Math.max(...vals);
+  const min = Math.min(...vals);
+  return max > min ? max : null;
+});
+
+const bestMatchScore = computed<number | null>(() => {
+  const vals = (compareData.value?.jobs ?? [])
+    .map((j) => j.matchScore)
+    .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  if (vals.length < 2) return null;
+  const max = Math.max(...vals);
+  const min = Math.min(...vals);
+  return max > min ? max : null;
+});
+
 const matrixCounts = computed(() => {
   const rows = compareData.value?.skillMatrix ?? [];
   return {
@@ -340,6 +347,12 @@ const matrixCounts = computed(() => {
     my_gaps: rows.filter((r) => r.userLevel === null).length,
   };
 });
+
+const matrixFilterTabs = computed<SegmentedTabItem[]>(() => [
+  { key: 'all', label: '全部技能', badge: matrixCounts.value.all },
+  { key: 'shared_req', label: '仅看共同必备', badge: matrixCounts.value.shared_req },
+  { key: 'my_gaps', label: '仅看我的缺口', badge: matrixCounts.value.my_gaps },
+]);
 
 const filteredMatrixRows = computed(() => {
   const rows = compareData.value?.skillMatrix ?? [];
@@ -365,7 +378,13 @@ const projectedItems = computed(() => {
 });
 
 function toRoadmap() {
-  void router.push({ path: '/app/roadmap', query: theta.value !== 0.6 ? { theta: String(theta.value) } : undefined });
+  const projected = compareData.value?.projectedSkillIds ?? [];
+  const fallbackShared = (compareData.value?.sharedMissing ?? []).map((s) => s.skillId);
+  const ids = (projected.length ? projected : fallbackShared).slice(0, 10);
+  const query: Record<string, string> = {};
+  if (theta.value !== 0.6) query.theta = String(theta.value);
+  if (ids.length) query.focusSkills = ids.join(',');
+  void router.push({ path: '/app/roadmap', query: Object.keys(query).length ? query : undefined });
 }
 
 // ---------------- 详情抽屉 ----------------
@@ -398,29 +417,17 @@ onMounted(() => {
       </template>
     </PageHeader>
 
-    <!-- 46px Obsidian Segmented Control -->
-    <nav class="seg-deck" aria-label="备选池与横向对比切换栏">
-      <div class="seg-rail" role="tablist" aria-label="视图切换">
-        <button
-          v-for="(t, idx) in tabs"
-          :key="t.key"
-          :id="`shortlist-tab-${t.key}`"
-          type="button"
-          role="tab"
-          class="seg-tab"
-          :class="{ 'is-active': activeTab === t.key }"
-          :aria-selected="activeTab === t.key"
-          :aria-controls="`shortlist-panel-${t.key}`"
-          :tabindex="activeTab === t.key ? 0 : -1"
-          @click="setTab(t.key)"
-          @keydown="onTabKeydown($event, idx)"
-        >
-          <component :is="t.icon" :size="15" :stroke-width="1.9" class="seg-tab__icon" aria-hidden="true" />
-          <span class="seg-tab__label">{{ t.label }}</span>
-          <span class="seg-tab__badge num-cond">{{ t.count }}</span>
-        </button>
-      </div>
-    </nav>
+    <!-- 统一 Obsidian 分段控制栏 -->
+    <SegmentedRail
+      :model-value="activeTab"
+      :items="segTabs"
+      sticky
+      max-width="480px"
+      id-prefix="shortlist-tab"
+      panel-prefix="shortlist-panel"
+      aria-label="备选池与横向对比切换栏"
+      @update:model-value="(k) => setTab(k as TabKey)"
+    />
 
     <!-- ==================== Tab 1: 备选池追踪 ==================== -->
     <section
@@ -790,7 +797,8 @@ onMounted(() => {
                   <th scope="row" class="cmp-sticky cmp-row-label">月薪与同城分位</th>
                   <td v-for="job in compareData.jobs" :key="`sal-${job.jobId}`">
                     <div class="cmp-salary-val num">
-                      {{ job.salaryText || '面议' }}
+                      <span>{{ job.salaryText || '面议' }}</span>
+                      <span v-if="bestSalaryAvg != null && job.salaryAvg === bestSalaryAvg" class="cmp-mini-tag is-ok">最高</span>
                       <small v-if="job.salaryAvg">均 {{ formatSalary(job.salaryAvg) }}</small>
                     </div>
                     <SalaryPercentileBar :pct="job.salaryPct" compact class="cmp-salary-bar" />
@@ -823,6 +831,7 @@ onMounted(() => {
                         <Check v-if="job.eligible" :size="11" :stroke-width="3" />
                         {{ job.eligible ? '可投' : !job.eduOk ? '学历受限' : '未达阈值' }}
                       </span>
+                      <span v-if="bestMatchScore != null && job.matchScore === bestMatchScore" class="cmp-mini-tag is-ok">最高</span>
                     </div>
                     <div class="cmp-cell-sub num">
                       具备 {{ job.haveCount }} · 缺必备 {{ job.missingRequiredCount }} · 缺加分 {{ job.missingPreferredCount }}
@@ -858,32 +867,13 @@ onMounted(() => {
               <p class="cmp-panel__sub">逐项对照你的掌握程度与各岗位的硬门槛（必备 / 加分），快速识别决定性技能</p>
             </div>
             <div class="mtx-controls">
-              <div class="mtx-filters" role="group" aria-label="技能矩阵筛选">
-                <button
-                  type="button"
-                  class="mtx-fbtn"
-                  :class="{ 'is-active': matrixFilter === 'all' }"
-                  @click="matrixFilter = 'all'"
-                >
-                  全部技能 <span class="num-cond">{{ matrixCounts.all }}</span>
-                </button>
-                <button
-                  type="button"
-                  class="mtx-fbtn"
-                  :class="{ 'is-active': matrixFilter === 'shared_req' }"
-                  @click="matrixFilter = 'shared_req'"
-                >
-                  仅看共同必备 <span class="num-cond">{{ matrixCounts.shared_req }}</span>
-                </button>
-                <button
-                  type="button"
-                  class="mtx-fbtn"
-                  :class="{ 'is-active': matrixFilter === 'my_gaps' }"
-                  @click="matrixFilter = 'my_gaps'"
-                >
-                  仅看我的缺口 <span class="num-cond">{{ matrixCounts.my_gaps }}</span>
-                </button>
-              </div>
+              <SegmentedRail
+                :model-value="matrixFilter"
+                :items="matrixFilterTabs"
+                size="sm"
+                aria-label="技能矩阵筛选"
+                @update:model-value="(k) => (matrixFilter = k as MatrixFilter)"
+              />
               <div class="mtx-legend">
                 <span><i class="mtx-dot is-req-have" />必备(已具备)</span>
                 <span><i class="mtx-dot is-req-miss" />必备(缺失)</span>
@@ -897,7 +887,7 @@ onMounted(() => {
             <n-button size="tiny" secondary @click="matrixFilter = 'all'">显示全部技能</n-button>
           </div>
 
-          <div v-else class="cmp-table-wrap">
+          <div v-else class="cmp-table-wrap mtx-table-wrap">
             <table class="cmp-table mtx-table">
               <thead>
                 <tr>
@@ -927,7 +917,7 @@ onMounted(() => {
                       {{ row.categoryL1Cn || '其他' }} · 必备 {{ row.requiredCount }}/{{ compareData.jobs.length }}
                     </span>
                   </th>
-                  <td class="mtx-center">
+                  <td class="mtx-center mtx-me-cell">
                     <span
                       class="mtx-level"
                       :class="row.userLevel === 'proficient' ? 'is-prof' : row.userLevel === 'familiar' ? 'is-fam' : 'is-none'"
@@ -942,7 +932,7 @@ onMounted(() => {
                       :class="row.userLevel ? 'is-covered' : 'is-missing'"
                       :title="row.userLevel ? '岗位必备 · 你已具备' : '岗位必备 · 当前缺失'"
                     >
-                      必备
+                      {{ row.userLevel ? '✓ 必备' : '必备' }}
                     </span>
                     <span v-else-if="lvl === 'preferred'" class="mtx-pref" title="岗位加分项">加分</span>
                     <span v-else class="cmp-dash">—</span>
@@ -1069,112 +1059,6 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 18px;
-}
-
-/* ---------- 46px 紧凑 Obsidian 分段控制条 ---------- */
-.seg-deck {
-  position: sticky;
-  top: var(--topbar-h);
-  z-index: 6;
-  margin: -4px 0 0;
-  padding: 4px 0 6px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--bg-0) 94%, transparent) 78%, transparent);
-}
-.seg-rail {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px;
-  max-width: 480px;
-  height: 46px;
-  padding: 4px;
-  border-radius: 12px;
-  border: 1px solid var(--line);
-  background: var(--surface-sunken);
-}
-.seg-tab {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-width: 0;
-  height: 36px;
-  padding: 0 14px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-2);
-  font-size: var(--fs-14);
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    color var(--dur-1) var(--ease),
-    background var(--dur-1) var(--ease),
-    border-color var(--dur-1) var(--ease);
-}
-.seg-tab::after {
-  content: '';
-  position: absolute;
-  left: 16px;
-  right: 16px;
-  bottom: 0;
-  height: 2px;
-  border-radius: 999px;
-  background: var(--brand);
-  opacity: 0;
-  transform: scaleX(0.45);
-  transition:
-    opacity var(--dur-1) var(--ease),
-    transform var(--dur-2) var(--ease);
-  pointer-events: none;
-}
-.seg-tab:hover {
-  color: var(--text-1);
-  background: color-mix(in srgb, var(--surface-2, var(--bg-2)) 55%, transparent);
-}
-.seg-tab.is-active {
-  background: var(--surface-2, var(--bg-2));
-  border-color: var(--line);
-  color: var(--text-1);
-  font-weight: 600;
-  box-shadow: var(--specular-top);
-}
-.seg-tab.is-active::after {
-  opacity: 1;
-  transform: scaleX(1);
-}
-.seg-tab__icon {
-  flex-shrink: 0;
-  color: var(--text-3);
-  transition: color var(--dur-1) var(--ease);
-}
-.seg-tab:hover .seg-tab__icon,
-.seg-tab.is-active .seg-tab__icon {
-  color: var(--brand);
-}
-.seg-tab__label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.seg-tab__badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 20px;
-  height: 18px;
-  padding: 0 6px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: var(--surface-1, var(--surface));
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--text-2);
-}
-.seg-tab.is-active .seg-tab__badge {
-  color: var(--brand);
-  border-color: color-mix(in srgb, var(--brand) 42%, transparent);
-  background: color-mix(in srgb, var(--brand) 12%, var(--surface-sunken));
 }
 
 /* ---------- 提示横幅 ---------- */
@@ -1351,21 +1235,24 @@ onMounted(() => {
   border: 1px solid var(--line);
   background: var(--surface-2, var(--bg-2));
   font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
   color: var(--text-2);
+  white-space: nowrap;
 }
 .bm-tag.is-brand {
   color: var(--brand);
-  border-color: color-mix(in srgb, var(--brand) 42%, transparent);
+  border-color: color-mix(in srgb, var(--brand) 34%, transparent);
   background: color-mix(in srgb, var(--brand) 10%, transparent);
 }
 .bm-tag.is-ai {
   color: var(--l1-llm);
-  border-color: color-mix(in srgb, var(--l1-llm) 42%, transparent);
-  background: color-mix(in srgb, var(--l1-llm) 12%, transparent);
+  border-color: color-mix(in srgb, var(--l1-llm) 34%, transparent);
+  background: color-mix(in srgb, var(--l1-llm) 10%, transparent);
 }
 .bm-tag.is-risk {
   color: var(--risk);
-  border-color: color-mix(in srgb, var(--risk) 45%, transparent);
+  border-color: color-mix(in srgb, var(--risk) 34%, transparent);
   background: color-mix(in srgb, var(--risk) 10%, transparent);
 }
 .bm-card__meta {
@@ -1448,10 +1335,10 @@ onMounted(() => {
 }
 
 .bm-card__track {
-  display: grid;
-  grid-template-columns: 164px minmax(200px, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px 14px;
+  gap: 10px 16px;
   padding-top: 10px;
   border-top: 1px solid var(--line);
 }
@@ -1461,6 +1348,13 @@ onMounted(() => {
   align-items: center;
   gap: 8px;
   min-width: 0;
+}
+.bm-card__status {
+  flex: 0 0 164px;
+}
+.bm-card__note {
+  flex: 1 1 260px;
+  max-width: 440px;
 }
 .bm-field-label {
   flex-shrink: 0;
@@ -1475,6 +1369,7 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
+  margin-left: auto;
   flex-shrink: 0;
 }
 .bm-op {
@@ -1660,7 +1555,7 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 18px 20px;
+  padding: 20px 24px;
   border-radius: var(--radius-card);
   border: 1px solid var(--line);
   background: var(--surface-1, var(--surface));
@@ -1691,12 +1586,16 @@ onMounted(() => {
   white-space: nowrap;
 }
 
-/* 对比表格公共样式 */
+/* 对比表格公共样式（金融级横线表：去除数据列竖向网格线，仅保留粘性维度列与掌握度列分隔） */
 .cmp-table-wrap {
   overflow-x: auto;
   border-radius: var(--radius-ctl);
   border: 1px solid var(--line);
   background: var(--surface-sunken);
+}
+.mtx-table-wrap {
+  max-height: 540px;
+  overflow: auto;
 }
 .cmp-table {
   width: 100%;
@@ -1708,13 +1607,8 @@ onMounted(() => {
 .cmp-table td {
   padding: 11px 14px;
   border-bottom: 1px solid var(--line);
-  border-right: 1px solid var(--line);
   vertical-align: top;
   text-align: left;
-}
-.cmp-table th:last-child,
-.cmp-table td:last-child {
-  border-right: 0;
 }
 .cmp-table tbody tr:last-child th,
 .cmp-table tbody tr:last-child td {
@@ -1734,11 +1628,29 @@ onMounted(() => {
   left: 0;
   z-index: 2;
   background: var(--surface-1, var(--surface));
-  box-shadow: 1px 0 0 var(--line);
+  box-shadow: inset -1px 0 0 var(--line);
 }
 .cmp-table thead .cmp-sticky {
   z-index: 3;
   background: var(--surface-2, var(--bg-2));
+}
+.mtx-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--surface-2, var(--bg-2));
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+.mtx-table thead th.cmp-sticky {
+  z-index: 4;
+  background: var(--surface-2, var(--bg-2));
+  box-shadow:
+    inset -1px 0 0 var(--line),
+    inset 0 -1px 0 var(--line);
+}
+.mtx-table .mtx-me-col,
+.mtx-table .mtx-me-cell {
+  border-right: 1px solid var(--line);
 }
 .cmp-dim-col {
   width: 180px;
@@ -1829,39 +1741,48 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  height: 19px;
-  padding: 0 6px;
+  height: 20px;
+  padding: 0 7px;
   border-radius: 999px;
   border: 1px solid var(--line);
   background: var(--surface-2, var(--bg-2));
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 500;
+  line-height: 1;
   color: var(--text-2);
+  white-space: nowrap;
 }
 .cmp-mini-tag.is-brand {
   color: var(--brand);
-  border-color: color-mix(in srgb, var(--brand) 42%, transparent);
+  border-color: color-mix(in srgb, var(--brand) 34%, transparent);
   background: color-mix(in srgb, var(--brand) 10%, transparent);
+}
+.cmp-mini-tag.is-ok {
+  color: var(--ok);
+  border-color: color-mix(in srgb, var(--ok) 34%, transparent);
+  background: color-mix(in srgb, var(--ok) 10%, transparent);
+  font-weight: 600;
 }
 .cmp-mini-tag.is-gap {
   color: var(--gap);
-  border-color: color-mix(in srgb, var(--gap) 48%, transparent);
-  background: color-mix(in srgb, var(--gap) 12%, transparent);
+  border-color: color-mix(in srgb, var(--gap) 34%, transparent);
+  background: color-mix(in srgb, var(--gap) 10%, transparent);
 }
 .cmp-mini-tag.is-risk {
   color: var(--risk);
-  border-color: color-mix(in srgb, var(--risk) 46%, transparent);
-  background: color-mix(in srgb, var(--risk) 12%, transparent);
+  border-color: color-mix(in srgb, var(--risk) 34%, transparent);
+  background: color-mix(in srgb, var(--risk) 10%, transparent);
 }
 .cmp-mini-tag.is-ai {
   color: var(--l1-llm);
-  border-color: color-mix(in srgb, var(--l1-llm) 42%, transparent);
-  background: color-mix(in srgb, var(--l1-llm) 12%, transparent);
+  border-color: color-mix(in srgb, var(--l1-llm) 34%, transparent);
+  background: color-mix(in srgb, var(--l1-llm) 10%, transparent);
 }
 .cmp-salary-val {
   display: flex;
-  align-items: baseline;
-  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 6px;
   font-size: var(--fs-14);
   font-weight: 600;
   color: var(--text-1);
@@ -1877,8 +1798,9 @@ onMounted(() => {
 }
 .cmp-score-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px 8px;
 }
 .cmp-score-num {
   font-size: var(--fs-20);
@@ -1903,21 +1825,23 @@ onMounted(() => {
   border-radius: 999px;
   font-size: 11px;
   font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
 }
 .cmp-elig.is-ok {
   color: var(--ok);
-  border: 1px solid color-mix(in srgb, var(--ok) 46%, transparent);
-  background: color-mix(in srgb, var(--ok) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ok) 34%, transparent);
+  background: color-mix(in srgb, var(--ok) 10%, transparent);
 }
 .cmp-elig.is-gap {
   color: var(--gap);
-  border: 1px solid color-mix(in srgb, var(--gap) 46%, transparent);
-  background: color-mix(in srgb, var(--gap) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--gap) 34%, transparent);
+  background: color-mix(in srgb, var(--gap) 10%, transparent);
 }
 .cmp-elig.is-risk {
   color: var(--risk);
-  border: 1px solid color-mix(in srgb, var(--risk) 46%, transparent);
-  background: color-mix(in srgb, var(--risk) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--risk) 34%, transparent);
+  background: color-mix(in srgb, var(--risk) 10%, transparent);
 }
 .cmp-ext {
   display: inline-flex;
@@ -1942,49 +1866,6 @@ onMounted(() => {
   align-items: center;
   gap: 10px 14px;
 }
-.mtx-filters {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 3px;
-  border-radius: 9px;
-  border: 1px solid var(--line);
-  background: var(--surface-sunken);
-}
-.mtx-fbtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 26px;
-  padding: 0 10px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-2);
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  transition:
-    color var(--dur-1) var(--ease),
-    background var(--dur-1) var(--ease),
-    border-color var(--dur-1) var(--ease);
-}
-.mtx-fbtn span {
-  font-size: 11px;
-  color: var(--text-3);
-}
-.mtx-fbtn:hover {
-  color: var(--text-1);
-}
-.mtx-fbtn.is-active {
-  background: var(--surface-2, var(--bg-2));
-  border-color: var(--line);
-  color: var(--text-1);
-  font-weight: 600;
-}
-.mtx-fbtn.is-active span {
-  color: var(--brand);
-}
 .mtx-legend {
   display: inline-flex;
   flex-wrap: wrap;
@@ -2004,7 +1885,8 @@ onMounted(() => {
   border-radius: 3px;
 }
 .mtx-dot.is-req-have {
-  background: var(--brand);
+  border: 1px solid color-mix(in srgb, var(--ok) 50%, transparent);
+  background: color-mix(in srgb, var(--ok) 20%, transparent);
 }
 .mtx-dot.is-req-miss {
   background: var(--gap);
@@ -2103,21 +1985,23 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 22px;
-  padding: 0 9px;
+  height: 20px;
+  padding: 0 8px;
   border-radius: 999px;
   font-size: 11px;
   font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
 }
 .mtx-level.is-prof {
   color: var(--ok);
-  border: 1px solid color-mix(in srgb, var(--ok) 46%, transparent);
-  background: color-mix(in srgb, var(--ok) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ok) 34%, transparent);
+  background: color-mix(in srgb, var(--ok) 10%, transparent);
 }
 .mtx-level.is-fam {
   color: var(--brand);
-  border: 1px solid color-mix(in srgb, var(--brand) 44%, transparent);
-  background: color-mix(in srgb, var(--brand) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--brand) 34%, transparent);
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
 }
 .mtx-level.is-none {
   color: var(--text-3);
@@ -2128,31 +2012,39 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 22px;
-  padding: 0 10px;
-  border-radius: 6px;
-  font-size: 11.5px;
-  font-weight: 700;
-  color: var(--text-on-brand);
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
 }
 .mtx-req.is-covered {
-  background: var(--brand);
+  color: var(--ok);
+  border: 1px solid color-mix(in srgb, var(--ok) 36%, transparent);
+  background: color-mix(in srgb, var(--ok) 12%, transparent);
 }
 .mtx-req.is-missing {
+  color: var(--text-on-brand);
+  border: 1px solid var(--gap);
   background: var(--gap);
+  font-weight: 700;
 }
 .mtx-pref {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 22px;
-  padding: 0 9px;
-  border-radius: 6px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
   border: 1px solid var(--line-strong);
   background: transparent;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 500;
+  line-height: 1;
   color: var(--text-2);
+  white-space: nowrap;
 }
 
 /* ---------- 共同缺口与补齐跃迁 ---------- */
@@ -2201,14 +2093,19 @@ onMounted(() => {
   color: var(--text-3);
 }
 .shared-item__proj {
+  display: inline-flex;
+  align-items: center;
   flex-shrink: 0;
-  padding: 1px 7px;
+  height: 20px;
+  padding: 0 7px;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--ok) 44%, transparent);
-  background: color-mix(in srgb, var(--ok) 12%, transparent);
-  font-size: 10.5px;
+  border: 1px solid color-mix(in srgb, var(--ok) 34%, transparent);
+  background: color-mix(in srgb, var(--ok) 10%, transparent);
+  font-size: 11px;
   font-weight: 600;
+  line-height: 1;
   color: var(--ok);
+  white-space: nowrap;
 }
 .shared-item__stats {
   display: flex;
@@ -2316,16 +2213,18 @@ onMounted(() => {
   border-radius: 999px;
   font-size: 11px;
   font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
 }
 .proj-badge.is-unlock {
   color: var(--ok);
-  border: 1px solid color-mix(in srgb, var(--ok) 54%, transparent);
-  background: color-mix(in srgb, var(--ok) 14%, var(--surface-sunken));
+  border: 1px solid color-mix(in srgb, var(--ok) 36%, transparent);
+  background: color-mix(in srgb, var(--ok) 12%, transparent);
 }
 .proj-badge.is-ok {
   color: var(--ok);
-  border: 1px solid color-mix(in srgb, var(--ok) 36%, transparent);
-  background: color-mix(in srgb, var(--ok) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ok) 34%, transparent);
+  background: color-mix(in srgb, var(--ok) 10%, transparent);
 }
 .proj-badge.is-muted {
   color: var(--text-3);
@@ -2398,24 +2297,21 @@ onMounted(() => {
 }
 
 @media (max-width: 1024px) {
-  .seg-deck {
-    position: relative;
-    top: auto;
-    margin: 0;
-    padding: 0;
-    background: none;
-  }
-  .seg-rail {
-    max-width: none;
-  }
-  .bm-card__track {
-    grid-template-columns: 1fr;
-  }
-  .bm-card__ops {
-    justify-content: flex-end;
-  }
   .cmp-bottom-grid {
     grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 680px) {
+  .bm-card__status {
+    flex: 1 1 164px;
+  }
+  .bm-card__note {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+  .bm-card__ops {
+    width: 100%;
+    justify-content: flex-end;
   }
 }
 </style>

@@ -4,9 +4,9 @@
  * 筛选：岗位类别、城市档、城市、仅应届友好、θ（缺省取档案目标）；θ 只决定「可投」标识，不改变排序。
  * 每条岗位卡：匹配分环、已具备 / 缺失双色技能条、薪资与同城同类分位、应届友好 / 经验门槛偏高 / 学历不达标（置灰）、收藏与对比；点开详情抽屉。
  */
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { NButton, NPagination, NRadioButton, NRadioGroup, NSelect, NSlider, NSwitch } from 'naive-ui';
+import { NButton, NInput, NPagination, NRadioButton, NRadioGroup, NSelect, NSlider, NSwitch } from 'naive-ui';
 import { useDebounceFn } from '@vueuse/core';
 import {
   AlertTriangle,
@@ -18,6 +18,7 @@ import {
   Database,
   Layers,
   RotateCcw,
+  Search,
   SearchX,
   Server,
   Sparkles,
@@ -25,7 +26,7 @@ import {
 } from 'lucide-vue-next';
 import { matchJobs } from '@/api/jobs';
 import { getCityOpportunity } from '@/api/market';
-import type { CityOpportunity, JobMatch, Page, Profile } from '@/api/types';
+import type { CityOpportunity, JobMatch, JobMatchSort, Page, Profile } from '@/api/types';
 import PageHeader from '@/components/common/PageHeader.vue';
 import GlassCard from '@/components/common/GlassCard.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
@@ -45,7 +46,40 @@ const career = useCareerStore();
 const dims = useDimsStore();
 const shortlist = useShortlistStore();
 
-const filters = reactive({ category: null as string | null, tier: 'ALL', city: null as string | null, freshOnly: false, theta: 0.6 });
+const filters = reactive({
+  category: null as string | null,
+  tier: 'ALL',
+  city: null as string | null,
+  freshOnly: false,
+  theta: 0.6,
+  eligibleOnly: false,
+  eduOkOnly: false,
+  hideExpWarn: false,
+  minSalary: null as number | null,
+  keyword: '',
+  sort: 'match' as JobMatchSort,
+});
+const minSalaryOptions = [
+  { label: '不限', value: 0 },
+  { label: '8K+', value: 8000 },
+  { label: '12K+', value: 12000 },
+  { label: '15K+', value: 15000 },
+  { label: '20K+', value: 20000 },
+  { label: '25K+', value: 25000 },
+];
+const sortOptions: { label: string; value: JobMatchSort }[] = [
+  { label: '匹配度优先', value: 'match' },
+  { label: '月薪最高', value: 'salary' },
+  { label: '同城薪资分位', value: 'salaryPct' },
+  { label: '最新发布', value: 'recent' },
+];
+const sortSummaryMap: Record<JobMatchSort, string> = {
+  match: '按匹配分排序',
+  salary: '按月薪降序',
+  salaryPct: '按同城分位降序',
+  recent: '按最新发布排序',
+};
+const sortSummaryLabel = computed(() => sortSummaryMap[filters.sort]);
 const page = ref(1);
 const size = 10;
 
@@ -87,6 +121,11 @@ const emptyFilterDescription = computed(() => {
   if (filters.tier !== 'ALL') extra.push('城市档');
   if (filters.city) extra.push('城市');
   if (filters.freshOnly) extra.push('仅应届友好');
+  if (filters.eligibleOnly) extra.push('仅看可投');
+  if (filters.eduOkOnly) extra.push('学历达标');
+  if (filters.hideExpWarn) extra.push('隐藏社招');
+  if (filters.minSalary) extra.push(`月薪 ≥ ${Math.round(filters.minSalary / 1000)}K`);
+  if (filters.keyword.trim()) extra.push(`关键词「${filters.keyword.trim()}」`);
   if (extra.length) {
     return `放宽「${extra.join(' / ')}」${filters.category ? '或切换岗位类别' : ''}试试`;
   }
@@ -98,12 +137,19 @@ async function fetchPage() {
   loading.value = true;
   error.value = '';
   try {
+    const kw = filters.keyword.trim();
     const r = await matchJobs({
       category: filters.category || undefined,
       tier: filters.tier === 'ALL' ? undefined : filters.tier,
       city: filters.city || undefined,
       freshOnly: filters.freshOnly || undefined,
       theta: filters.theta,
+      eligibleOnly: filters.eligibleOnly || undefined,
+      eduOkOnly: filters.eduOkOnly || undefined,
+      hideExpWarn: filters.hideExpWarn || undefined,
+      minSalary: filters.minSalary ?? undefined,
+      keyword: kw || undefined,
+      sort: filters.sort,
       page: page.value,
       size,
     });
@@ -126,9 +172,27 @@ const refetch = useDebounceFn(() => {
 }, 400);
 
 watch(
-  () => [filters.category, filters.tier, filters.city, filters.freshOnly],
+  () => [
+    filters.category,
+    filters.tier,
+    filters.city,
+    filters.freshOnly,
+    filters.eligibleOnly,
+    filters.eduOkOnly,
+    filters.hideExpWarn,
+    filters.minSalary,
+    filters.keyword,
+    filters.sort,
+  ],
   () => {
     if (!ready || noSkills.value) return;
+    void refetch();
+  },
+);
+watch(
+  () => filters.theta,
+  () => {
+    if (!ready || noSkills.value || !filters.eligibleOnly) return;
     void refetch();
   },
 );
@@ -148,12 +212,23 @@ function onPage(p: number) {
 }
 
 function resetFilters() {
+  const wasPaged = page.value !== 1;
+  page.value = 1;
   const t = profile.value?.target;
   filters.category = t?.category || null;
   filters.tier = t?.regionScope || 'ALL';
   filters.city = null;
   filters.freshOnly = false;
   filters.theta = 0.6;
+  filters.eligibleOnly = false;
+  filters.eduOkOnly = false;
+  filters.hideExpWarn = false;
+  filters.minSalary = null;
+  filters.keyword = '';
+  filters.sort = 'match';
+  if (wasPaged && ready && !noSkills.value) {
+    void refetch();
+  }
 }
 
 const pageStats = computed(() => {
@@ -193,13 +268,15 @@ onMounted(() => {
     .catch(() => undefined)
     .finally(async () => {
       if (!alive) return;
+      await nextTick();
+      if (!alive) return;
+      ready = true;
       if (noSkills.value) {
         loading.value = false;
         error.value = '';
       } else {
         await fetchPage();
       }
-      if (alive) ready = true;
     });
 });
 </script>
@@ -250,6 +327,79 @@ onMounted(() => {
           恢复档案目标
         </n-button>
       </div>
+
+      <div class="jb__filter-row2">
+        <div class="jb__row2-controls">
+          <n-input
+            v-model:value="filters.keyword"
+            size="small"
+            clearable
+            :maxlength="100"
+            placeholder="搜索岗位或公司关键词"
+            class="jb__kw-input"
+          >
+            <template #prefix><Search :size="14" class="jb__kw-icon" /></template>
+          </n-input>
+          <label class="jb__inline-field">
+            <span>最低月薪</span>
+            <n-select
+              size="small"
+              class="jb__sal-select"
+              :value="filters.minSalary ?? 0"
+              :options="minSalaryOptions"
+              @update:value="filters.minSalary = $event || null"
+            />
+          </label>
+          <label class="jb__inline-field">
+            <span>排序</span>
+            <n-select
+              v-model:value="filters.sort"
+              size="small"
+              class="jb__sort-select"
+              :options="sortOptions"
+            />
+          </label>
+        </div>
+
+        <div class="jb__row2-toggles" role="group" aria-label="快捷过滤条件">
+          <button
+            type="button"
+            class="jb__chip"
+            :class="{ 'is-on is-ok': filters.eligibleOnly }"
+            :aria-pressed="filters.eligibleOnly"
+            title="仅显示学历达标且匹配度 ≥ θ 的当前可投岗位"
+            @click="filters.eligibleOnly = !filters.eligibleOnly"
+          >
+            <Check v-if="filters.eligibleOnly" :size="12" :stroke-width="2.6" />
+            <i v-else class="jb__chip-dot" />
+            <span>仅看可投</span>
+          </button>
+          <button
+            type="button"
+            class="jb__chip"
+            :class="{ 'is-on': filters.eduOkOnly }"
+            :aria-pressed="filters.eduOkOnly"
+            title="仅显示学历达标的岗位"
+            @click="filters.eduOkOnly = !filters.eduOkOnly"
+          >
+            <Check v-if="filters.eduOkOnly" :size="12" :stroke-width="2.6" />
+            <i v-else class="jb__chip-dot" />
+            <span>学历达标</span>
+          </button>
+          <button
+            type="button"
+            class="jb__chip"
+            :class="{ 'is-on': filters.hideExpWarn }"
+            :aria-pressed="filters.hideExpWarn"
+            title="隐藏经验要求下限超过 1 年的社招岗位"
+            @click="filters.hideExpWarn = !filters.hideExpWarn"
+          >
+            <Check v-if="filters.hideExpWarn" :size="12" :stroke-width="2.6" />
+            <i v-else class="jb__chip-dot" />
+            <span>隐藏社招</span>
+          </button>
+        </div>
+      </div>
     </GlassCard>
 
     <div v-if="noSkills" class="jb__warn">
@@ -265,7 +415,7 @@ onMounted(() => {
           <Layers :size="13" />
           岗位总数
           <b class="num-cond"><CountUpNumber :value="result?.total ?? null" :duration="700" /></b>
-          <small>按匹配分排序</small>
+          <small>{{ sortSummaryLabel }}</small>
         </span>
         <template v-if="result?.items.length">
           <span class="jb-pill is-ok num">
@@ -368,7 +518,7 @@ onMounted(() => {
   align-items: start;
   gap: 14px 20px;
 }
-@media (max-width: 1280px) {
+@media (max-width: 1380px) {
   .jb__filter-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -416,6 +566,98 @@ onMounted(() => {
   align-self: end;
   justify-self: end;
   margin-bottom: 4px;
+}
+.jb__filter-row2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.jb__row2-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  flex: 1 1 460px;
+  min-width: 0;
+}
+.jb__kw-input {
+  width: 230px;
+  max-width: 100%;
+}
+.jb__kw-icon {
+  color: var(--text-3);
+}
+.jb__inline-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--fs-12);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.jb__sal-select {
+  width: 94px;
+}
+.jb__sort-select {
+  width: 132px;
+}
+.jb__row2-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.jb__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-sunken);
+  color: var(--text-2);
+  font-size: var(--fs-12);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color var(--dur-1) var(--ease),
+    border-color var(--dur-1) var(--ease),
+    background var(--dur-1) var(--ease);
+}
+.jb__chip:hover {
+  color: var(--text-1);
+  border-color: var(--line-strong);
+  background: var(--surface-2, var(--bg-2));
+}
+.jb__chip-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-3);
+  opacity: 0.7;
+}
+.jb__chip.is-on {
+  color: var(--brand);
+  border-color: color-mix(in srgb, var(--brand) 48%, var(--line));
+  background: color-mix(in srgb, var(--brand) 12%, var(--surface-sunken));
+  font-weight: 600;
+}
+.jb__chip.is-on.is-ok {
+  color: var(--ok);
+  border-color: color-mix(in srgb, var(--ok) 48%, var(--line));
+  background: color-mix(in srgb, var(--ok) 12%, var(--surface-sunken));
+}
+@media (max-width: 640px) {
+  .jb__kw-input {
+    width: 100%;
+  }
 }
 .jb__warn {
   display: flex;
@@ -475,7 +717,7 @@ onMounted(() => {
   color: var(--text-3);
 }
 .jb-pill.is-total {
-  border-color: color-mix(in srgb, var(--brand) 38%, var(--line));
+  border-color: color-mix(in srgb, var(--brand) 34%, transparent);
   background: color-mix(in srgb, var(--brand) 10%, var(--surface-2, var(--bg-2)));
   color: var(--brand);
 }
@@ -484,7 +726,7 @@ onMounted(() => {
   color: var(--text-1);
 }
 .jb-pill.is-ok {
-  border-color: color-mix(in srgb, var(--ok) 42%, var(--line));
+  border-color: color-mix(in srgb, var(--ok) 34%, transparent);
   background: color-mix(in srgb, var(--ok) 10%, var(--surface-2, var(--bg-2)));
   color: var(--ok);
 }
@@ -492,17 +734,20 @@ onMounted(() => {
   color: var(--ok);
 }
 .jb-pill.is-high {
-  border-color: color-mix(in srgb, var(--brand) 42%, var(--line));
-  background: color-mix(in srgb, var(--brand) 12%, var(--surface-2, var(--bg-2)));
+  border-color: color-mix(in srgb, var(--brand) 34%, transparent);
+  background: color-mix(in srgb, var(--brand) 10%, var(--surface-2, var(--bg-2)));
   color: var(--brand);
 }
 .jb-pill.is-high b {
   color: var(--text-1);
 }
 .jb-pill.is-fresh {
-  border-color: color-mix(in srgb, var(--brand-2) 40%, var(--line));
-  background: color-mix(in srgb, var(--brand-2) 10%, var(--surface-2, var(--bg-2)));
-  color: var(--text-2);
+  border-color: color-mix(in srgb, var(--brand) 34%, transparent);
+  background: color-mix(in srgb, var(--brand) 10%, var(--surface-2, var(--bg-2)));
+  color: var(--brand);
+}
+.jb-pill.is-fresh b {
+  color: var(--text-1);
 }
 .jb__legend {
   display: inline-flex;

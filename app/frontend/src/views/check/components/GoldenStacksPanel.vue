@@ -260,20 +260,23 @@ function missingTooltip(m: GoldenStackMissingSkill): string {
             <div class="gs-card__group">
               <span class="gs-card__group-label">待补齐（{{ s.missingSkills.length }}）</span>
               <div v-if="s.missingSkills.length" class="gs-card__missing-list">
-                <span
+                <div
                   v-for="m in s.missingSkills"
                   :key="m.skillId"
                   class="gs-miss"
                   :title="missingTooltip(m)"
                 >
                   <span class="gs-miss__main">
-                    <Plus :size="11" :stroke-width="2.8" />
+                    <Plus :size="12" :stroke-width="2.6" />
                     <b>{{ m.skillName }}</b>
                   </span>
                   <span v-if="m.topAnchor && m.lift != null" class="gs-miss__lift num">
-                    与 {{ m.topAnchor }} 共现 Lift {{ m.lift.toFixed(1) }}×
+                    与 {{ m.topAnchor }} 共现 · Lift {{ m.lift.toFixed(1) }}×
                   </span>
-                </span>
+                  <span v-else-if="m.hours" class="gs-miss__lift num">
+                    约 {{ m.hours }}h
+                  </span>
+                </div>
               </div>
               <span v-else class="gs-card__done"><Check :size="13" :stroke-width="2.8" />该技术栈关键技能已全部具备</span>
             </div>
@@ -395,12 +398,16 @@ function missingTooltip(m: GoldenStackMissingSkill): string {
 .gs.is-compact .gs-card {
   gap: 10px;
   padding: 14px 16px;
-  background: var(--surface-sunken);
+  background: var(--surface-2, var(--bg-2));
   box-shadow: none;
 }
 .gs-card:hover {
   border-color: var(--line-strong);
   background: var(--surface-2, var(--bg-2));
+}
+.gs.is-compact .gs-card:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-hover, var(--surface-2, var(--bg-2)));
 }
 .gs-card__head {
   display: flex;
@@ -484,9 +491,6 @@ function missingTooltip(m: GoldenStackMissingSkill): string {
   box-shadow: inset 0 0 0 1px var(--line);
   overflow: hidden;
 }
-.gs.is-compact .gs-card__bar {
-  background: var(--surface-1, var(--surface));
-}
 .gs-card__bar i {
   display: block;
   height: 100%;
@@ -511,18 +515,20 @@ function missingTooltip(m: GoldenStackMissingSkill): string {
 }
 .gs-card__missing-list {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 6px;
 }
 .gs-miss {
-  display: inline-flex;
-  flex-wrap: wrap;
+  display: flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px 9px;
-  border-radius: 8px;
-  border: 1px dashed color-mix(in srgb, var(--gap) 62%, var(--line));
-  background: color-mix(in srgb, var(--gap) 10%, var(--surface-sunken));
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  border-left: 2px solid color-mix(in srgb, var(--gap) 74%, var(--line));
+  background: var(--surface-sunken);
   font-size: 12px;
   line-height: 1.3;
   cursor: help;
@@ -530,18 +536,32 @@ function missingTooltip(m: GoldenStackMissingSkill): string {
 .gs-miss__main {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 5px;
+  min-width: 0;
   color: var(--gap);
 }
+.gs-miss__main svg {
+  flex-shrink: 0;
+}
 .gs-miss__main b {
+  overflow: hidden;
   color: var(--text-1);
   font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .gs-miss__lift {
-  padding-left: 5px;
-  border-left: 1px solid color-mix(in srgb, var(--gap) 32%, var(--line));
-  font-size: 11px;
+  flex-shrink: 0;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
   color: var(--text-2);
+  white-space: nowrap;
+}
+@media (max-width: 480px) {
+  .gs-miss {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
 }
 .gs-card__none {
   font-size: 12px;

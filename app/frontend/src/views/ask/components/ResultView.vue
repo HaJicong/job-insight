@@ -10,6 +10,7 @@ import type { ECElementEvent } from 'echarts/core';
 import type { AgentChart, AgentDrilldown } from '@/api/types';
 import BaseChart from '@/components/charts/BaseChart.vue';
 import CountUpNumber from '@/components/effects/CountUpNumber.vue';
+import SegmentedRail, { type SegmentedTabItem } from '@/components/common/SegmentedRail.vue';
 import { buildChartOption, chartTypeLabel, formatCell, isKpiRow, isNum, isRatioColumn } from '../chartOption';
 
 const props = withDefaults(
@@ -34,6 +35,10 @@ const option = computed(() => buildChartOption(props.columns, props.rows, chartS
 /** 能画的：有 ECharts 配置，或单行数值（大数字） */
 const hasVisual = computed(() => Boolean(option.value) || kpi.value);
 const mode = ref<'chart' | 'table'>('chart');
+const modeTabs: SegmentedTabItem[] = [
+  { key: 'chart', label: '图表', icon: BarChart3 },
+  { key: 'table', label: '表格', icon: Table2 },
+];
 const showChart = computed(() => hasVisual.value && mode.value === 'chart');
 
 const ratioCols = computed(() => props.columns.map((c, i) => isRatioColumn(c, props.rows, i)));
@@ -103,14 +108,14 @@ function onChartClick(params: ECElementEvent) {
           点击行或柱形可下钻查看原始岗位
         </span>
       </div>
-      <div v-if="hasVisual" class="seg" role="tablist" aria-label="结果展示方式">
-        <button type="button" role="tab" :aria-selected="mode === 'chart'" :class="{ 'is-on': mode === 'chart' }" @click="mode = 'chart'">
-          <BarChart3 :size="13" />图表
-        </button>
-        <button type="button" role="tab" :aria-selected="mode === 'table'" :class="{ 'is-on': mode === 'table' }" @click="mode = 'table'">
-          <Table2 :size="13" />表格
-        </button>
-      </div>
+      <SegmentedRail
+        v-if="hasVisual"
+        :model-value="mode"
+        :items="modeTabs"
+        size="sm"
+        aria-label="结果展示方式"
+        @update:model-value="(k) => (mode = k as 'chart' | 'table')"
+      />
     </div>
 
     <template v-if="showChart">
@@ -208,32 +213,6 @@ function onChartClick(params: ECElementEvent) {
   border-radius: 50%;
   background: var(--brand);
   flex-shrink: 0;
-}
-.seg {
-  display: inline-flex;
-  padding: 2px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--surface-sunken);
-}
-.seg button {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 24px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 999px;
-  background: none;
-  color: var(--text-3);
-  font-size: var(--fs-12);
-  cursor: pointer;
-  transition: color var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
-}
-.seg button:hover { color: var(--text-1); }
-.seg button.is-on {
-  color: var(--text-on-brand);
-  background: var(--grad-brand);
 }
 .kpis {
   display: grid;

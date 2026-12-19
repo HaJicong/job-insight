@@ -162,4 +162,18 @@ function when(iso: string): string {
 .sess:focus-within .sess__del,
 .sess.is-active .sess__del { opacity: 1; }
 .sess__del:hover { color: var(--risk); background: color-mix(in srgb, var(--risk) 12%, transparent); }
+
+/* ========== Round 4: Obsidian Quiet Rail Overrides ========== */
+html[data-theme='obsidian'] .sessions {
+  background: var(--bg-1);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html[data-theme='obsidian'] .sess.is-active {
+  background: var(--surface-2);
+}
+html[data-theme='obsidian'] .sess.is-active::before {
+  background: var(--brand);
+  box-shadow: none;
+}
 </style>

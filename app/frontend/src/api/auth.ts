@@ -13,3 +13,6 @@ export const demoLogin = () => post<LoginResult>('/auth/demo');
 
 /** GET /api/auth/me（登录） */
 export const getMe = () => get<User>('/auth/me');
+
+/** POST /api/auth/demo/reset（登录，仅体验账号或管理员）：重置演示账号预设档案、备选池与路线 */
+export const resetDemoData = () => post<{ reset: boolean; username: string }>('/auth/demo/reset');
