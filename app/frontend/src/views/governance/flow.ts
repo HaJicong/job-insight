@@ -94,6 +94,7 @@ export function summarizeRuns(runs: PipelineRun[]): Map<string, Map<string, Node
         break;
       case 'done':
         cur.state = 'done';
+        cur.start ??= t;
         cur.end = t;
         break;
       case 'fail':

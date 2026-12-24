@@ -30,7 +30,7 @@ const dt = ref('');
 
 async function load() {
   loading.value = true;
-  const [p, q] = await Promise.allSettled([getPipeline(7), getQuality()]);
+  const [p, q] = await Promise.allSettled([getPipeline(180), getQuality()]);
   pipeline.value = p.status === 'fulfilled' ? p.value : null;
   quality.value = q.status === 'fulfilled' ? q.value : null;
   errors.value = { pipeline: p.status === 'rejected' ? (p.reason as Error).message : '', quality: q.status === 'rejected' ? (q.reason as Error).message : '' };
@@ -140,9 +140,13 @@ const maxRows = computed(() => Math.max(1, ...tablesSorted.value.map((x) => x.ro
             <span v-else class="dtkpi__val num-cond">{{ dt || '—' }}</span>
           </div>
           <div class="dtkpi__bar" aria-hidden="true"><i /></div>
-          <span class="dtkpi__sub">最近 7 天共 {{ dts.length }} 个 dt</span>
+          <span class="dtkpi__sub">共 {{ dts.length }} 个调度批次 dt</span>
         </div>
-        <KpiTile label="主 Flow 节点完成" :icon="CheckCircle2" tone="ok" :value="loading ? null : counts.done" :unit="`/ ${mainFlow.length}`" :loading="loading" hint="按所选 dt 的 pipeline_run_log 最后一个事件判定" />
+        <KpiTile label="主 Flow 节点就绪" :icon="CheckCircle2" tone="ok" :value="loading ? null : counts.done + counts.skip" :unit="`/ ${mainFlow.length}`" :loading="loading" :hint="counts.skip ? `完成 ${counts.done} · 按配置跳过 ${counts.skip}` : '按所选 dt 的 pipeline_run_log 最后一个事件判定'">
+          <template v-if="counts.skip" #footer>
+            <span class="pipe__dq">完成 <b class="text-ok">{{ counts.done }}</b> · 按配置跳过 <b>{{ counts.skip }}</b></span>
+          </template>
+        </KpiTile>
         <KpiTile label="主 Flow 总耗时" :icon="Clock3" tone="violet" :value="totalMin" :decimals="1" unit="分钟" :loading="loading" hint="最早 start 到最晚 done / fail" />
         <KpiTile label="DQ 断言通过" :icon="ShieldCheck" :tone="dq.block ? 'risk' : dq.warn ? 'gap' : 'ok'" :value="loading ? null : dq.pass" :unit="`/ ${dq.total}`" :loading="loading">
           <template #footer>
@@ -175,7 +179,7 @@ const maxRows = computed(() => Math.max(1, ...tablesSorted.value.map((x) => x.ro
           <span class="is-fail">失败</span>
           <span class="is-skip">跳过</span>
           <span class="is-idle">未运行</span>
-          <em v-if="!dts.length">最近 7 天没有主 Flow 运行日志（report_and_refresh 节点同步 pipeline_run_log）</em>
+          <em v-if="!dts.length">暂无主 Flow 运行日志（report_and_refresh 节点同步 pipeline_run_log）</em>
         </div>
       </template>
     </GlassCard>

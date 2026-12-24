@@ -27,7 +27,12 @@ const pos = (n: FlowNode) => ({ x: padX + n.col * colGap, y: padTop + n.row * ro
 const byName = new Map(mainFlow.map((n) => [n.name, n]));
 const stateOf = (name: string): NodeState => props.nodes.get(name)?.state ?? 'idle';
 
-const doneCount = computed(() => mainFlow.filter((n) => stateOf(n.name) === 'done').length);
+const doneCount = computed(() =>
+  mainFlow.filter((n) => {
+    const st = stateOf(n.name);
+    return st === 'done' || st === 'skip';
+  }).length,
+);
 
 const edges = computed(() =>
   mainFlow.flatMap((dst, idx) =>
@@ -49,7 +54,8 @@ const edges = computed(() =>
       }
       const s = stateOf(dep);
       const t = stateOf(dst.name);
-      const state = s === 'done' && t === 'running' ? 'flow' : s === 'done' && t !== 'idle' ? 'done' : t === 'fail' && s === 'done' ? 'fail' : 'idle';
+      const sOk = s === 'done' || s === 'skip';
+      const state = sOk && t === 'running' ? 'flow' : sOk && t !== 'idle' ? 'done' : t === 'fail' && sOk ? 'fail' : 'idle';
       return { key: `${dep}->${dst.name}`, d, state, delay: `${(idx % 7) * 0.45}s` };
     }),
   ),
